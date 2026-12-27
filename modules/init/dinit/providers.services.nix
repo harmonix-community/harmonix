@@ -18,16 +18,10 @@ let
   # before the engine reads it.
   runFingerprints = "/run/dinit-fingerprints";
 
-  fingerprintDir = pkgs.runCommand "dinit-fingerprints" { } (
-    ''
-      mkdir -p $out
-    ''
-    + lib.concatStrings (
-      lib.mapAttrsToList (
-        name: fp: "printf '%s' ${lib.escapeShellArg fp} > $out/${name}\n"
-      ) cfg.switch.fingerprints
-    )
-  );
+  fingerprintDir = hlib.fingerprintDir {
+    name = "dinit-fingerprints";
+    inherit (cfg.switch) fingerprints;
+  };
 
   # Shutdown units as one ordered script, run as the latch's stop-command. dinit does not
   # reliably order separate stop-commands.

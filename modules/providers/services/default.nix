@@ -46,19 +46,7 @@ let
   # the unit's `type.service`, or `{ }` for other kinds
   serviceOf = unit: unit.type.service or { };
 
-  pathOrStr = with lib.types; coercedTo path (x: "${x}") str;
-  program =
-    lib.types.coercedTo (
-      lib.types.package
-      // {
-        # require mainProgram for this conversion
-        check = v: v.type or null == "derivation" && v ? meta.mainProgram;
-      }
-    ) lib.getExe pathOrStr
-    // {
-      description = "main program, path or command";
-      descriptionClass = "conjunction";
-    };
+  inherit (hlib.types) program;
 
   # exec shims, not symlinks: a command may carry arguments (runit's is `runit-init 0`)
   shutdownPackage = pkgs.runCommand "services-shutdown-commands" { } (

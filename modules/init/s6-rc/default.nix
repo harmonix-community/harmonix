@@ -162,16 +162,10 @@ let
   # before the engine reads it.
   runFingerprints = "/run/s6-rc-fingerprints";
 
-  fingerprintDir = pkgs.runCommand "s6-rc-fingerprints" { } (
-    ''
-      mkdir -p $out
-    ''
-    + lib.concatStrings (
-      lib.mapAttrsToList (
-        name: fp: "printf '%s' ${lib.escapeShellArg fp} > $out/${name}\n"
-      ) cfg.switch.fingerprints
-    )
-  );
+  fingerprintDir = hlib.fingerprintDir {
+    name = "s6-rc-fingerprints";
+    inherit (cfg.switch) fingerprints;
+  };
 
   # ---- under PID 1 ----
 

@@ -368,16 +368,11 @@ let
   # Not in /etc, which a switch rewrites before the engine reads it.
   runFingerprints = "/run/harmonix-systemd-fingerprints";
 
-  fingerprintDir = pkgs.runCommandLocal "harmonix-systemd-fingerprints" { } (
-    ''
-      mkdir -p $out
-    ''
-    + lib.concatStrings (
-      lib.mapAttrsToList (
-        name: fp: "printf '%s' ${lib.escapeShellArg fp} > $out/${name}\n"
-      ) cfg.switch.fingerprints
-    )
-  );
+  fingerprintDir = hlib.fingerprintDir {
+    name = "harmonix-systemd-fingerprints";
+    inherit (cfg.switch) fingerprints;
+    local = true;
+  };
 
   # Our units' states in the contract's terms. `--plain` drops the bullet on failed units;
   # `--all` includes stopped ones.

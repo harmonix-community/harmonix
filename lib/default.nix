@@ -122,6 +122,39 @@ let
         };
       };
 
+    types = {
+      # a package's main program, a path or a command string, as a string
+      program =
+        lib.types.coercedTo (
+          lib.types.package
+          // {
+            # require mainProgram for this conversion
+            check = v: v.type or null == "derivation" && v ? meta.mainProgram;
+          }
+        ) lib.getExe (with lib.types; coercedTo path (x: "${x}") str)
+        // {
+          description = "main program, path or command";
+          descriptionClass = "conjunction";
+        };
+    };
+
+    # A directory with one file per unit holding its switch fingerprint, for a backend to compare
+    # against on the next switch. `local` builds it with runCommandLocal.
+    fingerprintDir =
+      {
+        name,
+        fingerprints,
+        local ? false,
+      }:
+      (if local then pkgs.runCommandLocal else pkgs.runCommand) name { } (
+        ''
+          mkdir -p $out
+        ''
+        + lib.concatStrings (
+          lib.mapAttrsToList (name: fp: "printf '%s' ${lib.escapeShellArg fp} > $out/${name}\n") fingerprints
+        )
+      );
+
     # where a user's service tree keeps its state
     userRoot = user: "/run/user-services/${user}";
 
