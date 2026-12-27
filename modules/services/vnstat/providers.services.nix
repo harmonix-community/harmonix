@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -14,7 +15,7 @@ in
       inherit (cfg) user group;
 
       description = "vnStat network traffic monitor";
-      requires = [ "tmpfiles-setup" ] ++ config.providers.services.lib.present [ "syslogd" ];
+      requires = [ "tmpfiles-setup" ] ++ hlib.units.present [ "syslogd" ];
 
       # read from /etc, which the command does not name
       type.service.reloadTriggers = [ cfg.configFile ];

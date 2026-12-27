@@ -31,9 +31,9 @@ in
       '';
     };
 
-    inherit (hlib.accountOptions "nzbget" "nzbget") user group;
+    inherit (hlib.options.accountOptions "nzbget" "nzbget") user group;
 
-    stateDir = hlib.stateDirOption "nzbget" "/var/lib/nzbget" "service";
+    stateDir = hlib.options.stateDirOption "nzbget" "/var/lib/nzbget" "service";
 
     settings = lib.mkOption {
       type =
@@ -79,7 +79,7 @@ in
       UpdateCheck = "none";
     };
 
-    users = hlib.accountFor "nzbget" cfg {
+    users = hlib.services.accountFor "nzbget" cfg {
       user = {
         home = cfg.stateDir;
         uid = config.ids.uids.nzbget;

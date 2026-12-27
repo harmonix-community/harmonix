@@ -18,7 +18,7 @@ rec {
   # Edges are `depends-ms`: the dependency must start once, and may stop later without
   # affecting this unit. This matches the contract.
 
-  inherit (hlib)
+  inherit (hlib.units)
     kindOf
     variantOf
     readinessOf

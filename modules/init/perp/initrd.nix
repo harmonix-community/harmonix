@@ -17,7 +17,7 @@ let
   latchDir = "/run/initrd-perp/latch";
 
   # rc.main latches a oneshot on success only
-  units = hlib.initrdUnits {
+  units = hlib.backends.initrdUnits {
     inherit (cfg) failureCommand;
   } cfg.units;
 
@@ -91,7 +91,7 @@ in
       boot.initrd.contents = [
         { source = initrd.tree; }
       ]
-      ++ cfg.lib.contentsOf "perp" [
+      ++ hlib.backends.contentsOf "perp" [
         "${references}"
         (bin "perpd")
       ];

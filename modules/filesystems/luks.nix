@@ -78,7 +78,7 @@
         {
           enable = devices != { };
           description = "open LUKS devices";
-          requires = map (dev: "wait-dev-${hlib.escapePath dev.device}") (lib.attrValues devices);
+          requires = map (dev: "wait-dev-${hlib.fs.escapePath dev.device}") (lib.attrValues devices);
 
           # the passphrase prompt is on the console
           type.oneshot.command = toString (

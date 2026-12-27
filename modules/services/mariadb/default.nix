@@ -33,7 +33,7 @@ in
       '';
     };
 
-    inherit (hlib.accountOptions "mariadb" "mariadb") user group;
+    inherit (hlib.options.accountOptions "mariadb" "mariadb") user group;
 
     dataDir = lib.mkOption {
       type = lib.types.path;
@@ -79,7 +79,7 @@ in
       port = lib.mkDefault 3306;
     };
 
-    users = hlib.accountFor "mariadb" cfg {
+    users = hlib.services.accountFor "mariadb" cfg {
       user = {
         isSystemUser = true;
       };

@@ -37,7 +37,7 @@ in
       '';
     };
 
-    extraGroups = hlib.polkitGroupsOption;
+    extraGroups = hlib.options.polkitGroupsOption;
   };
 
   config = lib.mkIf cfg.enable {
@@ -46,7 +46,7 @@ in
     services.dbus.packages = [ cfg.package ];
 
     services.polkit.enable = true;
-    services.polkit.extraConfig = hlib.polkitGroupsRule "net.reactivated.fprint.device." cfg.extraGroups;
+    services.polkit.extraConfig = hlib.services.polkitGroupsRule "net.reactivated.fprint.device." cfg.extraGroups;
 
   };
 }

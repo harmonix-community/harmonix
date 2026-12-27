@@ -120,7 +120,7 @@ in
           inherit source;
         }) files
         # what the services run
-        ++ cfg.lib.contentsOf "dinit" (map toString (lib.attrValues files));
+        ++ hlib.backends.contentsOf "dinit" (map toString (lib.attrValues files));
     })
   ];
 }

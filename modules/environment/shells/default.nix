@@ -56,7 +56,7 @@ in
 
   config = {
     environment.etc.shells.text = ''
-      ${lib.concatStringsSep "\n" (map hlib.toShellPath config.environment.shells)}
+      ${lib.concatStringsSep "\n" (map hlib.fs.toShellPath config.environment.shells)}
       /bin/sh
     '';
 

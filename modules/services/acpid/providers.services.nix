@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -12,7 +13,7 @@ in
   config = lib.mkIf cfg.enable {
     providers.services.units.acpid = {
       description = "acpi daemon";
-      requires = [ "tmpfiles-setup" ] ++ config.providers.services.lib.present [ "syslogd" ];
+      requires = [ "tmpfiles-setup" ] ++ hlib.units.present [ "syslogd" ];
 
       # `--foreground`, so the process running is the whole of what any backend can observe
       type.service.command = "${pkgs.acpid}/bin/acpid --foreground --netlink";

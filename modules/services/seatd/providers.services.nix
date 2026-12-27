@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -28,7 +29,7 @@ in
       };
 
       # /run for its socket, and the logger
-      requires = [ "tmpfiles-setup" ] ++ config.providers.services.lib.present [ "syslogd" ];
+      requires = [ "tmpfiles-setup" ] ++ hlib.units.present [ "syslogd" ];
     };
   };
 }

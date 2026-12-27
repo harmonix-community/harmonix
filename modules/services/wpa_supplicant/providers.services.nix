@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -29,7 +30,7 @@ in
       requires = [
         "tmpfiles-setup"
       ]
-      ++ config.providers.services.lib.present [
+      ++ hlib.units.present [
         "dbus"
         "syslogd"
         "nftables"
@@ -46,7 +47,7 @@ in
 
         # up once it owns its bus name, so a network manager can use it
         readiness = lib.mkIf cfg.dbus {
-          waitFor.check.command = config.providers.services.lib.waitFor.bus "fi.w1.wpa_supplicant1";
+          waitFor.check.command = hlib.readiness.waitFor.bus "fi.w1.wpa_supplicant1";
         };
       };
     };

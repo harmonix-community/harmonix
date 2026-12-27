@@ -185,7 +185,7 @@ in
           inherit source;
         }) files
         # what the stanzas run
-        ++ cfg.lib.contentsOf "finit" (map toString (lib.attrValues files));
+        ++ hlib.backends.contentsOf "finit" (map toString (lib.attrValues files));
       };
     })
   ];

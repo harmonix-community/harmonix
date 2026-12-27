@@ -73,7 +73,7 @@ in
       '';
     };
 
-    configFile = hlib.configFileOption configFile;
+    configFile = hlib.options.configFileOption configFile;
   };
 
   config = lib.mkIf cfg.enable {

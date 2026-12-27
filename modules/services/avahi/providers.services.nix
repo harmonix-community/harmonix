@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -19,7 +20,7 @@ in
         "tmpfiles-setup"
         "set-hostname"
       ]
-      ++ config.providers.services.lib.present [
+      ++ hlib.units.present [
         "dbus"
         "syslogd"
         "nftables"

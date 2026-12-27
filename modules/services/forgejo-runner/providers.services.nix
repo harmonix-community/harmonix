@@ -2,6 +2,7 @@
 {
   config,
   lib,
+  hlib,
   ...
 }:
 let
@@ -19,9 +20,7 @@ in
         "tmpfiles-setup"
         "network-online"
       ]
-      ++ config.providers.services.lib.present (
-        [ "syslogd" ] ++ lib.optional (cfg.docker.enable or false) "docker"
-      );
+      ++ hlib.units.present ([ "syslogd" ] ++ lib.optional (cfg.docker.enable or false) "docker");
 
       path = cfg.extraPackages;
 

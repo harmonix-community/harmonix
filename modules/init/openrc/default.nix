@@ -31,7 +31,8 @@ let
     })
     runscriptFor
     ;
-  inherit (hlib) kindOf userRoot;
+  inherit (hlib.units) kindOf;
+  inherit (hlib.backends) userRoot;
 
   # The running generation's runscripts. During a switch /etc/init.d already holds the new
   # generation, and lacks the scripts of removed units, which are needed to stop them.
@@ -246,7 +247,7 @@ in
       '';
     };
 
-    userSupervisor = hlib.userSupervisorOptions "openrc" {
+    userSupervisor = hlib.backends.userSupervisorOptions "openrc" {
       supervisor = "`openrc --user`";
       enableNote = ''
         The session links {file}`$XDG_CONFIG_HOME/rc` (by default {file}`~/.config/rc`) to the
@@ -287,7 +288,9 @@ in
         backend = lib.mkDefault "openrc";
       });
 
-      providers.services.units = hlib.userRootUnits "service directory" (cfg.user.usersOf "openrc");
+      providers.services.units = hlib.backends.userRootUnits "service directory" (
+        cfg.user.usersOf "openrc"
+      );
     }
 
     (lib.mkIf (cfg.backend == "openrc") {
@@ -337,7 +340,7 @@ in
           writable = true;
         };
       }
-      // hlib.bareInitPaths config;
+      // hlib.backends.bareInitPaths;
 
       # `now`: without a time, openrc-shutdown does nothing.
       providers.services.pid1.shutdownCommands = {

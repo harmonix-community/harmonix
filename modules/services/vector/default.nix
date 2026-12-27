@@ -64,7 +64,7 @@ in
       '';
     };
 
-    inherit (hlib.accountOptions "vector" "vector") user group;
+    inherit (hlib.options.accountOptions "vector" "vector") user group;
   };
 
   config = lib.mkIf cfg.enable {
@@ -72,7 +72,7 @@ in
 
     environment.etc."vector/vector.toml".source = configFile;
 
-    users = hlib.accountFor "vector" cfg {
+    users = hlib.services.accountFor "vector" cfg {
       user = {
         isSystemUser = true;
       };

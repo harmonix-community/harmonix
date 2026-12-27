@@ -49,7 +49,7 @@ in
       '';
     };
 
-    configFile = hlib.configFileOption configFile;
+    configFile = hlib.options.configFileOption configFile;
   };
 
   options.providers.logging.syslog.backend = lib.mkOption {

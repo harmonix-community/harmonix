@@ -30,7 +30,7 @@ let
 
   conditionOf = name: "task/${companionOf name}/success";
 
-  inherit (hlib)
+  inherit (hlib.units)
     kindOf
     variantOf
     readinessOf

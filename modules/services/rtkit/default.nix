@@ -37,7 +37,7 @@ in
       '';
     };
 
-    extraGroups = hlib.polkitGroupsOption;
+    extraGroups = hlib.options.polkitGroupsOption;
   };
 
   config = lib.mkIf cfg.enable {
@@ -46,7 +46,7 @@ in
     services.dbus.packages = [ cfg.package ];
 
     services.polkit.enable = true;
-    services.polkit.extraConfig = hlib.polkitGroupsRule "org.freedesktop.RealtimeKit1." cfg.extraGroups;
+    services.polkit.extraConfig = hlib.services.polkitGroupsRule "org.freedesktop.RealtimeKit1." cfg.extraGroups;
 
     users.users.rtkit = {
       isSystemUser = true;

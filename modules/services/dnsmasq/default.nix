@@ -44,7 +44,7 @@ in
       '';
     };
 
-    inherit (hlib.accountOptions "dnsmasq" "dnsmasq") user group;
+    inherit (hlib.options.accountOptions "dnsmasq" "dnsmasq") user group;
 
     settings = lib.mkOption {
       inherit (format) type;
@@ -65,7 +65,7 @@ in
     environment.systemPackages = [ cfg.package ];
     environment.etc."dnsmasq.conf".source = generate "dnsmasq.conf" cfg.settings;
 
-    users = hlib.accountFor "dnsmasq" cfg {
+    users = hlib.services.accountFor "dnsmasq" cfg {
       user = {
         isSystemUser = true;
       };

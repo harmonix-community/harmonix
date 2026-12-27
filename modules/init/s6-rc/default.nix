@@ -46,7 +46,7 @@ let
   # ---- the user scope ----
   #
   # A user's tree runs under its own s6-svscan and s6-rc, in /run/user-services/<user>.
-  inherit (hlib) userRoot;
+  inherit (hlib.backends) userRoot;
   userLive = user: "${userRoot user}/live";
   userScanDir = user: "${userRoot user}/service";
 
@@ -162,7 +162,7 @@ let
   # before the engine reads it.
   runFingerprints = "/run/s6-rc-fingerprints";
 
-  fingerprintDir = hlib.fingerprintDir {
+  fingerprintDir = hlib.backends.fingerprintDir {
     name = "s6-rc-fingerprints";
     inherit (cfg.switch) fingerprints;
   };
@@ -235,7 +235,7 @@ in
     '';
   };
 
-  options.init.s6-rc.userSupervisor = hlib.userSupervisorOptions "s6-rc" {
+  options.init.s6-rc.userSupervisor = hlib.backends.userSupervisorOptions "s6-rc" {
     supervisor = "an `s6-svscan`";
   };
 
@@ -271,7 +271,9 @@ in
         backend = lib.mkDefault "s6-rc";
       });
 
-      providers.services.units = hlib.userRootUnits "supervision directory" (cfg.user.usersOf "s6-rc");
+      providers.services.units = hlib.backends.userRootUnits "supervision directory" (
+        cfg.user.usersOf "s6-rc"
+      );
     }
 
     (lib.mkIf (cfg.backend == "s6-rc") {

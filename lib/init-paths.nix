@@ -1,5 +1,5 @@
 # Standard early filesystems as `providers.services.initPaths` entries, shared by backends
-# through `hlib.initPaths` and `hlib.bareInitPaths`.
+# through `hlib.backends.initPaths` and `hlib.backends.bareInitPaths`.
 { config }:
 {
   "/sys".mount = {

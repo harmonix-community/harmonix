@@ -50,7 +50,7 @@ in
         );
       }
     ]
-    ++ cfg.lib.contentsOf "harmonix-initrd" [
+    ++ hlib.backends.contentsOf "harmonix-initrd" [
       hosted.child
       hosted.stop
     ];

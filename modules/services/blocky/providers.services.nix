@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -21,7 +22,7 @@ in
         "tmpfiles-setup"
         "network-online"
       ]
-      ++ config.providers.services.lib.present [
+      ++ hlib.units.present [
         "syslogd"
         "nftables"
       ];

@@ -6,7 +6,7 @@
   hlib,
 }:
 let
-  inherit (hlib) kindOf variantOf readinessOf;
+  inherit (hlib.units) kindOf variantOf readinessOf;
   commandOf = unit: (variantOf unit).command or null;
 
   s6rc = hlib.packages.s6.s6-rc;

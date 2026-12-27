@@ -90,13 +90,13 @@ in
       '';
     };
 
-    dataDir = hlib.stateDirOption "sonarr" "/var/lib/sonarr" "system";
+    dataDir = hlib.options.stateDirOption "sonarr" "/var/lib/sonarr" "system";
 
-    inherit (hlib.accountOptions "sonarr" "sonarr") user group;
+    inherit (hlib.options.accountOptions "sonarr" "sonarr") user group;
   };
 
   config = lib.mkIf cfg.enable {
-    users = hlib.accountFor "sonarr" cfg {
+    users = hlib.services.accountFor "sonarr" cfg {
       user = {
         home = cfg.dataDir;
         uid = config.ids.uids.sonarr;

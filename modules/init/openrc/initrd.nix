@@ -21,7 +21,7 @@ let
     })
     runscriptFor
     ;
-  units = hlib.initrdUnits {
+  units = hlib.backends.initrdUnits {
     inherit (cfg) failureCommand;
   } (lib.filterAttrs (_: u: u.enable) cfg.units);
 
@@ -113,7 +113,7 @@ in
         # openrc-run's own scripts, by a path compiled in
         { source = "${openrc}/libexec"; }
       ]
-      ++ cfg.lib.contentsOf "openrc" [ "${references}" ];
+      ++ hlib.backends.contentsOf "openrc" [ "${references}" ];
     })
   ];
 }

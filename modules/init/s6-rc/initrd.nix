@@ -12,7 +12,7 @@ let
   s6rc = hlib.packages.s6.s6-rc;
   inherit (import ./database.nix { inherit pkgs lib hlib; }) databaseFor;
 
-  units = hlib.initrdUnits {
+  units = hlib.backends.initrdUnits {
     inherit (cfg) failureCommand;
   } (lib.filterAttrs (_: u: u.enable) cfg.units);
 
@@ -84,7 +84,7 @@ in
       boot.initrd.contents = [
         { source = "${database}/db"; }
       ]
-      ++ cfg.lib.contentsOf "s6-rc" [
+      ++ hlib.backends.contentsOf "s6-rc" [
         "${references}"
         # s6-rc waits on the supervisors through it, by a path compiled in
         "${hlib.packages.s6.s6}/libexec/s6-ftrigrd"

@@ -20,7 +20,7 @@ let
   # the users whose trees systemd supervises
   systemdUsers = cfg.user.usersOf "systemd";
 
-  inherit (hlib)
+  inherit (hlib.units)
     kindOf
     variantOf
     readinessOf
@@ -368,7 +368,7 @@ let
   # Not in /etc, which a switch rewrites before the engine reads it.
   runFingerprints = "/run/harmonix-systemd-fingerprints";
 
-  fingerprintDir = hlib.fingerprintDir {
+  fingerprintDir = hlib.backends.fingerprintDir {
     name = "harmonix-systemd-fingerprints";
     inherit (cfg.switch) fingerprints;
     local = true;
@@ -607,7 +607,7 @@ in
       let
         requires = "Requires {option}`init.systemd.enable` and {option}`services.polkit.enable`.";
       in
-      hlib.userSupervisorOptions "systemd" {
+      hlib.backends.userSupervisorOptions "systemd" {
         supervisor = "a `systemd --user`";
         enableNote = requires;
         usersNote = requires;
@@ -673,7 +673,7 @@ in
         "/dev/pts" = null;
         "/dev/shm" = null;
       }
-      // lib.getAttrs [ "/dev/mqueue" ] (hlib.initPaths config);
+      // lib.getAttrs [ "/dev/mqueue" ] hlib.backends.initPaths;
 
       # Generators masked, as systemd reads them: a link to /dev/null in /etc. Each duplicates
       # something harmonix does (filesystems, swap, gettys, crypt devices) or waits on `.device`

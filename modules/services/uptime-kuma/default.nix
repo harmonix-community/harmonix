@@ -67,7 +67,7 @@ in
       '';
     };
 
-    inherit (hlib.accountOptions "uptime-kuma" "uptime-kuma") user group;
+    inherit (hlib.options.accountOptions "uptime-kuma" "uptime-kuma") user group;
   };
 
   config = lib.mkIf cfg.enable {
@@ -75,7 +75,7 @@ in
       NODE_ENV = "production";
     };
 
-    users = hlib.accountFor "uptime-kuma" cfg { };
+    users = hlib.services.accountFor "uptime-kuma" cfg { };
 
   };
 }

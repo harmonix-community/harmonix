@@ -3,6 +3,7 @@
   config,
   lib,
   pkgs,
+  hlib,
   ...
 }:
 let
@@ -130,7 +131,7 @@ in
       '';
 
       # after the mount of /run/wrappers (a tmpfs), which the script chmods first
-      requires = config.providers.services.lib.present [ "mount-filesystems" ];
+      requires = hlib.units.present [ "mount-filesystems" ];
     };
   };
 }

@@ -40,9 +40,9 @@ in
       '';
     };
 
-    inherit (hlib.accountOptions "ollama" "ollama") user group;
+    inherit (hlib.options.accountOptions "ollama" "ollama") user group;
 
-    stateDir = hlib.stateDirOption "ollama" "/var/lib/ollama" "service";
+    stateDir = hlib.options.stateDirOption "ollama" "/var/lib/ollama" "service";
 
     settings = lib.mkOption {
       type = lib.types.submodule {
@@ -82,7 +82,7 @@ in
 
     environment.systemPackages = [ cfg.package ];
 
-    users = hlib.accountFor "ollama" cfg {
+    users = hlib.services.accountFor "ollama" cfg {
       user = {
         isSystemUser = true;
         home = cfg.stateDir;

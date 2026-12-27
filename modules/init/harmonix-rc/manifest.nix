@@ -9,7 +9,8 @@ let
 
   harmonixRc = lib.getExe hlib.packages.harmonix.harmonix-rc;
 
-  inherit (hlib) kindOf variantOf userRoot;
+  inherit (hlib.units) kindOf variantOf;
+  inherit (hlib.backends) userRoot;
 
   userLatchDir = user: "${userRoot user}/latch";
 

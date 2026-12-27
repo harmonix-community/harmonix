@@ -12,14 +12,7 @@
 }:
 let
   cfg = config.init.s6-linux-init;
-  rc = import ../../providers/init/hosted.nix {
-    inherit
-      config
-      pkgs
-      lib
-      hlib
-      ;
-  };
+  rc = hlib.hosted;
   initLib = import ./tree.nix { inherit pkgs lib hlib; };
 
   skeleton = pkgs.runCommand "s6-linux-init-hosted-skeleton" { } ''
@@ -102,7 +95,7 @@ in
       providers.services.initPaths =
         initLib.initPathsFor tree
         # s6-linux-init mounts none of these
-        // hlib.bareInitPaths config;
+        // hlib.backends.bareInitPaths;
 
       providers.init.shutdownCommands = initLib.shutdownCommands;
     })

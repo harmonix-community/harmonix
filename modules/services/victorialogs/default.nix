@@ -76,7 +76,7 @@ in
       '';
     };
 
-    dataDir = hlib.stateDirOption "victorialogs" "/var/lib/victorialogs" "service";
+    dataDir = hlib.options.stateDirOption "victorialogs" "/var/lib/victorialogs" "service";
 
     extraArgs = lib.mkOption {
       type = with lib.types; listOf str;
@@ -91,7 +91,7 @@ in
       '';
     };
 
-    inherit (hlib.accountOptions "victorialogs" "victorialogs") user group;
+    inherit (hlib.options.accountOptions "victorialogs" "victorialogs") user group;
   };
 
   config = lib.mkIf cfg.enable {
@@ -105,7 +105,7 @@ in
       ]
     );
 
-    users = hlib.accountFor "victorialogs" cfg {
+    users = hlib.services.accountFor "victorialogs" cfg {
       user = {
         isSystemUser = true;
       };

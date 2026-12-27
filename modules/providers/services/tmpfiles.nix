@@ -127,7 +127,7 @@ let
     };
   };
 
-  inherit (hlib) kindOf variantOf;
+  inherit (hlib.units) kindOf variantOf;
 
   arg = lib.escapeShellArg;
 

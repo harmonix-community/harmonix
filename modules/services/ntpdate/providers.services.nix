@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -25,7 +26,7 @@ in
       requires = [
         "network-online"
       ]
-      ++ config.providers.services.lib.present [
+      ++ hlib.units.present [
         "syslogd"
         "nftables"
       ];

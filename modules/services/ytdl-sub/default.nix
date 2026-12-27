@@ -40,7 +40,7 @@ in
       '';
     };
 
-    inherit (hlib.accountOptions "ytdl-sub" "ytdl-sub") user group;
+    inherit (hlib.options.accountOptions "ytdl-sub" "ytdl-sub") user group;
 
     interval = lib.mkOption {
       type = lib.types.enum [
@@ -150,7 +150,7 @@ in
     ]
     ++ lib.optionals cfg.debug [ "--log-level=debug" ];
 
-    users = hlib.accountFor "ytdl-sub" cfg {
+    users = hlib.services.accountFor "ytdl-sub" cfg {
       user = {
         isSystemUser = true;
       };

@@ -10,7 +10,7 @@
   hlib,
 }:
 let
-  inherit (hlib) kindOf variantOf readinessOf;
+  inherit (hlib.units) kindOf variantOf readinessOf;
 
   # run scripts get a bare environment, so commands are absolute paths
   mkdir = lib.getExe' pkgs.coreutils "mkdir";

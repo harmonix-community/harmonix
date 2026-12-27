@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -35,7 +36,7 @@ let
           description = "Encrypted swap device on ${sw.device}";
 
           # after the device manager has made the device node
-          requires = config.providers.devices.lib.upTo "settled";
+          requires = hlib.devices.upTo "settled";
 
           type.oneshot.command = toString (
             pkgs.writeShellScript name ''
@@ -64,7 +65,7 @@ in
       (lib.mkIf (plainSwapDevices != [ ]) {
         swap = {
           description = "swap devices from fstab";
-          requires = config.providers.services.lib.present [ "mount-filesystems" ];
+          requires = hlib.units.present [ "mount-filesystems" ];
           # tolerant: a swapfile that cannot be enabled is reported but does not stop the boot
           type.oneshot.command = toString (
             pkgs.writeShellScript "swapon-fstab" ''

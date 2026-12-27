@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -12,7 +13,7 @@ in
   config = lib.mkIf cfg.enable {
     providers.services.units.nvidia-powerd = {
       description = "NVIDIA Dynamic Boost";
-      requires = [ "tmpfiles-setup" ] ++ config.providers.services.lib.present [ "syslogd" ];
+      requires = [ "tmpfiles-setup" ] ++ hlib.units.present [ "syslogd" ];
 
       path = [ pkgs.util-linux ]; # nvidia-powerd wants lscpu
 

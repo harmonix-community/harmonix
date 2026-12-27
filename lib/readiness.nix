@@ -7,6 +7,7 @@
   pkgs,
   lib,
   hlib,
+  ...
 }:
 let
   harmonixWait = lib.getExe hlib.packages.harmonix.harmonix-wait;

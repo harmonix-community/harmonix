@@ -832,8 +832,7 @@ in
       default = {
         inherit (hlib.readiness) waitFor;
 
-        # reads only which units exist, so it is safe to call from `requires`
-        present = lib.filter (name: cfg.units ? ${name} && cfg.units.${name}.enable);
+        inherit (hlib.units) present;
       };
       defaultText = lib.literalMD "functions; see the description";
       example = lib.literalExpression ''
@@ -896,7 +895,7 @@ in
     # what harmonix-init itself needs. mkDefault per entry, not the option default, so a backend
     # can override one entry without replacing the set.
     providers.services.initPaths = lib.mapAttrs (_: lib.mkDefault) (
-      lib.getAttrs [ "/sys" "/dev" "/run" ] (hlib.initPaths config)
+      lib.getAttrs [ "/sys" "/dev" "/run" ] hlib.backends.initPaths
     );
 
     # separate from boot.json, which is the bootspec's

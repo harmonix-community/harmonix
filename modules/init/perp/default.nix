@@ -58,7 +58,7 @@ let
 
   # ---- a user's tree ----
 
-  inherit (hlib) userRoot;
+  inherit (hlib.backends) userRoot;
 
   userTree =
     user:
@@ -142,7 +142,9 @@ in
     '';
   };
 
-  options.init.perp.userSupervisor = hlib.userSupervisorOptions "perp" { supervisor = "a `perpd`"; };
+  options.init.perp.userSupervisor = hlib.backends.userSupervisorOptions "perp" {
+    supervisor = "a `perpd`";
+  };
 
   options.providers.services = {
     backend = lib.mkOption {
@@ -175,7 +177,9 @@ in
         backend = lib.mkDefault "perp";
       });
 
-      providers.services.units = hlib.userRootUnits "service directory" (cfg.user.usersOf "perp");
+      providers.services.units = hlib.backends.userRootUnits "service directory" (
+        cfg.user.usersOf "perp"
+      );
     }
 
     (lib.mkIf (cfg.backend == "perp") {

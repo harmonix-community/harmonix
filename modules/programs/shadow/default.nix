@@ -207,7 +207,7 @@ in
         session required pam_limits.so conf=/etc/security/limits.conf
         session required ${pkgs.util-linux.lastlog}/lib/security/pam_lastlog2.so silent # lastlog (order 10700)
 
-        ${hlib.pamRundirSession config}
+        ${hlib.services.pamRundirSession}
       '';
     };
 

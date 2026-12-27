@@ -60,7 +60,7 @@ in
 
         # The unit is `syslogd`, as for sysklogd and rsyslog, so enabling two conflicts. The
         # device manager first, for /dev.
-        requires = config.providers.devices.lib.upTo "coldplugged";
+        requires = hlib.devices.upTo "coldplugged";
       };
 
       users.users.log = {

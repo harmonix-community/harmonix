@@ -9,7 +9,7 @@ let
   perp = hlib.packages.perp;
   bin = name: "${perp}/bin/${name}";
 
-  inherit (hlib) kindOf variantOf;
+  inherit (hlib.units) kindOf variantOf;
 
   # the inherited PATH is not guaranteed
   coreutilsPath = "export PATH=${lib.makeBinPath [ pkgs.coreutils ]}:\${PATH:-}";

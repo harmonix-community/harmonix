@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -26,7 +27,7 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = config.providers.devices.lib.withLibudev pkgs.fwupd;
+      default = hlib.devices.withLibudev pkgs.fwupd;
       defaultText = lib.literalExpression "pkgs.fwupd";
       description = ''
         The package to use for `fwupd`.

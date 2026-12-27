@@ -90,13 +90,13 @@ in
       '';
     };
 
-    dataDir = hlib.stateDirOption "radarr" "/var/lib/radarr" "system";
+    dataDir = hlib.options.stateDirOption "radarr" "/var/lib/radarr" "system";
 
-    inherit (hlib.accountOptions "radarr" "radarr") user group;
+    inherit (hlib.options.accountOptions "radarr" "radarr") user group;
   };
 
   config = lib.mkIf cfg.enable {
-    users = hlib.accountFor "radarr" cfg {
+    users = hlib.services.accountFor "radarr" cfg {
       user = {
         home = cfg.dataDir;
         uid = config.ids.uids.radarr;

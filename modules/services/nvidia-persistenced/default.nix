@@ -48,7 +48,7 @@ in
       '';
     };
 
-    inherit (hlib.accountOptions "nvidia-persistenced" "nvidia-persistenced") user group;
+    inherit (hlib.options.accountOptions "nvidia-persistenced" "nvidia-persistenced") user group;
   };
 
   config = lib.mkIf cfg.enable {
@@ -63,7 +63,7 @@ in
 
     environment.systemPackages = [ cfg.package ];
 
-    users = hlib.accountFor "nvidia-persistenced" cfg { };
+    users = hlib.services.accountFor "nvidia-persistenced" cfg { };
 
   };
 }

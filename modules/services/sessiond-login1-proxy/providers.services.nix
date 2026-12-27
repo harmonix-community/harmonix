@@ -2,6 +2,7 @@
 {
   config,
   lib,
+  hlib,
   ...
 }:
 let
@@ -18,7 +19,7 @@ in
         "sessiond"
         "dbus"
       ]
-      ++ config.providers.services.lib.present [ "syslogd" ];
+      ++ hlib.units.present [ "syslogd" ];
 
       type.service.command = "${lib.getExe cfg.package} --log-target syslog";
       environment.LOG_LEVEL = if cfg.debug then "debug" else lib.mkDefault "info";

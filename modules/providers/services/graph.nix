@@ -13,7 +13,7 @@ let
 
   enabled = lib.filterAttrs (_: u: u.enable) cfg.units;
 
-  inherit (hlib) kindOf variantOf;
+  inherit (hlib.units) kindOf variantOf;
 
   # the readiness kind the unit resolved to
   tagOf =

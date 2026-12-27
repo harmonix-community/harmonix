@@ -30,7 +30,7 @@ in
     '';
   };
 
-  options.init.harmonix-rc.userSupervisor = hlib.userSupervisorOptions "harmonix-rc" {
+  options.init.harmonix-rc.userSupervisor = hlib.backends.userSupervisorOptions "harmonix-rc" {
     supervisor = "a harmonix-rc";
   };
 
@@ -61,7 +61,9 @@ in
         backend = lib.mkDefault "harmonix-rc";
       });
 
-      providers.services.units = hlib.userRootUnits "service directory" (cfg.user.usersOf "harmonix-rc");
+      providers.services.units = hlib.backends.userRootUnits "service directory" (
+        cfg.user.usersOf "harmonix-rc"
+      );
     }
 
     (lib.mkIf (cfg.backend == "harmonix-rc") {

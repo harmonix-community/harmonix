@@ -15,7 +15,7 @@ let
   scanDir = "/run/initrd-runit/service";
   latchDir = "/run/initrd-runit/latch";
 
-  units = hlib.initrdUnits {
+  units = hlib.backends.initrdUnits {
     inherit (cfg) failureCommand;
     # the run script latches a oneshot once its command returns, which would start its dependants
     hold = true;
@@ -76,7 +76,7 @@ in
       boot.initrd.contents = [
         { source = tree; }
       ]
-      ++ cfg.lib.contentsOf "runit" [ "${references}" ];
+      ++ hlib.backends.contentsOf "runit" [ "${references}" ];
     })
   ];
 }

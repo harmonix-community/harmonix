@@ -40,9 +40,9 @@ in
       '';
     };
 
-    dataDir = hlib.stateDirOption "forgejo-runner" "/var/lib/forgejo-runner" "service";
+    dataDir = hlib.options.stateDirOption "forgejo-runner" "/var/lib/forgejo-runner" "service";
 
-    inherit (hlib.accountOptions "forgejo-runner" "forgejo-runner") user group;
+    inherit (hlib.options.accountOptions "forgejo-runner" "forgejo-runner") user group;
 
     extraPackages = lib.mkOption {
       type = with lib.types; listOf package;
@@ -130,7 +130,7 @@ in
 
     environment.etc."forgejo-runner/config.yml".source = configFile;
 
-    users = hlib.accountFor "forgejo-runner" cfg {
+    users = hlib.services.accountFor "forgejo-runner" cfg {
       user = {
         description = "forgejo runner user";
         home = cfg.dataDir;

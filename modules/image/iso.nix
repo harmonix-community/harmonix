@@ -157,11 +157,11 @@ in
       providers.services.initrd.units = {
         prepare-overlay-store = {
           description = "make the overlay store's directories";
-          requires = [ "mount-${hlib.escapePath "/nix/.rw-store"}" ];
+          requires = [ "mount-${hlib.fs.escapePath "/nix/.rw-store"}" ];
           type.oneshot.command = "mkdir -p /sysroot/nix/.rw-store/store /sysroot/nix/.rw-store/work";
         };
 
-        "mount-${hlib.escapePath "/nix/store"}".requires = [ "prepare-overlay-store" ];
+        "mount-${hlib.fs.escapePath "/nix/store"}".requires = [ "prepare-overlay-store" ];
       };
 
       # /nix/store is an overlay with a tmpfs upperdir on the live ISO.

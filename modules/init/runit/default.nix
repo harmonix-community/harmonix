@@ -23,7 +23,7 @@ let
   systemLatchDir = "/run/providers-services";
 
   # a user's directory, created as root at boot (same as the dinit backend)
-  inherit (hlib) userRoot;
+  inherit (hlib.backends) userRoot;
   userScanDir = user: "${userRoot user}/service";
   userLatchDir = user: "${userRoot user}/latch";
 
@@ -150,7 +150,7 @@ in
     '';
   };
 
-  options.init.runit.userSupervisor = hlib.userSupervisorOptions "runit" {
+  options.init.runit.userSupervisor = hlib.backends.userSupervisorOptions "runit" {
     supervisor = "a `runsvdir`";
   };
 
@@ -186,7 +186,9 @@ in
         backend = lib.mkDefault "runit";
       });
 
-      providers.services.units = hlib.userRootUnits "service directory" (cfg.user.usersOf "runit");
+      providers.services.units = hlib.backends.userRootUnits "service directory" (
+        cfg.user.usersOf "runit"
+      );
     }
 
     (lib.mkIf (cfg.backend == "runit") {

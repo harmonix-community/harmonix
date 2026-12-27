@@ -40,7 +40,7 @@ in
       '';
     };
 
-    inherit (hlib.accountOptions "blocky" "blocky") user group;
+    inherit (hlib.options.accountOptions "blocky" "blocky") user group;
 
     settings = lib.mkOption {
       inherit (format) type;
@@ -51,7 +51,7 @@ in
       '';
     };
 
-    configFile = hlib.configFileOption configFile;
+    configFile = hlib.options.configFileOption configFile;
   };
 
   config = lib.mkIf cfg.enable {
@@ -64,7 +64,7 @@ in
       queryLog.type = lib.mkDefault "none";
     };
 
-    users = hlib.accountFor "blocky" cfg {
+    users = hlib.services.accountFor "blocky" cfg {
       user = {
         isSystemUser = true;
       };

@@ -18,7 +18,7 @@ let
   # before the engine reads it.
   runFingerprints = "/run/dinit-fingerprints";
 
-  fingerprintDir = hlib.fingerprintDir {
+  fingerprintDir = hlib.backends.fingerprintDir {
     name = "dinit-fingerprints";
     inherit (cfg.switch) fingerprints;
   };
@@ -135,7 +135,9 @@ in
     '';
   };
 
-  options.init.dinit.userSupervisor = hlib.userSupervisorOptions "dinit" { supervisor = "a dinit"; };
+  options.init.dinit.userSupervisor = hlib.backends.userSupervisorOptions "dinit" {
+    supervisor = "a dinit";
+  };
 
   options.providers.services = {
     backend = lib.mkOption {
@@ -225,7 +227,7 @@ in
           writable = true;
         };
       }
-      // hlib.bareInitPaths config;
+      // hlib.backends.bareInitPaths;
 
       providers.services.ctl.status = statusScript "dinit-status" "";
 
@@ -389,7 +391,7 @@ in
 
       # `-d` above gives each user their own directory; dinit's default search path is shared,
       # and also includes the home directory.
-      providers.services.units = hlib.userRootUnits "control socket directory" dinitUsers;
+      providers.services.units = hlib.backends.userRootUnits "control socket directory" dinitUsers;
     }
   ];
 }

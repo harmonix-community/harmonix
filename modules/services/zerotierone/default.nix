@@ -29,7 +29,7 @@ in
       '';
     };
 
-    stateDir = hlib.stateDirOption "zerotier" "/var/lib/zerotier-one" "system";
+    stateDir = hlib.options.stateDirOption "zerotier" "/var/lib/zerotier-one" "system";
   };
 
   config = lib.mkIf cfg.enable {

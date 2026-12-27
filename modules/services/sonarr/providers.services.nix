@@ -21,14 +21,14 @@ in
         "tmpfiles-setup"
         "network-online"
       ]
-      ++ config.providers.services.lib.present [
+      ++ hlib.units.present [
         "syslogd"
         "nftables"
       ];
 
       type.service.command = "${lib.getExe cfg.package} -nobrowser -data=${cfg.dataDir}";
 
-      environment = hlib.servarrEnv "SONARR" cfg.settings;
+      environment = hlib.services.servarrEnv "SONARR" cfg.settings;
     };
 
     providers.services.tmpfiles.rules = lib.optionals (cfg.dataDir == "/var/lib/sonarr") [

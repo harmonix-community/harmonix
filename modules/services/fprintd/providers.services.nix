@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -17,7 +18,7 @@ in
         "tmpfiles-setup"
         "polkit"
       ]
-      ++ config.providers.services.lib.present [
+      ++ hlib.units.present [
         "dbus"
         "syslogd"
       ];

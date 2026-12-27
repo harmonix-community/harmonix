@@ -29,9 +29,9 @@ in
       '';
     };
 
-    dataDir = hlib.stateDirOption "jellyfin" "/var/lib/jellyfin" "system";
+    dataDir = hlib.options.stateDirOption "jellyfin" "/var/lib/jellyfin" "system";
 
-    inherit (hlib.accountOptions "jellyfin" "jellyfin") user group;
+    inherit (hlib.options.accountOptions "jellyfin" "jellyfin") user group;
   };
 
   config = lib.mkIf cfg.enable {

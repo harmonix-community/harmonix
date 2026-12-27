@@ -7,7 +7,7 @@
   hlib,
 }:
 let
-  inherit (hlib) kindOf variantOf;
+  inherit (hlib.units) kindOf variantOf;
 
   # `need`, not `after`, so a failed dependency blocks the start. Edges to units this backend
   # does not emit are dropped, or openrc would refuse the service.

@@ -57,7 +57,7 @@
         requires = [
           "kernel-modules"
         ]
-        ++ map (fs: "wait-dev-${hlib.escapePath fs.device}") (
+        ++ map (fs: "wait-dev-${hlib.fs.escapePath fs.device}") (
           lib.filter (fs: fs.fsType == "lvm") (lib.attrValues config.fileSystems)
         );
 

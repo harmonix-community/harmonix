@@ -15,14 +15,7 @@
   ...
 }:
 let
-  rc = import ../../providers/init/hosted.nix {
-    inherit
-      config
-      pkgs
-      lib
-      hlib
-      ;
-  };
+  rc = hlib.hosted;
 
   # From pkgs/nxinit. Its rc.init and rc.shutdown paths are compiled in.
   nxinit' = pkgs.callPackage ../../../pkgs/nxinit {
@@ -69,7 +62,7 @@ in
       providers.services.initPaths = {
         "/dev/fd".symlink.target = "/proc/self/fd";
       }
-      // hlib.bareInitPaths config;
+      // hlib.backends.bareInitPaths;
 
       # Shutdown is a signal to pid 1; nxinit then runs rc.shutdown.
       providers.init.shutdownCommands =

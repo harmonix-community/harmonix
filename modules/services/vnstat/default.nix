@@ -43,7 +43,7 @@ in
       '';
     };
 
-    inherit (hlib.accountOptions "vnstat" "vnstatd") user group;
+    inherit (hlib.options.accountOptions "vnstat" "vnstatd") user group;
 
     extraArgs = lib.mkOption {
       type = with lib.types; listOf str;
@@ -99,7 +99,7 @@ in
       '';
     };
 
-    configFile = hlib.configFileOption configFile;
+    configFile = hlib.options.configFileOption configFile;
   };
 
   config = lib.mkIf cfg.enable {
@@ -113,7 +113,7 @@ in
     environment.systemPackages = [ cfg.package ];
     environment.etc."vnstat.conf".source = configFile;
 
-    users = hlib.accountFor "vnstatd" cfg {
+    users = hlib.services.accountFor "vnstatd" cfg {
       user = {
         isSystemUser = true;
         description = "vnstat daemon user";

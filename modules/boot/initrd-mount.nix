@@ -65,7 +65,7 @@ let
 
   mountable = lib.filter (fs: fs.neededForBoot && !(isPseudo fs)) (lib.attrValues config.fileSystems);
 
-  mountName = fs: "mount-${hlib.escapePath fs.mountPoint}";
+  mountName = fs: "mount-${hlib.fs.escapePath fs.mountPoint}";
 
   # a bind or loop mount's source must be mounted before the mount itself
   parentPaths =
@@ -86,7 +86,7 @@ let
   deviceUnits =
     fs:
     if isZfs fs then
-      [ "zpool-import-${hlib.escapePath (poolOf fs)}" ]
+      [ "zpool-import-${hlib.fs.escapePath (poolOf fs)}" ]
     else if needsWaitDev fs then
       [ (waitDevName fs) ]
     else
@@ -95,7 +95,8 @@ let
   waitDevs = lib.filter (fs: needsWaitDev fs && (fs.neededForBoot || isPseudo fs)) (
     lib.attrValues config.fileSystems
   );
-  waitDevName = fs: "wait-dev-${hlib.escapePath (if isPseudo fs then fs.device else fs.mountPoint)}";
+  waitDevName =
+    fs: "wait-dev-${hlib.fs.escapePath (if isPseudo fs then fs.device else fs.mountPoint)}";
 
   # The `luks` unit creates /dev/mapper/<name> only after the passphrase prompt. Start the
   # device wait of a filesystem on such a device after it, so the time to type the passphrase
