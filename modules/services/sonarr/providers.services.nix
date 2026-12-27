@@ -1,4 +1,5 @@
 # services.sonarr as providers.services units.
+{ hlib }:
 {
   config,
   pkgs,

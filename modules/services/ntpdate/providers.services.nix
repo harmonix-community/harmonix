@@ -1,4 +1,5 @@
 # services.ntpdate as providers.services units
+{ hlib }:
 {
   config,
   pkgs,

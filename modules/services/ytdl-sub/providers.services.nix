@@ -1,4 +1,5 @@
 # services.ytdl-sub as providers.services units.
+{ hlib }:
 {
   config,
   pkgs,

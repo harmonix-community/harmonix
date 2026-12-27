@@ -1,4 +1,5 @@
 # services.vector as providers.services units.
+{ hlib }:
 {
   config,
   lib,

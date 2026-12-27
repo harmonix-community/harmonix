@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   pkgs,
@@ -8,7 +9,7 @@ let
   cfg = config.programs.doas;
 in
 {
-  imports = [
+  imports = map hlib.load [
     ./providers.privileges.nix
   ];
 

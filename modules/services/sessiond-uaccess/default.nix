@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   pkgs,
@@ -12,7 +13,7 @@ let
   udevApi = config.providers.devices.libudev;
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = map hlib.load [ ./providers.services.nix ];
 
   options.services.sessiond-uaccess = {
     enable = lib.mkOption {

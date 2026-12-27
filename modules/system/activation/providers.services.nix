@@ -1,4 +1,5 @@
 # The base filesystem layout, as providers.services rules.
+{ hlib }:
 {
   config,
   pkgs,

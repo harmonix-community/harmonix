@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   pkgs,
@@ -14,7 +15,7 @@ let
   configFile = format.generate "vnstat.conf" cfg.settings;
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = map hlib.load [ ./providers.services.nix ];
 
   options.services.vnstat = {
     enable = lib.mkOption {

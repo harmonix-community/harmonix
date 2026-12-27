@@ -1,4 +1,5 @@
 # services.iwd as providers.services units
+{ hlib }:
 {
   config,
   pkgs,

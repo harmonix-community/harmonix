@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   lib,
@@ -8,7 +9,7 @@ let
   cfg = config.services.zram-swap;
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = map hlib.load [ ./providers.services.nix ];
 
   options.services.zram-swap = {
     enable = lib.mkOption {

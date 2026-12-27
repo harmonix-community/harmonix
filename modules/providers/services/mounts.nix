@@ -1,5 +1,6 @@
 # Mounts the `fileSystems` not mounted before init, with `mount -a` on /etc/fstab. It skips
 # what is already mounted, so it is safe where the init mounts some itself.
+{ hlib }:
 {
   config,
   pkgs,

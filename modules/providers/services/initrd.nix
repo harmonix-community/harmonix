@@ -2,7 +2,7 @@
 # manager until the system is mounted on /sysroot.
 #
 # Imported by ./default.nix, which passes the unit type.
-{ unitsTypeFor }:
+{ hlib, unitsTypeFor }:
 {
   config,
   pkgs,

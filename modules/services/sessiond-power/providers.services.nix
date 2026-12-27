@@ -1,4 +1,5 @@
 # services.sessiond-power as providers.services units.
+{ hlib }:
 {
   config,
   lib,

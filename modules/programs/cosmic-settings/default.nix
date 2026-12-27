@@ -1,3 +1,4 @@
+{ hlib }:
 {
   lib,
   pkgs,
@@ -15,7 +16,7 @@ let
   };
 in
 {
-  imports = [
+  imports = map hlib.load [
     modules.pipewire
   ];
 

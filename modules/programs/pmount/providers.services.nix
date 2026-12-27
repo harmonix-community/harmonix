@@ -1,4 +1,5 @@
 # What pmount puts in place, as providers.services rules and units.
+{ hlib }:
 {
   config,
   pkgs,

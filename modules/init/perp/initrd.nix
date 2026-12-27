@@ -1,5 +1,6 @@
 # perp in the initrd, under harmonix-initrd: perpd over service directories built from the
 # initrd's units.
+{ hlib }:
 {
   config,
   pkgs,

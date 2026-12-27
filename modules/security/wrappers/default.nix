@@ -1,4 +1,5 @@
 # TODO: this belongs in core api
+{ hlib }:
 {
   config,
   lib,
@@ -97,7 +98,7 @@ in
 {
   ###### interface
 
-  imports = [ ./providers.services.nix ];
+  imports = map hlib.load [ ./providers.services.nix ];
 
   options = {
     security.wrappers = lib.mkOption {

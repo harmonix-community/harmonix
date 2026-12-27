@@ -1,4 +1,5 @@
 # services.tzupdate as providers.services units.
+{ hlib }:
 {
   config,
   pkgs,

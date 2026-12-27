@@ -1,3 +1,4 @@
+{ hlib }:
 {
   pkgs,
   config,

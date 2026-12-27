@@ -1,4 +1,5 @@
 # harmonix-rc in the initrd, under harmonix-initrd.
+{ hlib }:
 {
   config,
   pkgs,

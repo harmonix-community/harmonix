@@ -1,4 +1,5 @@
 # /etc/nix/machines: the machines nix may send builds to
+{ hlib }:
 {
   config,
   lib,

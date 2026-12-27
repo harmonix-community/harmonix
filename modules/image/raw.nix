@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   lib,
@@ -130,7 +131,7 @@ let
   };
 in
 {
-  imports = [ ../programs/limine ];
+  imports = map hlib.load [ ../programs/limine ];
 
   config = lib.mkMerge [
     {

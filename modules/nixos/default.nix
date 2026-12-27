@@ -1,5 +1,6 @@
+{ hlib }:
 {
-  imports = [
+  imports = map hlib.load [
     ./ids.nix
     ./meta.nix
     ./autostart.nix

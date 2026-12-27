@@ -1,4 +1,5 @@
 # services.gardendevd as the providers.devices backend
+{ hlib }:
 {
   config,
   pkgs,

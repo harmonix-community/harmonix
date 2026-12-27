@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   pkgs,
@@ -8,7 +9,7 @@ let
   cfg = config.services.fprintd;
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = map hlib.load [ ./providers.services.nix ];
 
   options.services.fprintd = {
     enable = lib.mkOption {

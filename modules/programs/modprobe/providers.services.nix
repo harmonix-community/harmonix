@@ -1,4 +1,5 @@
 # How programs.modprobe runs, as providers.services units.
+{ hlib }:
 {
   config,
   pkgs,

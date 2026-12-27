@@ -1,4 +1,5 @@
 # services.zram-swap as providers.services units.
+{ hlib }:
 {
   config,
   pkgs,

@@ -1,4 +1,5 @@
 # how services.dbus runs, as providers.services units
+{ hlib }:
 {
   config,
   pkgs,

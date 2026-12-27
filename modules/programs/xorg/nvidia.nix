@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   pkgs,
@@ -24,7 +25,7 @@ let
       "Device-nvidia[0]";
 in
 {
-  imports = [ ./nvidia.providers.services.nix ];
+  imports = map hlib.load [ ./nvidia.providers.services.nix ];
 
   options.hardware.nvidia.reduceTearing = lib.mkOption {
     type = lib.types.bool;

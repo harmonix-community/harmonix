@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   options,

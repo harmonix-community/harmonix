@@ -1,3 +1,4 @@
+{ hlib }:
 {
   modules,
   config,
@@ -24,7 +25,7 @@ let
   '';
 in
 {
-  imports = [ modules.xorg ];
+  imports = map hlib.load [ modules.xorg ];
 
   options.programs.vxwm = {
     enable = lib.mkOption {

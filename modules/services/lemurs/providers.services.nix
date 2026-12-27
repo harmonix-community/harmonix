@@ -1,4 +1,5 @@
 # services.lemurs on its terminal, as a providers.services unit
+{ hlib }:
 {
   config,
   pkgs,

@@ -3,6 +3,7 @@
 #
 # It runs any service manager that offers providers.services.pid1.hosted. harmonix-rc is imported
 # with it and is the default; the runit backend defaults to this init.
+{ hlib }:
 {
   config,
   pkgs,
@@ -19,7 +20,7 @@ let
   consoleOutput = "exec >/dev/console 2>&1";
 in
 {
-  imports = [ ../harmonix-rc ];
+  imports = map hlib.load [ ../harmonix-rc ];
 
   options.init.runit-init.enable = lib.mkOption {
     type = lib.types.bool;

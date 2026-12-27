@@ -1,5 +1,6 @@
 # To update devices.json, run:
 #   $(nix-build nixos/modules/hardware/facter/fingerprint/update.nix)/bin/update-fprint-devices
+{ hlib }:
 { lib, config, ... }:
 let
   facterLib = import ../lib.nix lib;

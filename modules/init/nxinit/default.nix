@@ -7,6 +7,7 @@
 # pkgs/nxinit patches two things in: a configurable rc.init, and running rc.shutdown on a
 # shutdown signal instead of rebooting at once. nxinit is WIP upstream; this is tested in VMs
 # only.
+{ hlib }:
 {
   config,
   pkgs,
@@ -22,7 +23,7 @@ let
   };
 in
 {
-  imports = [
+  imports = map hlib.load [
     ../harmonix-rc
     (lib.mkRenamedOptionModule [ "nxinit" ] [ "init" "nxinit" ])
   ];

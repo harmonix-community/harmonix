@@ -1,4 +1,5 @@
 # services.wpa_supplicant as providers.services units.
+{ hlib }:
 {
   config,
   pkgs,

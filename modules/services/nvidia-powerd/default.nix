@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   pkgs,
@@ -8,7 +9,7 @@ let
   cfg = config.services.nvidia-powerd;
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = map hlib.load [ ./providers.services.nix ];
 
   options.services.nvidia-powerd = {
     enable = lib.mkOption {

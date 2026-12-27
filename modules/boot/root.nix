@@ -4,6 +4,7 @@
 # The kernel must have the root's drivers built in (`boot.kernel.builtinFilesystems`). Nothing
 # that needs setting up first (LUKS, LVM, ZFS) can be mounted before init. The assertions
 # below enforce this.
+{ hlib }:
 {
   config,
   lib,

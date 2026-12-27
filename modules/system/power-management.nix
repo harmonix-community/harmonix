@@ -1,5 +1,6 @@
 # The cpu frequency governor (nixos' `powerManagement.cpuFreqGovernor`, which
 # nixos-apple-silicon sets). Imported explicitly; unset, the kernel chooses.
+{ hlib }:
 {
   config,
   lib,

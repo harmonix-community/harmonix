@@ -1,3 +1,4 @@
+{ hlib }:
 { lib, ... }:
 let
   removed =
@@ -7,7 +8,7 @@ let
   stanzas = "providers.services.units";
 in
 {
-  imports = [
+  imports = map hlib.load [
     ./initrd.nix
     ./providers.services.nix
     (lib.mkRenamedOptionModule [ "finit" "enable" ] [ "init" "finit" "enable" ])

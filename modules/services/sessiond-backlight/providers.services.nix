@@ -1,4 +1,5 @@
 # services.sessiond-backlight as providers.services units.
+{ hlib }:
 {
   config,
   lib,

@@ -1,3 +1,4 @@
+{ hlib }:
 {
   modules,
   config,
@@ -16,7 +17,7 @@ let
   patches = cfg.package.patches or [ ];
 in
 {
-  imports = [
+  imports = map hlib.load [
     ./providers.services.nix
     modules.polkit
   ];

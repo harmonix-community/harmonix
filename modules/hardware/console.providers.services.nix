@@ -1,4 +1,5 @@
 # How the console is set up, as providers.services units.
+{ hlib }:
 {
   config,
   pkgs,

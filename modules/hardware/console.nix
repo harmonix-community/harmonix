@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   lib,
@@ -170,7 +171,7 @@ in
     };
   };
 
-  imports = [
+  imports = map hlib.load [
     ./console.providers.services.nix
     (lib.mkRenamedOptionModule [ "console" ] [ "hardware" "console" ])
   ];

@@ -1,5 +1,6 @@
 # OpenRC in the initrd, under harmonix-initrd: the initrd's units as runscripts in the `default`
 # runlevel.
+{ hlib }:
 {
   config,
   pkgs,

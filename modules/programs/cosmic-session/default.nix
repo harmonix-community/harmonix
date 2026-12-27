@@ -1,3 +1,4 @@
+{ hlib }:
 {
   lib,
   pkgs,
@@ -10,7 +11,7 @@ let
   inherit (lib) types;
 in
 {
-  imports = [
+  imports = map hlib.load [
     modules.cosmic-settings
     modules.cosmic-applets
     modules.cosmic-comp

@@ -1,4 +1,5 @@
 # services.greetd as providers.services units
+{ hlib }:
 {
   config,
   pkgs,

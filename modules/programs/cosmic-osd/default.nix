@@ -1,3 +1,4 @@
+{ hlib }:
 {
   lib,
   pkgs,
@@ -15,7 +16,7 @@ let
   };
 in
 {
-  imports = [ modules.pipewire ];
+  imports = map hlib.load [ modules.pipewire ];
 
   options.programs.cosmic-osd = {
     enable = lib.mkOption {

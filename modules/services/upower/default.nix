@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   lib,
@@ -10,7 +11,7 @@ let
   format = pkgs.formats.ini { };
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = map hlib.load [ ./providers.services.nix ];
 
   options.services.upower = {
     enable = lib.mkOption {

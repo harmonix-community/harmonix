@@ -1,4 +1,5 @@
 # how services.avahi runs, as providers.services units
+{ hlib }:
 {
   config,
   pkgs,

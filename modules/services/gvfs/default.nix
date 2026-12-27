@@ -1,3 +1,4 @@
+{ hlib }:
 {
   modules,
   config,
@@ -9,7 +10,7 @@ let
   cfg = config.services.gvfs;
 in
 {
-  imports = [ modules.udisks2 ];
+  imports = map hlib.load [ modules.udisks2 ];
 
   options.services.gvfs = {
     enable = lib.mkOption {

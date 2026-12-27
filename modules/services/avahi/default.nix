@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   lib,
@@ -26,7 +27,7 @@ let
   enableDbus = cfg.settings.server.enable-dbus or true;
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = map hlib.load [ ./providers.services.nix ];
 
   options.services.avahi = {
     enable = lib.mkOption {

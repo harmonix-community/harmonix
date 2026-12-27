@@ -1,4 +1,5 @@
 # provides compatibility options so a harmonix system can be built with `nixos-rebuild`
+{ hlib }:
 {
   config,
   pkgs,

@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   lib,
@@ -17,7 +18,7 @@ let
       '';
 in
 {
-  imports = [ ./raw.nix ];
+  imports = map hlib.load [ ./raw.nix ];
 
   config = {
     image.extension = "qcow2";

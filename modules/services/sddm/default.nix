@@ -1,3 +1,4 @@
+{ hlib }:
 {
   modules,
   config,
@@ -26,7 +27,7 @@ let
       false;
 in
 {
-  imports = [
+  imports = map hlib.load [
     ./providers.services.nix
     modules.xorg
   ];

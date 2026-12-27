@@ -1,4 +1,5 @@
 # How programs.regreet runs, as providers.services units.
+{ hlib }:
 {
   config,
   pkgs,

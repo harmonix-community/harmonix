@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   pkgs,
@@ -20,7 +21,7 @@ let
   gidOf = name: toString config.ids.gids.${name};
 in
 {
-  imports = [ ./graphics.providers.services.nix ];
+  imports = map hlib.load [ ./graphics.providers.services.nix ];
 
   options.hardware.graphics = {
     enable = lib.mkOption {

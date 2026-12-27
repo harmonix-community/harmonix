@@ -1,4 +1,5 @@
 # services.rsyslog as providers.services units.
+{ hlib }:
 {
   config,
   pkgs,

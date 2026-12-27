@@ -3,6 +3,7 @@
 #
 # It runs any service manager that offers providers.services.pid1.hosted. harmonix-rc is imported
 # with it and is the default; the s6-rc backend defaults to this init.
+{ hlib }:
 {
   config,
   pkgs,
@@ -47,7 +48,7 @@ let
   };
 in
 {
-  imports = [ ../harmonix-rc ];
+  imports = map hlib.load [ ../harmonix-rc ];
 
   options.init.s6-linux-init = {
     enable = lib.mkOption {

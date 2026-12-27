@@ -1,4 +1,5 @@
 # The nvidia sideband directory, as a providers.services rule.
+{ hlib }:
 {
   config,
   pkgs,

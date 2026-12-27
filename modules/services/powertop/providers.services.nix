@@ -1,4 +1,5 @@
 # services.powertop as providers.services units.
+{ hlib }:
 {
   config,
   pkgs,

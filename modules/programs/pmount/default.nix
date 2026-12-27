@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   pkgs,
@@ -15,7 +16,7 @@ let
   };
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = map hlib.load [ ./providers.services.nix ];
 
   options.programs.pmount = {
     enable = lib.mkOption {

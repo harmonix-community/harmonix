@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   pkgs,
@@ -28,7 +29,7 @@ let
   };
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = map hlib.load [ ./providers.services.nix ];
 
   options.services.acpid = {
     enable = lib.mkOption {

@@ -1,3 +1,4 @@
+{ hlib }:
 { extendModules, lib, ... }:
 let
   noClone = {

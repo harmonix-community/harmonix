@@ -1,4 +1,5 @@
 # services.sessiond-uaccess as providers.services units.
+{ hlib }:
 {
   config,
   pkgs,

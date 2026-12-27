@@ -1,4 +1,5 @@
 # The driver symlinks, as providers.services rules.
+{ hlib }:
 {
   config,
   pkgs,

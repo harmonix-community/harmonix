@@ -1,4 +1,5 @@
 # services.ollama as providers.services units
+{ hlib }:
 {
   config,
   lib,

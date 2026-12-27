@@ -1,4 +1,5 @@
 # services.system76-scheduler as providers.services units.
+{ hlib }:
 {
   config,
   pkgs,

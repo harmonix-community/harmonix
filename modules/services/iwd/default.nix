@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   pkgs,
@@ -11,7 +12,7 @@ let
   configFile = format.generate "main.conf" cfg.settings;
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = map hlib.load [ ./providers.services.nix ];
 
   options.services.iwd = {
     enable = lib.mkOption {

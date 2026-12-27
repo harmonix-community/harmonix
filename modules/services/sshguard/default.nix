@@ -1,3 +1,4 @@
+{ hlib }:
 {
   modules,
   config,
@@ -11,7 +12,7 @@ let
   format = pkgs.formats.keyValue { };
 in
 {
-  imports = [
+  imports = map hlib.load [
     ./providers.services.nix
     modules.nftables
   ];

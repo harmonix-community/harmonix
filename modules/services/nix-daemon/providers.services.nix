@@ -1,4 +1,5 @@
 # services.nix-daemon as providers.services units
+{ hlib }:
 {
   config,
   pkgs,

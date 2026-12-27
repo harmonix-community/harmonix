@@ -1,4 +1,5 @@
 # The setuid and setcap wrappers, as a providers.services unit.
+{ hlib }:
 {
   config,
   lib,

@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   extendModules,
@@ -7,9 +8,9 @@
 }:
 let
   imageModules = {
-    iso = ./iso.nix;
-    qcow2 = ./qcow2.nix;
-    raw = ./raw.nix;
+    iso = hlib.load ./iso.nix;
+    qcow2 = hlib.load ./qcow2.nix;
+    raw = hlib.load ./raw.nix;
   };
 
   # A variant must not re-enter image.modules

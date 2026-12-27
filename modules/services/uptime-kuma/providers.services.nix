@@ -1,4 +1,5 @@
 # services.uptime-kuma as providers.services units.
+{ hlib }:
 {
   config,
   pkgs,

@@ -1,4 +1,5 @@
 # services.illum as providers.services units
+{ hlib }:
 {
   config,
   pkgs,

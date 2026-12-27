@@ -1,4 +1,5 @@
+{ hlib }:
 { modules, ... }:
 {
-  imports = [ modules.xorg ];
+  imports = map hlib.load [ modules.xorg ];
 }

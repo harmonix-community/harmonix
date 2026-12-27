@@ -1,4 +1,5 @@
 # how services.fprintd runs, as providers.services units
+{ hlib }:
 {
   config,
   pkgs,

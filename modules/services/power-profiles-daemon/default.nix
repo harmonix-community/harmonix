@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   lib,
@@ -8,7 +9,7 @@ let
   cfg = config.services.power-profiles-daemon;
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = map hlib.load [ ./providers.services.nix ];
 
   options.services.power-profiles-daemon = {
     enable = lib.mkOption {

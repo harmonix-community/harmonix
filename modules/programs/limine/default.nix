@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   pkgs,
@@ -10,7 +11,7 @@ let
   format = pkgs.formats.keyValue { };
 in
 {
-  imports = [
+  imports = map hlib.load [
     ./providers.bootloader.nix
   ];
 

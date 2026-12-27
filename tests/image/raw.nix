@@ -5,13 +5,13 @@
     let
       rawNode =
         bootMode:
-        { config, ... }:
+        { config, lib, ... }:
         let
           image = config.system.build.images.raw;
         in
         {
           # build the same image the `raw` variant produces
-          imports = [ ../../modules/image/raw.nix ];
+          imports = [ ((import ../../lib { inherit lib; }).load ../../modules/image/raw.nix) ];
 
           providers.services.backend = "finit";
           services.getty.enable = true;

@@ -2,6 +2,7 @@
 #
 # Hooks run as `pre <kind>` before sleep and `post <kind>` after. `suspend` and `hibernate` are
 # both `pre`, with the kind in `$2`; `resume` is `post` for either.
+{ hlib }:
 {
   config,
   lib,

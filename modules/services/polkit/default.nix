@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   pkgs,
@@ -9,7 +10,7 @@ let
   format = pkgs.formats.ini { };
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = map hlib.load [ ./providers.services.nix ];
 
   options.services.polkit = {
     enable = lib.mkOption {

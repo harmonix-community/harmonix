@@ -3,6 +3,7 @@
 #
 # Unlike nixos, `system.build.noFacter` is assigned, not declared: `system.build` is a freeform
 # option here (see modules/system/nixos-compat.nix).
+{ hlib }:
 {
   lib,
   pkgs,

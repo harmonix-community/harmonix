@@ -1,4 +1,5 @@
 # services.sessiond-hooks as providers.services units.
+{ hlib }:
 {
   config,
   pkgs,

@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   pkgs,
@@ -13,7 +14,7 @@ let
   mysqldOptions = "--user=${cfg.user} --datadir=${cfg.dataDir} --basedir=${cfg.package}";
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = map hlib.load [ ./providers.services.nix ];
 
   options.services.mariadb = {
     enable = lib.mkOption {

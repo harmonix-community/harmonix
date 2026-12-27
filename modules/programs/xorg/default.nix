@@ -1,3 +1,4 @@
+{ hlib }:
 {
   modules,
   config,
@@ -21,7 +22,7 @@ let
   };
 in
 {
-  imports = [
+  imports = map hlib.load [
     ./nvidia.nix
     modules.xinit
   ];

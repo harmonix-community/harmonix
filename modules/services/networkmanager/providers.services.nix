@@ -1,4 +1,5 @@
 # services.networkmanager as providers.services units
+{ hlib }:
 {
   config,
   pkgs,

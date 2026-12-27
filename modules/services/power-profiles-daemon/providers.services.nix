@@ -1,4 +1,5 @@
 # services.power-profiles-daemon as providers.services units.
+{ hlib }:
 {
   config,
   pkgs,

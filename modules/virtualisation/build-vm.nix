@@ -1,6 +1,7 @@
 # `system.build.vm`: this machine, bootable in qemu. The machine is evaluated again with
 # vm-variant.nix on top, which replaces its disks and bootloader. Only evaluated when
 # `system.build.vm` is asked for.
+{ hlib }:
 {
   config,
   extendModules,
@@ -10,7 +11,7 @@
 let
   vmVariant = extendModules {
     modules = [
-      ./vm-variant.nix
+      (hlib.load ./vm-variant.nix)
 
       {
         # the machine's own mounts, for the variant to replace (read from the outer evaluation)

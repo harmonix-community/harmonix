@@ -6,6 +6,7 @@
 # So only a curated set of systemd's units is linked, and none of its `*.target.wants`
 # directories, which would start journald, udevd and the rest. Based on nixos's
 # `upstreamSystemUnits` (nixos/modules/system/boot/systemd.nix).
+{ hlib }:
 {
   config,
   pkgs,
@@ -572,7 +573,7 @@ let
     '';
 in
 {
-  imports = [
+  imports = map hlib.load [
     ../harmonix-rc/initrd.nix
     (lib.mkRenamedOptionModule [ "systemd" ] [ "init" "systemd" ])
   ];

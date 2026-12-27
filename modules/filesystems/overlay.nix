@@ -1,5 +1,6 @@
 # overlayfs. Built as a kernel module, so the initrd must load it. Enabled by
 # modules/boot/initrd.nix when a neededForBoot filesystem is an overlay.
+{ hlib }:
 { config, lib, ... }:
 {
   options = {

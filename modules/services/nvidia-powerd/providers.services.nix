@@ -1,4 +1,5 @@
 # services.nvidia-powerd as providers.services units
+{ hlib }:
 {
   config,
   pkgs,

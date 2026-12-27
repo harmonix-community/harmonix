@@ -22,7 +22,7 @@ let
       };
       modules = [
         ./testing.nix
-        ../../modules/virtualisation/qemu.nix
+        ((import ../../lib { inherit lib; }).load ../../modules/virtualisation/qemu.nix)
         nodeConfig
         {
           nixpkgs.pkgs = pkgs;

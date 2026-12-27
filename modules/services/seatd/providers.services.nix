@@ -1,4 +1,5 @@
 # services.seatd as providers.services units.
+{ hlib }:
 {
   config,
   pkgs,

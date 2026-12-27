@@ -1,4 +1,5 @@
 # services.mdevd as the providers.devices backend
+{ hlib }:
 {
   config,
   pkgs,

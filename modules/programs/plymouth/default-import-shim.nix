@@ -1,4 +1,5 @@
 # TODO: remove once users have had time to add the plymouth module to their imports
+{ hlib }:
 { config, lib, ... }:
 {
   options.programs.plymouth.enable = lib.mkOption {

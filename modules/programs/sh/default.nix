@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   pkgs,
@@ -8,7 +9,7 @@ let
   cfg = config.programs.sh;
 in
 {
-  imports = [
+  imports = map hlib.load [
     (lib.mkRemovedOptionModule [ "environment" "binsh" ]
       "use programs.sh.package instead - this option takes a package instead of a path to an executable"
     )

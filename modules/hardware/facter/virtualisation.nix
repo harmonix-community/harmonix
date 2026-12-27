@@ -1,5 +1,6 @@
 # Guest detection: kvm and virtio modules. nixos' virtualbox, hyperv and parallels guest
 # integrations have no counterpart here, so those guests get kernel modules only.
+{ hlib }:
 {
   lib,
   config,

@@ -1,4 +1,5 @@
 # services.tlp as providers.services units.
+{ hlib }:
 {
   config,
   pkgs,

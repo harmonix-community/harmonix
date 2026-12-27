@@ -1,3 +1,4 @@
+{ hlib }:
 {
   modules,
   config,
@@ -9,7 +10,7 @@ let
   cfg = config.programs.zzz;
 in
 {
-  imports = [
+  imports = map hlib.load [
     ./providers.resume-and-suspend.nix
     modules.sessiond-power
   ];

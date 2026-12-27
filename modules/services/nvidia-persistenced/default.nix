@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   pkgs,
@@ -10,7 +11,7 @@ let
   runtimeDir = "/var/run/nvidia-persistenced";
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = map hlib.load [ ./providers.services.nix ];
 
   options.services.nvidia-persistenced = {
     enable = lib.mkOption {

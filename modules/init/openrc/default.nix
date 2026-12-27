@@ -2,6 +2,7 @@
 #
 # Dependencies are `need`. OpenRC has no readiness protocol, so waitFor is polled in
 # `start_post`. Every unit is in the `default` runlevel.
+{ hlib }:
 {
   config,
   pkgs,
@@ -212,7 +213,7 @@ let
     );
 in
 {
-  imports = [
+  imports = map hlib.load [
     ./initrd.nix
     (lib.mkRenamedOptionModule [ "openrc" ] [ "init" "openrc" ])
   ];

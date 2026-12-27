@@ -1,3 +1,4 @@
+{ hlib }:
 {
   modules,
   config,
@@ -9,7 +10,7 @@ let
   cfg = config.services.lix-daemon;
 in
 {
-  imports = [
+  imports = map hlib.load [
     modules.nix-daemon
     (lib.mkAliasOptionModule [ "services" "lix-daemon" ] [ "services" "nix-daemon" ])
   ];

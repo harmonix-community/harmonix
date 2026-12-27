@@ -1,4 +1,5 @@
 # services.mdevd as providers.services units
+{ hlib }:
 {
   config,
   pkgs,

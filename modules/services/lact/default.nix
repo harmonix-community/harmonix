@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   pkgs,
@@ -10,7 +11,7 @@ let
   format = pkgs.formats.yaml { };
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = map hlib.load [ ./providers.services.nix ];
 
   options.services.lact = {
     enable = lib.mkOption {

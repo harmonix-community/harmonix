@@ -1,4 +1,5 @@
 # what services.autologin runs on its terminal, as a providers.services unit
+{ hlib }:
 {
   config,
   pkgs,

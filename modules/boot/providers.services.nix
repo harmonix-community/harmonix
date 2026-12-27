@@ -1,4 +1,5 @@
 # Makes the nix store read-only, as a providers.services unit.
+{ hlib }:
 {
   config,
   pkgs,

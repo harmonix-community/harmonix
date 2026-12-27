@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   pkgs,
@@ -21,7 +22,7 @@ let
       false;
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = map hlib.load [ ./providers.services.nix ];
 
   options.services.greetd = {
     enable = lib.mkOption {

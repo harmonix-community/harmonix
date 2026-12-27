@@ -1,6 +1,7 @@
 # sessiond-backlight: sets backlight and LED brightness, as root, for the owner of an active local
 # session (session_backlight_v1 on /run/sessiond/backlight.sock), as elogind's SetBrightness
 # does. With it, the user needs no group for brightness. pkgs/sessiond-brightness is its client.
+{ hlib }:
 {
   config,
   pkgs,
@@ -11,7 +12,7 @@ let
   cfg = config.services.sessiond-backlight;
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = map hlib.load [ ./providers.services.nix ];
 
   options.services.sessiond-backlight = {
     enable = lib.mkOption {

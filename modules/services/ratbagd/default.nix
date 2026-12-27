@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   lib,
@@ -10,7 +11,7 @@ let
   udevApi = config.providers.devices.libudev;
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = map hlib.load [ ./providers.services.nix ];
 
   options = {
     services.ratbagd = {

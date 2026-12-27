@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   pkgs,
@@ -11,7 +12,7 @@ let
   configFile = format.generate "config.yaml" cfg.settings;
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = map hlib.load [ ./providers.services.nix ];
 
   options.services.ytdl-sub = {
     enable = lib.mkOption {

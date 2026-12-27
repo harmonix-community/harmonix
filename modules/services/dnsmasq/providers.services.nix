@@ -1,4 +1,5 @@
 # how services.dnsmasq runs, as providers.services units
+{ hlib }:
 {
   config,
   pkgs,

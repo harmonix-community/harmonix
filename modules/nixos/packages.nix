@@ -1,3 +1,4 @@
+{ hlib }:
 {
   config,
   lib,
@@ -9,7 +10,7 @@ let
   cfg = config.fonts;
 in
 {
-  imports = [
+  imports = map hlib.load [
     (lib.mkRemovedOptionModule [
       "fonts"
       "enableCoreFonts"

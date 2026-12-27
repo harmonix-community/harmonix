@@ -1,3 +1,4 @@
+{ hlib }:
 {
   modules,
   config,
@@ -9,7 +10,7 @@ let
   cfg = config.programs.tuigreet;
 in
 {
-  imports = [
+  imports = map hlib.load [
     ./providers.services.nix
     modules.greetd
   ];
