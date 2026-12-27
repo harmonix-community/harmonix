@@ -33,19 +33,7 @@ in
 
     inherit (hlib.accountOptions "nzbget" "nzbget") user group;
 
-    stateDir = lib.mkOption {
-      type = lib.types.path;
-      default = "/var/lib/nzbget";
-      description = ''
-        The directory used to store all `nzbget` data.
-
-        ::: {.note}
-        If left as the default value this directory will automatically be created on
-        service activation, otherwise you are responsible for ensuring the directory exists
-        with appropriate ownership and permissions before the `nzbget` service starts.
-        :::
-      '';
-    };
+    stateDir = hlib.stateDirOption "nzbget" "/var/lib/nzbget" "service";
 
     settings = lib.mkOption {
       type =

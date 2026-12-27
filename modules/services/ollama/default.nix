@@ -42,19 +42,7 @@ in
 
     inherit (hlib.accountOptions "ollama" "ollama") user group;
 
-    stateDir = lib.mkOption {
-      type = lib.types.path;
-      default = "/var/lib/ollama";
-      description = ''
-        The directory used to store all `ollama` data.
-
-        ::: {.note}
-        If left as the default value this directory will automatically be created on
-        service activation, otherwise you are responsible for ensuring the directory exists
-        with appropriate ownership and permissions before the `ollama` service starts.
-        :::
-      '';
-    };
+    stateDir = hlib.stateDirOption "ollama" "/var/lib/ollama" "service";
 
     settings = lib.mkOption {
       type = lib.types.submodule {

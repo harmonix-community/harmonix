@@ -29,19 +29,7 @@ in
       '';
     };
 
-    dataDir = lib.mkOption {
-      type = lib.types.path;
-      default = "/var/lib/jellyfin";
-      description = ''
-        The directory used to store all `jellyfin` data.
-
-        ::: {.note}
-        If left as the default value this directory will automatically be created on
-        system activation, otherwise you are responsible for ensuring the directory exists
-        with appropriate ownership and permissions before the `jellyfin` service starts.
-        :::
-      '';
-    };
+    dataDir = hlib.stateDirOption "jellyfin" "/var/lib/jellyfin" "system";
 
     inherit (hlib.accountOptions "jellyfin" "jellyfin") user group;
   };

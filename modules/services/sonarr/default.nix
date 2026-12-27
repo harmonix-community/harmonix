@@ -90,19 +90,7 @@ in
       '';
     };
 
-    dataDir = lib.mkOption {
-      type = lib.types.path;
-      default = "/var/lib/sonarr";
-      description = ''
-        The directory used to store all `sonarr` data.
-
-        ::: {.note}
-        If left as the default value this directory will automatically be created on
-        system activation, otherwise you are responsible for ensuring the directory exists
-        with appropriate ownership and permissions before the `sonarr` service starts.
-        :::
-      '';
-    };
+    dataDir = hlib.stateDirOption "sonarr" "/var/lib/sonarr" "system";
 
     inherit (hlib.accountOptions "sonarr" "sonarr") user group;
   };

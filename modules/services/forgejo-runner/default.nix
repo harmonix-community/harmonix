@@ -40,19 +40,7 @@ in
       '';
     };
 
-    dataDir = lib.mkOption {
-      type = lib.types.path;
-      default = "/var/lib/forgejo-runner";
-      description = ''
-        The directory used to store all `forgejo-runner` data.
-
-        ::: {.note}
-        If left as the default value this directory will automatically be created on
-        service activation, otherwise you are responsible for ensuring the directory exists
-        with appropriate ownership and permissions before the `forgejo-runner` service starts.
-        :::
-      '';
-    };
+    dataDir = hlib.stateDirOption "forgejo-runner" "/var/lib/forgejo-runner" "service";
 
     inherit (hlib.accountOptions "forgejo-runner" "forgejo-runner") user group;
 

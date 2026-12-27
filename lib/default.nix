@@ -252,6 +252,24 @@ let
         groups = lib.mkIf (cfg.group == account) { ${account} = group; };
       };
 
+    # A service's state directory option, defaulting to `default`. `service` names it in the
+    # description; `createdOn` is when the default is created: "system" or "service" activation.
+    stateDirOption =
+      service: default: createdOn:
+      lib.mkOption {
+        type = lib.types.path;
+        inherit default;
+        description = ''
+          The directory used to store all `${service}` data.
+
+          ::: {.note}
+          If left as the default value this directory will automatically be created on
+          ${createdOn} activation, otherwise you are responsible for ensuring the directory exists
+          with appropriate ownership and permissions before the `${service}` service starts.
+          :::
+        '';
+      };
+
     # A module's generated config file, as an internal option, so its units can name the file
     # they read (a change then restarts them) without reading it back from `environment.etc`.
     configFileOption =

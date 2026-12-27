@@ -76,19 +76,7 @@ in
       '';
     };
 
-    dataDir = lib.mkOption {
-      type = lib.types.path;
-      default = "/var/lib/victorialogs";
-      description = ''
-        The directory used to store all `victorialogs` data.
-
-        ::: {.note}
-        If left as the default value this directory will automatically be created on
-        service activation, otherwise you are responsible for ensuring the directory exists
-        with appropriate ownership and permissions before the `victorialogs` service starts.
-        :::
-      '';
-    };
+    dataDir = hlib.stateDirOption "victorialogs" "/var/lib/victorialogs" "service";
 
     extraArgs = lib.mkOption {
       type = with lib.types; listOf str;
