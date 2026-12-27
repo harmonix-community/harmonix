@@ -40,33 +40,7 @@ in
       '';
     };
 
-    user = lib.mkOption {
-      type = lib.types.str;
-      default = "ytdl-sub";
-      description = ''
-        User account under which `ytdl-sub` runs.
-
-        ::: {.note}
-        If left as the default value this user will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the user exists before the `ytdl-sub` service starts.
-        :::
-      '';
-    };
-
-    group = lib.mkOption {
-      type = lib.types.str;
-      default = "ytdl-sub";
-      description = ''
-        Group account under which `ytdl-sub` runs.
-
-        ::: {.note}
-        If left as the default value this group will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the group exists before the `ytdl-sub` service starts.
-        :::
-      '';
-    };
+    inherit (hlib.accountOptions "ytdl-sub" "ytdl-sub") user group;
 
     interval = lib.mkOption {
       type = lib.types.enum [
@@ -176,15 +150,10 @@ in
     ]
     ++ lib.optionals cfg.debug [ "--log-level=debug" ];
 
-    users.users = lib.optionalAttrs (cfg.user == "ytdl-sub") {
-      ytdl-sub = {
+    users = hlib.accountFor "ytdl-sub" cfg {
+      user = {
         isSystemUser = true;
-        inherit (cfg) group;
       };
-    };
-
-    users.groups = lib.optionalAttrs (cfg.group == "ytdl-sub") {
-      ytdl-sub = { };
     };
   };
 }

@@ -103,33 +103,7 @@ in
       '';
     };
 
-    user = lib.mkOption {
-      type = lib.types.str;
-      default = "victorialogs";
-      description = ''
-        User account under which `victorialogs` runs.
-
-        ::: {.note}
-        If left as the default value this user will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the user exists before the `victorialogs` service starts.
-        :::
-      '';
-    };
-
-    group = lib.mkOption {
-      type = lib.types.str;
-      default = "victorialogs";
-      description = ''
-        Group account under which `victorialogs` runs.
-
-        ::: {.note}
-        If left as the default value this group will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the group exists before the `victorialogs` service starts.
-        :::
-      '';
-    };
+    inherit (hlib.accountOptions "victorialogs" "victorialogs") user group;
   };
 
   config = lib.mkIf cfg.enable {
@@ -143,16 +117,10 @@ in
       ]
     );
 
-    users.users = lib.optionalAttrs (cfg.user == "victorialogs") {
-      victorialogs = {
-        inherit (cfg) group;
-
+    users = hlib.accountFor "victorialogs" cfg {
+      user = {
         isSystemUser = true;
       };
-    };
-
-    users.groups = lib.optionalAttrs (cfg.group == "victorialogs") {
-      victorialogs = { };
     };
   };
 }

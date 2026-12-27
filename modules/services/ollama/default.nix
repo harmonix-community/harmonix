@@ -40,33 +40,7 @@ in
       '';
     };
 
-    user = lib.mkOption {
-      type = lib.types.str;
-      default = "ollama";
-      description = ''
-        User account under which `ollama` runs.
-
-        ::: {.note}
-        If left as the default value this user will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the user exists before the `ollama` service starts.
-        :::
-      '';
-    };
-
-    group = lib.mkOption {
-      type = lib.types.str;
-      default = "ollama";
-      description = ''
-        Group account under which `ollama` runs.
-
-        ::: {.note}
-        If left as the default value this group will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the group exists before the `ollama` service starts.
-        :::
-      '';
-    };
+    inherit (hlib.accountOptions "ollama" "ollama") user group;
 
     stateDir = lib.mkOption {
       type = lib.types.path;
@@ -120,17 +94,11 @@ in
 
     environment.systemPackages = [ cfg.package ];
 
-    users.users = lib.optionalAttrs (cfg.user == "ollama") {
-      ollama = {
-        inherit (cfg) group;
-
+    users = hlib.accountFor "ollama" cfg {
+      user = {
         isSystemUser = true;
         home = cfg.stateDir;
       };
-    };
-
-    users.groups = lib.optionalAttrs (cfg.group == "ollama") {
-      ollama = { };
     };
   };
 }

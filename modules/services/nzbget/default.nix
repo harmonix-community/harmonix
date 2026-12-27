@@ -31,33 +31,7 @@ in
       '';
     };
 
-    user = lib.mkOption {
-      type = lib.types.str;
-      default = "nzbget";
-      description = ''
-        User account under which `nzbget` runs.
-
-        ::: {.note}
-        If left as the default value this user will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the user exists before the `nzbget` service starts.
-        :::
-      '';
-    };
-
-    group = lib.mkOption {
-      type = lib.types.str;
-      default = "nzbget";
-      description = ''
-        Group account under which `nzbget` runs.
-
-        ::: {.note}
-        If left as the default value this group will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the group exists before the `nzbget` service starts.
-        :::
-      '';
-    };
+    inherit (hlib.accountOptions "nzbget" "nzbget") user group;
 
     stateDir = lib.mkOption {
       type = lib.types.path;
@@ -117,16 +91,12 @@ in
       UpdateCheck = "none";
     };
 
-    users.users = lib.mkIf (cfg.user == "nzbget") {
-      nzbget = {
+    users = hlib.accountFor "nzbget" cfg {
+      user = {
         home = cfg.stateDir;
-        inherit (cfg) group;
         uid = config.ids.uids.nzbget;
       };
-    };
-
-    users.groups = lib.mkIf (cfg.group == "nzbget") {
-      nzbget = {
+      group = {
         gid = config.ids.gids.nzbget;
       };
     };

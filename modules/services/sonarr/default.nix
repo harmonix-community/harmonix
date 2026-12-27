@@ -104,46 +104,18 @@ in
       '';
     };
 
-    user = lib.mkOption {
-      type = lib.types.str;
-      default = "sonarr";
-      description = ''
-        User account under which `sonarr` runs.
-
-        ::: {.note}
-        If left as the default value this user will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the user exists before the `sonarr` service starts.
-        :::
-      '';
-    };
-
-    group = lib.mkOption {
-      type = lib.types.str;
-      default = "sonarr";
-      description = ''
-        Group account under which `sonarr` runs.
-
-        ::: {.note}
-        If left as the default value this group will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the group exists before the `sonarr` service starts.
-        :::
-      '';
-    };
+    inherit (hlib.accountOptions "sonarr" "sonarr") user group;
   };
 
   config = lib.mkIf cfg.enable {
-    users.users = lib.optionalAttrs (cfg.user == "sonarr") {
-      sonarr = {
-        inherit (cfg) group;
+    users = hlib.accountFor "sonarr" cfg {
+      user = {
         home = cfg.dataDir;
         uid = config.ids.uids.sonarr;
       };
-    };
-
-    users.groups = lib.optionalAttrs (cfg.group == "sonarr") {
-      sonarr.gid = config.ids.gids.sonarr;
+      group = {
+        gid = config.ids.gids.sonarr;
+      };
     };
 
   };

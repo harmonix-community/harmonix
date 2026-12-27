@@ -43,33 +43,7 @@ in
       '';
     };
 
-    user = lib.mkOption {
-      type = lib.types.str;
-      default = "jellyfin";
-      description = ''
-        User account under which `jellyfin` runs.
-
-        ::: {.note}
-        If left as the default value this user will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the user exists before the `jellyfin` service starts.
-        :::
-      '';
-    };
-
-    group = lib.mkOption {
-      type = lib.types.str;
-      default = "jellyfin";
-      description = ''
-        Group account under which `jellyfin` runs.
-
-        ::: {.note}
-        If left as the default value this group will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the group exists before the `jellyfin` service starts.
-        :::
-      '';
-    };
+    inherit (hlib.accountOptions "jellyfin" "jellyfin") user group;
   };
 
   config = lib.mkIf cfg.enable {

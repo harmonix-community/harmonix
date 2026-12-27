@@ -104,46 +104,18 @@ in
       '';
     };
 
-    user = lib.mkOption {
-      type = lib.types.str;
-      default = "radarr";
-      description = ''
-        User account under which `radarr` runs.
-
-        ::: {.note}
-        If left as the default value this user will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the user exists before the `radarr` service starts.
-        :::
-      '';
-    };
-
-    group = lib.mkOption {
-      type = lib.types.str;
-      default = "radarr";
-      description = ''
-        Group account under which `radarr` runs.
-
-        ::: {.note}
-        If left as the default value this group will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the group exists before the `radarr` service starts.
-        :::
-      '';
-    };
+    inherit (hlib.accountOptions "radarr" "radarr") user group;
   };
 
   config = lib.mkIf cfg.enable {
-    users.users = lib.optionalAttrs (cfg.user == "radarr") {
-      radarr = {
-        inherit (cfg) group;
+    users = hlib.accountFor "radarr" cfg {
+      user = {
         home = cfg.dataDir;
         uid = config.ids.uids.radarr;
       };
-    };
-
-    users.groups = lib.optionalAttrs (cfg.group == "radarr") {
-      radarr.gid = config.ids.gids.radarr;
+      group = {
+        gid = config.ids.gids.radarr;
+      };
     };
 
   };

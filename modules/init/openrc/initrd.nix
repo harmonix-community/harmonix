@@ -21,29 +21,9 @@ let
     })
     runscriptFor
     ;
-  inherit (hlib) kindOf;
-
-  # The initramfs has no store paths for `path`: its packages are on the initramfs PATH. A
-  # oneshot that fails opens the rescue shell.
-  units = lib.mapAttrs (
-    name: unit:
-    unit
-    // {
-      path = [ ];
-    }
-    // lib.optionalAttrs (kindOf unit == "oneshot") {
-      type.oneshot = unit.type.oneshot // {
-        command = toString (
-          pkgs.writeScript "${name}-or-rescue" ''
-            #!/bin/sh
-            (
-            ${unit.type.oneshot.command}
-            ) || exec ${cfg.failureCommand} ${lib.escapeShellArg "${name} failed"}
-          ''
-        );
-      };
-    }
-  ) (lib.filterAttrs (_: u: u.enable) cfg.units);
+  units = hlib.initrdUnits pkgs {
+    inherit (cfg) failureCommand;
+  } (lib.filterAttrs (_: u: u.enable) cfg.units);
 
   scope = {
     inherit units;

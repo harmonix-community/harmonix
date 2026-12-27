@@ -11,36 +11,15 @@ let
   cfg = config.providers.services.initrd;
   inherit (import ./tree.nix { inherit pkgs lib hlib; }) serviceTree;
 
-  inherit (hlib) kindOf;
-
   # not the system's: /run moves along to it
   scanDir = "/run/initrd-runit/service";
   latchDir = "/run/initrd-runit/latch";
 
-  # The initramfs has no store paths for `path`: its packages are on the initramfs PATH. A
-  # oneshot that fails opens the rescue shell, then waits: its run script latches it once the
-  # command returns, which would start its dependants.
-  units = lib.mapAttrs (
-    name: unit:
-    unit
-    // {
-      path = [ ];
-    }
-    // lib.optionalAttrs (kindOf unit == "oneshot") {
-      type.oneshot = unit.type.oneshot // {
-        command = toString (
-          pkgs.writeScript "${name}-or-rescue" ''
-            #!/bin/sh
-            (
-            ${unit.type.oneshot.command}
-            ) && exit
-            ${cfg.failureCommand} ${lib.escapeShellArg "${name} failed"}
-            while :; do sleep 3600; done
-          ''
-        );
-      };
-    }
-  ) (lib.filterAttrs (_: u: u.enable) cfg.units);
+  units = hlib.initrdUnits pkgs {
+    inherit (cfg) failureCommand;
+    # the run script latches a oneshot once its command returns, which would start its dependants
+    hold = true;
+  } (lib.filterAttrs (_: u: u.enable) cfg.units);
 
   tree = serviceTree {
     label = "initrd";

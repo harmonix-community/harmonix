@@ -40,33 +40,7 @@ in
       '';
     };
 
-    user = lib.mkOption {
-      type = lib.types.str;
-      default = "blocky";
-      description = ''
-        User account under which `blocky` runs.
-
-        ::: {.note}
-        If left as the default value this user will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the user exists before the `blocky` service starts.
-        :::
-      '';
-    };
-
-    group = lib.mkOption {
-      type = lib.types.str;
-      default = "blocky";
-      description = ''
-        Group account under which `blocky` runs.
-
-        ::: {.note}
-        If left as the default value this group will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the group exists before the `blocky` service starts.
-        :::
-      '';
-    };
+    inherit (hlib.accountOptions "blocky" "blocky") user group;
 
     settings = lib.mkOption {
       inherit (format) type;
@@ -90,15 +64,10 @@ in
       queryLog.type = lib.mkDefault "none";
     };
 
-    users.users = lib.mkIf (cfg.user == "blocky") {
-      blocky = {
+    users = hlib.accountFor "blocky" cfg {
+      user = {
         isSystemUser = true;
-        inherit (cfg) group;
       };
-    };
-
-    users.groups = lib.mkIf (cfg.group == "blocky") {
-      blocky = { };
     };
   };
 }

@@ -52,6 +52,51 @@ let
         "/dev/mqueue"
       ] (hlib.initPaths config);
 
+    # Initrd units for a backend that runs commands through a shell. `path` is cleared: the
+    # initramfs has no store paths for it, and its packages are on the initramfs PATH. A oneshot
+    # that fails execs `failureCommand`, or with `hold` runs it and then waits forever.
+    initrdUnits =
+      pkgs:
+      {
+        failureCommand,
+        hold ? false,
+      }:
+      lib.mapAttrs (
+        name: unit:
+        let
+          failure = "${failureCommand} ${lib.escapeShellArg "${name} failed"}";
+        in
+        unit
+        // {
+          path = [ ];
+        }
+        // lib.optionalAttrs (hlib.kindOf unit == "oneshot") {
+          type.oneshot = unit.type.oneshot // {
+            command = toString (
+              pkgs.writeScript "${name}-or-rescue" (
+                ''
+                  #!/bin/sh
+                  (
+                  ${unit.type.oneshot.command}
+                ''
+                + (
+                  if hold then
+                    ''
+                      ) && exit
+                      ${failure}
+                      while :; do sleep 3600; done
+                    ''
+                  else
+                    ''
+                      ) || exec ${failure}
+                    ''
+                )
+              )
+            );
+          };
+        }
+      );
+
     # where a user's service tree keeps its state
     userRoot = user: "/run/user-services/${user}";
 
@@ -107,6 +152,48 @@ let
       || lib.hasPrefix a'.mountPoint b'.mountPoint
       || lib.any (lib.hasPrefix a'.mountPoint) b'.depends;
 
+    # A service's `user` and `group` options, defaulting to `account`; `service` names it in their
+    # descriptions.
+    accountOptions = service: account: {
+      user = hlib.accountOption "user" service account;
+      group = hlib.accountOption "group" service account;
+    };
+    accountOption =
+      kind: service: account:
+      lib.mkOption {
+        type = lib.types.str;
+        default = account;
+        description = ''
+          ${
+            lib.toUpper (lib.substring 0 1 kind)
+          }${lib.substring 1 (-1) kind} account under which `${service}` runs.
+
+          ::: {.note}
+          If left as the default value this ${kind} will automatically be created
+          on system activation, otherwise you are responsible for
+          ensuring the ${kind} exists before the `${service}` service starts.
+          :::
+        '';
+      };
+
+    # `users` entries for a service's account: its user and group, each only if `cfg` leaves it
+    # at `account`. `user` and `group` add attributes to them.
+    accountFor =
+      account: cfg:
+      {
+        user ? { },
+        group ? { },
+      }:
+      {
+        users = lib.mkIf (cfg.user == account) {
+          ${account} = {
+            inherit (cfg) group;
+          }
+          // user;
+        };
+        groups = lib.mkIf (cfg.group == account) { ${account} = group; };
+      };
+
     # A module's generated config file, as an internal option, so its units can name the file
     # they read (a change then restarts them) without reading it back from `environment.etc`.
     configFileOption =
@@ -130,6 +217,26 @@ let
         for additional details.
       '';
     };
+
+    # The polkit rule granting `groups` every action whose id starts with `prefix`; "" for no
+    # groups. Pairs with polkitGroupsOption.
+    polkitGroupsRule =
+      prefix: groups:
+      lib.optionalString (groups != [ ]) ''
+        polkit.addRule(function(action, subject) {
+          if (action.id.startsWith("${prefix}")) {
+            var groups = ${builtins.toJSON groups};
+
+            if (groups.some(function(group) {
+              return subject.isInGroup(group);
+            })) {
+              return polkit.Result.YES;
+            }
+          }
+
+          return polkit.Result.NOT_HANDLED;
+        });
+      '';
 
     # The PAM session line that gives a login its runtime directory, from whichever of sessiond,
     # elogind or seatd is on; "" for none.

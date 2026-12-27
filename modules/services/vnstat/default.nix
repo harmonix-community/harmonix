@@ -43,33 +43,7 @@ in
       '';
     };
 
-    user = lib.mkOption {
-      type = lib.types.str;
-      default = "vnstatd";
-      description = ''
-        User account under which `vnstat` runs.
-
-        ::: {.note}
-        If left as the default value this user will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the user exists before the `vnstat` service starts.
-        :::
-      '';
-    };
-
-    group = lib.mkOption {
-      type = lib.types.str;
-      default = "vnstatd";
-      description = ''
-        Group account under which `vnstat` runs.
-
-        ::: {.note}
-        If left as the default value this group will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the group exists before the `vnstat` service starts.
-        :::
-      '';
-    };
+    inherit (hlib.accountOptions "vnstat" "vnstatd") user group;
 
     extraArgs = lib.mkOption {
       type = with lib.types; listOf str;
@@ -139,17 +113,11 @@ in
     environment.systemPackages = [ cfg.package ];
     environment.etc."vnstat.conf".source = configFile;
 
-    users.users = lib.optionalAttrs (cfg.user == "vnstatd") {
-      vnstatd = {
-        inherit (cfg) group;
-
+    users = hlib.accountFor "vnstatd" cfg {
+      user = {
         isSystemUser = true;
         description = "vnstat daemon user";
       };
-    };
-
-    users.groups = lib.optionalAttrs (cfg.group == "vnstatd") {
-      vnstatd = { };
     };
 
   };

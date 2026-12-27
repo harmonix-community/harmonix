@@ -46,21 +46,7 @@ in
     services.dbus.packages = [ cfg.package ];
 
     services.polkit.enable = true;
-    services.polkit.extraConfig = lib.optionalString (cfg.extraGroups != [ ]) ''
-      polkit.addRule(function(action, subject) {
-        if (action.id.startsWith("net.reactivated.fprint.device.")) {
-          var groups = ${builtins.toJSON cfg.extraGroups};
-
-          if (groups.some(function(group) {
-            return subject.isInGroup(group);
-          })) {
-            return polkit.Result.YES;
-          }
-        }
-
-        return polkit.Result.NOT_HANDLED;
-      });
-    '';
+    services.polkit.extraConfig = hlib.polkitGroupsRule "net.reactivated.fprint.device." cfg.extraGroups;
 
   };
 }
