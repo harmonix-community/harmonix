@@ -14,8 +14,6 @@ let
   dinitLib = import ./services.nix { inherit pkgs lib hlib; };
   inherit (dinitLib) settingsFormat unitFile;
 
-  shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
-
   # The running generation's fingerprints, seeded at boot. Not in /etc, which a switch rewrites
   # before the engine reads it.
   runFingerprints = "/run/dinit-fingerprints";
@@ -33,9 +31,9 @@ let
 
   # Shutdown units as one ordered script, run as the latch's stop-command. dinit does not
   # reliably order separate stop-commands.
-  shutdownScript = shutdownLib.scriptFor cfg;
+  shutdownScript = hlib.shutdown.scriptFor cfg;
 
-  enabled = shutdownLib.bootSideOf cfg.units;
+  enabled = hlib.shutdown.bootSideOf cfg.units;
 
   # The latch does nothing at boot and stops last, running the shutdown script. Every unit that
   # requires nothing depends on it, so everything else stops first.
@@ -418,7 +416,7 @@ in
 
       # `-d` above gives each user their own directory; dinit's default search path is shared,
       # and also includes the home directory.
-      providers.services.units = hlib.userRootUnits pkgs "control socket directory" dinitUsers;
+      providers.services.units = hlib.userRootUnits "control socket directory" dinitUsers;
     }
   ];
 }

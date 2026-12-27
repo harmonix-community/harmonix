@@ -11,10 +11,16 @@
   ...
 }:
 let
-  s6Pkgs = pkgs.callPackage ../../../pkgs/s6 { };
   cfg = config.init.s6-linux-init;
-  rc = import ../../providers/init/hosted.nix { inherit config pkgs lib; };
-  initLib = import ./tree.nix { inherit pkgs lib; };
+  rc = import ../../providers/init/hosted.nix {
+    inherit
+      config
+      pkgs
+      lib
+      hlib
+      ;
+  };
+  initLib = import ./tree.nix { inherit pkgs lib hlib; };
 
   skeleton = pkgs.runCommand "s6-linux-init-hosted-skeleton" { } ''
     mkdir -p $out
@@ -43,7 +49,7 @@ let
     inherit skeleton;
     path = [
       pkgs.coreutils
-      s6Pkgs.s6
+      hlib.packages.s6.s6
     ];
   };
 in

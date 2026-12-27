@@ -27,13 +27,10 @@ let
     waitKindOf
     ;
 
-  readinessLib = import ../../providers/services/readiness.nix { inherit pkgs lib; };
-  shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
-
-  bootSide = shutdownLib.bootSideOf cfg.units;
+  bootSide = hlib.shutdown.bootSideOf cfg.units;
 
   # the same shutdown script every backend uses; see providers/services/shutdown.nix
-  shutdownScript = shutdownLib.scriptFor cfg;
+  shutdownScript = hlib.shutdown.scriptFor cfg;
 
   # ---- naming ----
   #
@@ -117,7 +114,7 @@ let
       )
       ++ lib.optional (
         wait != null && wait != "pidfile"
-      ) "ExecStartPost=${readinessLib.scriptFor name v.readiness}"
+      ) "ExecStartPost=${hlib.readiness.scriptFor name v.readiness}"
       ++ [
         "Restart=always"
 

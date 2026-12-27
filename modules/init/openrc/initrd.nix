@@ -21,7 +21,7 @@ let
     })
     runscriptFor
     ;
-  units = hlib.initrdUnits pkgs {
+  units = hlib.initrdUnits {
     inherit (cfg) failureCommand;
   } (lib.filterAttrs (_: u: u.enable) cfg.units);
 

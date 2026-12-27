@@ -1,8 +1,24 @@
 # The harmonix library, which every module receives as `hlib`: ./module.nix builds it once per
-# evaluation from the module system's `lib`.
-{ lib }:
+# evaluation from the module system's `lib` and `pkgs`.
+{
+  lib,
+  # the system's package set, for the helpers that build; null where only the pure part is used
+  pkgs ? null,
+}:
 let
   hlib = {
+    # harmonix's own packages, built once per evaluation
+    packages = {
+      harmonix = pkgs.callPackage ../pkgs/harmonix { };
+      openrc = pkgs.callPackage ../pkgs/openrc { };
+      perp = pkgs.callPackage ../pkgs/perp { };
+      s6 = pkgs.callPackage ../pkgs/s6 { };
+    };
+
+    readiness = import ./readiness.nix { inherit pkgs lib hlib; };
+    shutdown = import ./shutdown.nix { inherit pkgs lib; };
+    s6Emulation = import ./s6-emulation.nix { inherit pkgs lib; };
+
     # A providers.services unit's (or tmpfiles rule's) kind: the one attribute of its `type`.
     kindOf = unit: lib.head (lib.attrNames unit.type);
     variantOf = unit: unit.type.${hlib.kindOf unit};
@@ -32,7 +48,6 @@ let
     # initramfs has no store paths for it, and its packages are on the initramfs PATH. A oneshot
     # that fails execs `failureCommand`, or with `hold` runs it and then waits forever.
     initrdUnits =
-      pkgs:
       {
         failureCommand,
         hold ? false,
@@ -79,7 +94,7 @@ let
     # A oneshot per user in `users` that creates their userRoot as root at boot and gives it to
     # them. `what` names the directory in the unit's description.
     userRootUnits =
-      pkgs: what: users:
+      what: users:
       lib.mapAttrs' (
         user: _:
         lib.nameValuePair "user-services-dir--${user}" {
@@ -217,7 +232,7 @@ let
     # The PAM session line that gives a login its runtime directory, from whichever of sessiond,
     # elogind or seatd is on; "" for none.
     pamRundirSession =
-      config: pkgs:
+      config:
       if config.services.sessiond.enable then
         "session optional ${config.services.sessiond.package}/lib/security/pam_sessiond.so"
       else if config.services.elogind.enable then

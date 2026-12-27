@@ -25,7 +25,6 @@ let
     coreutilsPath
     treeFor
     ;
-  shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
 
   # ---- the system tree ----
 
@@ -45,7 +44,7 @@ let
 
   child = pkgs.writeShellScript "perp-child" ("${coreutilsPath}\n" + system.startPerpd);
 
-  shutdownScript = shutdownLib.scriptFor cfg;
+  shutdownScript = hlib.shutdown.scriptFor cfg;
 
   stop = pkgs.writeShellScript "perp-stop" ''
     ${coreutilsPath}
@@ -197,7 +196,7 @@ in
         backend = lib.mkDefault "perp";
       });
 
-      providers.services.units = hlib.userRootUnits pkgs "service directory" (cfg.user.usersOf "perp");
+      providers.services.units = hlib.userRootUnits "service directory" (cfg.user.usersOf "perp");
     }
 
     (lib.mkIf (cfg.backend == "perp") {

@@ -7,6 +7,7 @@
   options,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -39,7 +40,7 @@ let
   #   users/<name>/stop-signal  signal that stops it; see `supervisor.stopSignal`
   #   users/<name>/stop         `supervisor.stop`, if the implementation has one
   #   users/<name>/variables    the user's `sessionVariables`, one NAME=VALUE per line
-  launcherPackage = (pkgs.callPackage ../../../pkgs/harmonix { }).harmonix-session-launch;
+  launcherPackage = hlib.packages.harmonix.harmonix-session-launch;
 
   implementationOf = cfg.user.implementationOf;
 

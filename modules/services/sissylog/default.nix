@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -33,7 +34,7 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = pkgs.callPackage ../../../pkgs/perp { };
+      default = hlib.packages.perp;
       defaultText = lib.literalMD "perp, from harmonix";
       description = ''
         The package that provides `sissylog`.

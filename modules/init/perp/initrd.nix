@@ -17,7 +17,7 @@ let
   latchDir = "/run/initrd-perp/latch";
 
   # rc.main latches a oneshot on success only
-  units = hlib.initrdUnits pkgs {
+  units = hlib.initrdUnits {
     inherit (cfg) failureCommand;
   } cfg.units;
 

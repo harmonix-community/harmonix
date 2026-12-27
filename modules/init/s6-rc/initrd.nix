@@ -8,12 +8,11 @@
   ...
 }:
 let
-  s6Pkgs = pkgs.callPackage ../../../pkgs/s6 { };
   cfg = config.providers.services.initrd;
-  s6rc = s6Pkgs.s6-rc;
+  s6rc = hlib.packages.s6.s6-rc;
   inherit (import ./database.nix { inherit pkgs lib hlib; }) databaseFor;
 
-  units = hlib.initrdUnits pkgs {
+  units = hlib.initrdUnits {
     inherit (cfg) failureCommand;
   } (lib.filterAttrs (_: u: u.enable) cfg.units);
 
@@ -35,7 +34,7 @@ let
   child = pkgs.writeScript "s6-rc-initrd" ''
     #!/bin/sh
     set -e
-    PATH=${s6Pkgs.s6}/bin:${s6rc}/bin:${pkgs.execline}/bin:/bin:/sbin
+    PATH=${hlib.packages.s6.s6}/bin:${s6rc}/bin:${pkgs.execline}/bin:/bin:/sbin
     export PATH
 
     mkdir -p ${scanDir}
@@ -55,7 +54,7 @@ let
   stop = pkgs.writeScript "s6-rc-initrd-stop" ''
     #!/bin/sh
     ${s6rc}/bin/s6-rc -l ${live} -v2 -bDa change || :
-    ${s6Pkgs.s6}/bin/s6-svscanctl -t ${scanDir} || :
+    ${hlib.packages.s6.s6}/bin/s6-svscanctl -t ${scanDir} || :
   '';
 in
 {
@@ -88,7 +87,7 @@ in
       ++ cfg.lib.contentsOf "s6-rc" [
         "${references}"
         # s6-rc waits on the supervisors through it, by a path compiled in
-        "${s6Pkgs.s6}/libexec/s6-ftrigrd"
+        "${hlib.packages.s6.s6}/libexec/s6-ftrigrd"
       ];
     })
   ];

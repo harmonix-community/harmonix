@@ -11,13 +11,11 @@ let
 
   inherit (import ./tree.nix { inherit pkgs lib hlib; }) mkdir serviceTree;
 
-  shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
-
   # Shutdown units stay out of the scan directory, where they would start at boot. Stage 3 runs
   # them.
-  bootSide = shutdownLib.bootSideOf cfg.units;
+  bootSide = hlib.shutdown.bootSideOf cfg.units;
 
-  shutdownScript = shutdownLib.scriptFor cfg;
+  shutdownScript = hlib.shutdown.scriptFor cfg;
 
   # `sv` calls name the directory explicitly; SVDIR defaults elsewhere
   # not /run/service, which s6-linux-init's s6-svscan scans
@@ -207,7 +205,7 @@ in
         backend = lib.mkDefault "runit";
       });
 
-      providers.services.units = hlib.userRootUnits pkgs "service directory" (cfg.user.usersOf "runit");
+      providers.services.units = hlib.userRootUnits "service directory" (cfg.user.usersOf "runit");
     }
 
     (lib.mkIf (cfg.backend == "runit") {

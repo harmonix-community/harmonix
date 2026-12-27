@@ -15,7 +15,7 @@ let
   scanDir = "/run/initrd-runit/service";
   latchDir = "/run/initrd-runit/latch";
 
-  units = hlib.initrdUnits pkgs {
+  units = hlib.initrdUnits {
     inherit (cfg) failureCommand;
     # the run script latches a oneshot once its command returns, which would start its dependants
     hold = true;

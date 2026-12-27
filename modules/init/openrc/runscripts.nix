@@ -9,10 +9,6 @@
 let
   inherit (hlib) kindOf variantOf;
 
-  readinessLib = import ../../providers/services/readiness.nix {
-    inherit pkgs lib;
-  };
-
   # `need`, not `after`, so a failed dependency blocks the start. Edges to units this backend
   # does not emit are dropped, or openrc would refuse the service.
   dependsOf =
@@ -44,7 +40,7 @@ let
     in
     lib.optionalString (lib.head (lib.attrNames v.readiness) == "waitFor") ''
       start_post() {
-        ${readinessLib.scriptFor name v.readiness}
+        ${hlib.readiness.scriptFor name v.readiness}
       }
     '';
 

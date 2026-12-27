@@ -11,7 +11,14 @@
   ...
 }:
 let
-  rc = import ../../providers/init/hosted.nix { inherit config pkgs lib; };
+  rc = import ../../providers/init/hosted.nix {
+    inherit
+      config
+      pkgs
+      lib
+      hlib
+      ;
+  };
 
   runitInit = "${pkgs.runit}/bin/runit-init";
 

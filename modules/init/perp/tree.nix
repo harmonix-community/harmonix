@@ -6,11 +6,8 @@
   hlib,
 }:
 let
-  perp = pkgs.callPackage ../../../pkgs/perp { };
+  perp = hlib.packages.perp;
   bin = name: "${perp}/bin/${name}";
-
-  readinessLib = import ../../providers/services/readiness.nix { inherit pkgs lib; };
-  shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
 
   inherit (hlib) kindOf variantOf;
 
@@ -43,7 +40,7 @@ let
       fingerprintOf,
     }:
     let
-      bootSide = shutdownLib.bootSideOf units;
+      bootSide = hlib.shutdown.bootSideOf units;
 
       rcMain =
         name: unit:
@@ -53,7 +50,7 @@ let
           readiness =
             if kind == "service" then
               let
-                s = readinessLib.scriptFor name (variantOf unit).readiness;
+                s = hlib.readiness.scriptFor name (variantOf unit).readiness;
               in
               if s == null then null else lib.removeSuffix "\n" (toString s)
             else
@@ -65,7 +62,7 @@ let
           start)
             ${lib.optionalString (logCommands.${name} != null) "exec 2>&1"}
             rm -f ${latch}
-            ${lib.concatMapStrings (dep: readinessLib.waitForPath "${latchDir}/${dep}.ready") unit.requires}
+            ${lib.concatMapStrings (dep: hlib.readiness.waitForPath "${latchDir}/${dep}.ready") unit.requires}
             ${lib.optionalString (unit.path != [ ]) "export PATH=${lib.makeBinPath unit.path}:$PATH"}
             ${lib.concatStrings (
               lib.mapAttrsToList (k: v: "export ${k}=${lib.escapeShellArg (toString v)}\n") unit.environment
@@ -101,7 +98,7 @@ let
       rcLog =
         name: unit: argv:
         pkgs.writeShellScript "perp-${name}-rc.log" ''
-          ${lib.concatMapStrings (dep: readinessLib.waitForPath "${latchDir}/${dep}.ready") unit.requires}
+          ${lib.concatMapStrings (dep: hlib.readiness.waitForPath "${latchDir}/${dep}.ready") unit.requires}
           exec ${lib.escapeShellArgs argv}
         '';
     in

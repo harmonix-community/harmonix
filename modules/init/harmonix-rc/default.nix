@@ -80,9 +80,7 @@ in
         backend = lib.mkDefault "harmonix-rc";
       });
 
-      providers.services.units = hlib.userRootUnits pkgs "service directory" (
-        cfg.user.usersOf "harmonix-rc"
-      );
+      providers.services.units = hlib.userRootUnits "service directory" (cfg.user.usersOf "harmonix-rc");
     }
 
     (lib.mkIf (cfg.backend == "harmonix-rc") {

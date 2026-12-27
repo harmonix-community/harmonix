@@ -39,12 +39,9 @@ let
   homeOf = u: config.users.users.${u}.home or "/home/${u}";
 
   # the preamble the kernel runs before any backend: see pkgs/harmonix/crates/init
-  harmonixInit = (pkgs.callPackage ../../../pkgs/harmonix { }).harmonix-init;
+  harmonixInit = hlib.packages.harmonix.harmonix-init;
 
   # the same waiting a service's `waitFor` readiness does, handed to modules as commands
-  readinessLib = import ./readiness.nix { inherit pkgs lib; };
-
-  shutdownLib = import ./shutdown.nix { inherit pkgs lib; };
 
   # the unit's `type.service`, or `{ }` for other kinds
   serviceOf = unit: unit.type.service or { };
@@ -845,7 +842,7 @@ in
       readOnly = true;
       type = lib.types.raw;
       default = {
-        inherit (readinessLib) waitFor;
+        inherit (hlib.readiness) waitFor;
 
         # reads only which units exist, so it is safe to call from `requires`
         present = lib.filter (name: cfg.units ? ${name} && cfg.units.${name}.enable);
@@ -1097,9 +1094,9 @@ in
     ++ lib.mapAttrsToList (
       name: unit:
       let
-        mine = shutdownLib.isShutdown unit;
+        mine = hlib.shutdown.isShutdown unit;
         crossing = lib.filter (
-          dep: cfg.units ? ${dep} && shutdownLib.isShutdown cfg.units.${dep} != mine
+          dep: cfg.units ? ${dep} && hlib.shutdown.isShutdown cfg.units.${dep} != mine
         ) unit.requires;
       in
       {

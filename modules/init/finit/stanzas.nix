@@ -117,11 +117,6 @@ let
     // lib.optionalAttrs (unit.user != null) { inherit (unit) user; }
     // lib.optionalAttrs (unit.group != null) { inherit (unit) group; };
 
-  readinessLib = import ../../providers/services/readiness.nix {
-    inherit pkgs lib;
-  };
-  shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
-
   notify = {
     fork = "none";
     notify = "systemd";
@@ -187,7 +182,7 @@ let
     name: unit:
     let
       wait =
-        if kindOf unit == "service" then readinessLib.scriptFor name (variantOf unit).readiness else null;
+        if kindOf unit == "service" then hlib.readiness.scriptFor name (variantOf unit).readiness else null;
     in
     {
       description = "${name} has started";
@@ -200,7 +195,7 @@ let
 
   isService = _: unit: kindOf unit == "service";
 
-  bootSide = shutdownLib.bootSideOf units;
+  bootSide = hlib.shutdown.bootSideOf units;
 
   services = lib.filterAttrs isService bootSide;
 in

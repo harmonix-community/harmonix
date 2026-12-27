@@ -12,13 +12,11 @@
 let
   cfg = config.providers.services;
 
-  shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
-
-  bootSide = shutdownLib.bootSideOf cfg.units;
+  bootSide = hlib.shutdown.bootSideOf cfg.units;
 
   # Shutdown units stay out of `default`, which starts at boot. They run as one script in the
   # `shutdown` runlevel, after everything else has stopped.
-  shutdownScript = shutdownLib.scriptFor cfg;
+  shutdownScript = hlib.shutdown.scriptFor cfg;
 
   openrc = config.init.openrc.package;
 
@@ -241,7 +239,7 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = pkgs.callPackage ../../../pkgs/openrc { };
+      default = hlib.packages.openrc;
       defaultText = lib.literalExpression "pkgs.callPackage ../../../pkgs/openrc { }";
       description = ''
         The OpenRC package to use.
@@ -305,7 +303,7 @@ in
         backend = lib.mkDefault "openrc";
       });
 
-      providers.services.units = hlib.userRootUnits pkgs "service directory" (cfg.user.usersOf "openrc");
+      providers.services.units = hlib.userRootUnits "service directory" (cfg.user.usersOf "openrc");
     }
 
     (lib.mkIf (cfg.backend == "openrc") {

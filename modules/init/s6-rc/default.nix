@@ -10,20 +10,17 @@
   ...
 }:
 let
-  s6Pkgs = pkgs.callPackage ../../../pkgs/s6 { };
   cfg = config.providers.services;
 
-  s6rc = s6Pkgs.s6-rc;
+  s6rc = hlib.packages.s6.s6-rc;
 
   inherit (import ./database.nix { inherit pkgs lib hlib; }) databaseFor;
 
-  shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
-
   # Shutdown units are left out of the database, which is started whole at boot. rc.shutdown
   # runs them.
-  bootSide = shutdownLib.bootSideOf cfg.units;
+  bootSide = hlib.shutdown.bootSideOf cfg.units;
 
-  shutdownScript = shutdownLib.scriptFor cfg;
+  shutdownScript = hlib.shutdown.scriptFor cfg;
 
   # Reads unit names on stdin and keeps those in this database, in $units. s6-rc rejects a
   # whole change that names an unknown service.
@@ -63,7 +60,7 @@ let
     pkgs.writeShellScript "s6-rc-user-sigterm-${user}" ''
       ${lib.getExe' s6rc "s6-rc"} -l ${userLive user} -bDa change || :
       ${lib.getExe' pkgs.coreutils "rm"} -rf ${userLive user}
-      exec ${lib.getExe' s6Pkgs.s6 "s6-svscanctl"} -t ${userScanDir user}
+      exec ${lib.getExe' hlib.packages.s6.s6 "s6-svscanctl"} -t ${userScanDir user}
     '';
 
   # What a session runs. It execs into s6-svscan, so the launcher signals s6-svscan directly.
@@ -81,7 +78,7 @@ let
         export PATH=${
           lib.makeBinPath [
             pkgs.coreutils
-            s6Pkgs.s6
+            hlib.packages.s6.s6
             s6rc
           ]
         }:$PATH
@@ -134,7 +131,7 @@ let
             ${lib.getExe' s6rc "s6-rc"} -l ${userLive user} -d change "$@"
             s6rc -u change "$@"
             ;;
-          status) exec ${lib.getExe' s6Pkgs.s6 "s6-svstat"} ${userScanDir user}/"$1" ;;
+          status) exec ${lib.getExe' hlib.packages.s6.s6 "s6-svstat"} ${userScanDir user}/"$1" ;;
           *)
             echo "s6-rc: unknown verb $verb" >&2
             exit 2
@@ -180,7 +177,7 @@ let
 
   path = lib.makeBinPath [
     pkgs.coreutils
-    s6Pkgs.s6
+    hlib.packages.s6.s6
     s6rc
   ];
 
@@ -221,7 +218,9 @@ let
   stop = pkgs.writeShellScript "s6-rc-stop" ''
     ${lib.getExe' s6rc "s6-rc"} -l ${live} -v2 -bDa change || :
     ${lib.optionalString (shutdownScript != null) shutdownScript}
-    ${lib.optionalString (!attached) "${lib.getExe' s6Pkgs.s6 "s6-svscanctl"} -t ${scanDir} || :"}
+    ${lib.optionalString (
+      !attached
+    ) "${lib.getExe' hlib.packages.s6.s6 "s6-svscanctl"} -t ${scanDir} || :"}
   '';
 in
 {
@@ -297,9 +296,7 @@ in
         backend = lib.mkDefault "s6-rc";
       });
 
-      providers.services.units = hlib.userRootUnits pkgs "supervision directory" (
-        cfg.user.usersOf "s6-rc"
-      );
+      providers.services.units = hlib.userRootUnits "supervision directory" (cfg.user.usersOf "s6-rc");
     }
 
     (lib.mkIf (cfg.backend == "s6-rc") {
@@ -375,9 +372,9 @@ in
 
           # bring back the dependants s6-rc took down with the units it stopped, once s6-svscan has
           # started supervisors for the updated service directories
-          ${lib.getExe' s6Pkgs.s6 "s6-svscanctl"} -a ${scanDir}
+          ${lib.getExe' hlib.packages.s6.s6 "s6-svscanctl"} -a ${scanDir}
           for d in ${live}/servicedirs/*; do
-            for _ in $(seq 50); do ${lib.getExe' s6Pkgs.s6 "s6-svok"} "$d" && break; sleep 0.1; done
+            for _ in $(seq 50); do ${lib.getExe' hlib.packages.s6.s6 "s6-svok"} "$d" && break; sleep 0.1; done
           done
           ${lib.getExe' s6rc "s6-rc"} -v2 -t 30000 -l ${live} -u change everything
 

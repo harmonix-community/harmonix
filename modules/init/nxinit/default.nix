@@ -15,7 +15,14 @@
   ...
 }:
 let
-  rc = import ../../providers/init/hosted.nix { inherit config pkgs lib; };
+  rc = import ../../providers/init/hosted.nix {
+    inherit
+      config
+      pkgs
+      lib
+      hlib
+      ;
+  };
 
   # From pkgs/nxinit. Its rc.init and rc.shutdown paths are compiled in.
   nxinit' = pkgs.callPackage ../../../pkgs/nxinit {

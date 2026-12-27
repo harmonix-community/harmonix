@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -13,7 +14,7 @@ in
     providers.services.units.mdevd = {
       description = "device event daemon (mdevd)";
 
-      type.service = import ../../providers/services/s6-emulation.nix { inherit pkgs lib; } {
+      type.service = hlib.s6Emulation {
         supported = config.providers.services.supportedFeatures.readiness;
         file = "/run/mdevd.ready";
         bin = "${pkgs.coreutils}/bin/";

@@ -6,9 +6,6 @@
   hlib,
 }:
 let
-  readinessLib = import ../../providers/services/readiness.nix {
-    inherit pkgs lib;
-  };
 
   # env-file format: unquoted `NAME=value` lines
   envFormat = pkgs.formats.keyValue {
@@ -143,7 +140,7 @@ rec {
       name: unit:
       lib.nameValuePair (waitNameOf name) {
         type = "scripted";
-        command = "${readinessLib.scriptFor name (variantOf unit).readiness}";
+        command = "${hlib.readiness.scriptFor name (variantOf unit).readiness}";
         start-timeout = startTimeoutOf unit;
         depends-ms = [ name ];
         default = true;

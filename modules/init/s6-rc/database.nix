@@ -6,24 +6,19 @@
   hlib,
 }:
 let
-  s6Pkgs = pkgs.callPackage ../../../pkgs/s6 { };
   inherit (hlib) kindOf variantOf readinessOf;
   commandOf = unit: (variantOf unit).command or null;
 
-  s6rc = s6Pkgs.s6-rc;
+  s6rc = hlib.packages.s6.s6-rc;
 
   # s6-rc dependencies bind lifetimes: stopping or restarting a unit restarts what depends on it.
   # A switch brings everything back up afterwards, so dependants restart rather than stay down.
   dependencies = unit: lib.concatMapStrings (dep: "${dep}\n") unit.requires;
 
-  readinessLib = import ../../providers/services/readiness.nix {
-    inherit pkgs lib;
-  };
-
   # null unless this unit is a service with a waitFor readiness
   waitScript =
     name: unit:
-    if kindOf unit == "service" then readinessLib.scriptFor name (variantOf unit).readiness else null;
+    if kindOf unit == "service" then hlib.readiness.scriptFor name (variantOf unit).readiness else null;
 
   # `logs`: unit name -> logger argv or null
   runScript =
@@ -48,7 +43,9 @@ let
           exec 3>&-
         ''
       }exec ${
-        lib.optionalString (unit.user != null) "${lib.getExe' s6Pkgs.s6 "s6-setuidgid"} ${unit.user} "
+        lib.optionalString (
+          unit.user != null
+        ) "${lib.getExe' hlib.packages.s6.s6 "s6-setuidgid"} ${unit.user} "
       }${commandOf unit}${
         # s6 readiness: append the daemon's flag with fd 3 (services only)
         lib.optionalString (

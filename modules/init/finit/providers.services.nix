@@ -17,8 +17,6 @@ let
 
   render = import ./render.nix { inherit pkgs lib; };
 
-  shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
-
   stanzas =
     import ./stanzas.nix
       {
@@ -40,7 +38,7 @@ let
 
   # All shutdown units run as one script: finit does not reliably run a sequence of stanzas at
   # shutdown (tests/providers/services.nix).
-  shutdownScript = shutdownLib.scriptFor cfg;
+  shutdownScript = hlib.shutdown.scriptFor cfg;
 
   # finit.conf: what every stanza starts with
   settings = {

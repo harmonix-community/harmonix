@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -76,7 +77,7 @@ let
   );
 
   # shutdown units have no running process, so a switch ignores them
-  enabled = (import ./shutdown.nix { inherit pkgs lib; }).bootSideOf cfg.units;
+  enabled = hlib.shutdown.bootSideOf cfg.units;
 
   # units with a `reload` command
   reloadable = lib.filterAttrs (_: u: (u.type.service.reload or null) != null) enabled;

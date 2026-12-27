@@ -109,7 +109,7 @@ in
           session required pam_env.so debug conffile=/etc/security/pam_env.conf readenv=1
           session required pam_unix.so
           session optional pam_loginuid.so
-          ${hlib.pamRundirSession config pkgs}
+          ${hlib.pamRundirSession config}
           session required ${pkgs.util-linux.lastlog}/lib/security/pam_lastlog2.so silent # lastlog (order 10700)
           session required pam_limits.so conf=/etc/security/limits.conf
         '';
