@@ -297,19 +297,9 @@ in
         backend = lib.mkDefault "s6-rc";
       });
 
-      # The user's directory, created as root at boot. The dinit and runit backends define the
-      # same unit for their users.
-      providers.services.units = lib.mapAttrs' (
-        user: _:
-        lib.nameValuePair "user-services-dir--${user}" {
-          description = "supervision directory for ${user}";
-          requires = [ "tmpfiles-setup" ];
-          type.oneshot.command = pkgs.writeShellScript "user-services-dir-${user}" ''
-            ${lib.getExe' pkgs.coreutils "mkdir"} -p ${userRoot user}
-            ${lib.getExe' pkgs.coreutils "chown"} ${user} ${userRoot user}
-          '';
-        }
-      ) (cfg.user.usersOf "s6-rc");
+      providers.services.units = hlib.userRootUnits pkgs "supervision directory" (
+        cfg.user.usersOf "s6-rc"
+      );
     }
 
     (lib.mkIf (cfg.backend == "s6-rc") {

@@ -103,8 +103,6 @@ let
   };
 in
 {
-  inherit userRoot;
-
   hostedFor = cfg: hostedWith (manifestFor cfg);
   initrdHostedFor = cfg: hostedWith (initrdManifestFor cfg);
 

@@ -423,19 +423,7 @@ in
 
       # `-d` above gives each user their own directory; dinit's default search path is shared,
       # and also includes the home directory.
-      #
-      # The socket directory is created as root at boot.
-      providers.services.units = lib.mapAttrs' (
-        user: _:
-        lib.nameValuePair "user-services-dir--${user}" {
-          description = "control socket directory for ${user}";
-          requires = [ "tmpfiles-setup" ];
-          type.oneshot.command = pkgs.writeShellScript "user-services-dir-${user}" ''
-            ${lib.getExe' pkgs.coreutils "mkdir"} -p ${socketDir user}
-            ${lib.getExe' pkgs.coreutils "chown"} ${user} ${socketDir user}
-          '';
-        }
-      ) dinitUsers;
+      providers.services.units = hlib.userRootUnits pkgs "control socket directory" dinitUsers;
     }
   ];
 }

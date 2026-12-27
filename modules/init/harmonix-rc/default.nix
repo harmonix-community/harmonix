@@ -80,19 +80,9 @@ in
         backend = lib.mkDefault "harmonix-rc";
       });
 
-      # The user's directory, created as root at boot. The other backends define the same unit
-      # for their users.
-      providers.services.units = lib.mapAttrs' (
-        user: _:
-        lib.nameValuePair "user-services-dir--${user}" {
-          description = "service directory for ${user}";
-          requires = [ "tmpfiles-setup" ];
-          type.oneshot.command = pkgs.writeShellScript "user-services-dir-${user}" ''
-            ${lib.getExe' pkgs.coreutils "mkdir"} -p ${rc.userRoot user}
-            ${lib.getExe' pkgs.coreutils "chown"} ${user} ${rc.userRoot user}
-          '';
-        }
-      ) (cfg.user.usersOf "harmonix-rc");
+      providers.services.units = hlib.userRootUnits pkgs "service directory" (
+        cfg.user.usersOf "harmonix-rc"
+      );
     }
 
     (lib.mkIf (cfg.backend == "harmonix-rc") {

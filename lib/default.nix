@@ -43,6 +43,22 @@ let
     # where a user's service tree keeps its state
     userRoot = user: "/run/user-services/${user}";
 
+    # A oneshot per user in `users` that creates their userRoot as root at boot and gives it to
+    # them. `what` names the directory in the unit's description.
+    userRootUnits =
+      pkgs: what: users:
+      lib.mapAttrs' (
+        user: _:
+        lib.nameValuePair "user-services-dir--${user}" {
+          description = "${what} for ${user}";
+          requires = [ "tmpfiles-setup" ];
+          type.oneshot.command = pkgs.writeShellScript "user-services-dir-${user}" ''
+            ${lib.getExe' pkgs.coreutils "mkdir"} -p ${hlib.userRoot user}
+            ${lib.getExe' pkgs.coreutils "chown"} ${user} ${hlib.userRoot user}
+          '';
+        }
+      ) users;
+
     # a mount point as a name for units and finit conditions: "/" is "root", "/a/b" is "a-b"
     escapePath =
       s: if s == "/" then "root" else lib.replaceStrings [ "/" ] [ "-" ] (lib.removePrefix "/" s);

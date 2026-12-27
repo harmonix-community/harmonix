@@ -305,19 +305,7 @@ in
         backend = lib.mkDefault "openrc";
       });
 
-      # The user's directory, created as root at boot. Other backends define the same unit for
-      # their users.
-      providers.services.units = lib.mapAttrs' (
-        user: _:
-        lib.nameValuePair "user-services-dir--${user}" {
-          description = "service directory for ${user}";
-          requires = [ "tmpfiles-setup" ];
-          type.oneshot.command = pkgs.writeShellScript "user-services-dir-${user}" ''
-            ${lib.getExe' pkgs.coreutils "mkdir"} -p ${userRoot user}
-            ${lib.getExe' pkgs.coreutils "chown"} ${user} ${userRoot user}
-          '';
-        }
-      ) (cfg.user.usersOf "openrc");
+      providers.services.units = hlib.userRootUnits pkgs "service directory" (cfg.user.usersOf "openrc");
     }
 
     (lib.mkIf (cfg.backend == "openrc") {

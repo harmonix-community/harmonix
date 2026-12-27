@@ -207,19 +207,7 @@ in
         backend = lib.mkDefault "runit";
       });
 
-      # The user's directory, created as root at boot. The dinit and s6-rc backends define the
-      # same unit for their users.
-      providers.services.units = lib.mapAttrs' (
-        user: _:
-        lib.nameValuePair "user-services-dir--${user}" {
-          description = "service directory for ${user}";
-          requires = [ "tmpfiles-setup" ];
-          type.oneshot.command = pkgs.writeShellScript "user-services-dir-${user}" ''
-            ${mkdir} -p ${userRoot user}
-            ${lib.getExe' pkgs.coreutils "chown"} ${user} ${userRoot user}
-          '';
-        }
-      ) (cfg.user.usersOf "runit");
+      providers.services.units = hlib.userRootUnits pkgs "service directory" (cfg.user.usersOf "runit");
     }
 
     (lib.mkIf (cfg.backend == "runit") {
