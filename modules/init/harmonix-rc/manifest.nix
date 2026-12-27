@@ -1,7 +1,5 @@
-# The harmonix-rc service manager (pkgs/harmonix/crates/rc), which runs under a minimal PID 1 such
-# as sinit or nxinit (see providers.init).
-#
-# Builds the JSON manifest harmonix-rc reads, how PID 1 runs it, switch commands and feature set.
+# harmonix-rc's JSON manifests (the system's, the initrd's, a user's tree) and the commands that
+# run them: under PID 1, for switch and status, and in a user's session.
 {
   pkgs,
   lib,
@@ -14,53 +12,80 @@ let
 
   kindOf = unit: lib.head (lib.attrNames unit.type);
   variantOf = unit: unit.type.${kindOf unit};
-in
-rec {
-  # Runtime state. Its layout is read by switch and `ctl status`; see
-  # pkgs/harmonix/crates/rc/src/latch.rs.
-  latchDir = "/run/providers-services";
 
-  # The initrd's, apart from the system's: /run moves to the system with switch_root.
-  initrdLatchDir = "/run/initrd-services";
+  userRoot = user: "/run/user-services/${user}";
+  userLatchDir = user: "${userRoot user}/latch";
 
-  # The system's manifest. The graph is resolved here, so nothing is ordered at boot.
+  # `tree` is providers.services, its `initrd`, or one of its `users`. Its state goes in
+  # `latchDir`, whose layout switch and `status` read: see pkgs/harmonix/crates/rc/src/latch.rs.
+  # The defaults suit a booted system.
+  manifestWith =
+    latchDir: tree:
+    {
+      fingerprintOf ? name: name,
+      shutdownCommand ? null,
+      # runs unit commands, which are command lines
+      shell ? lib.getExe pkgs.bash,
+      # drops privileges for `user`/`group`, including supplementary groups
+      chpst ? lib.getExe' pkgs.runit "chpst",
+      pathOf ? unit: map (p: "${lib.getBin p}/bin") unit.path,
+      commandOf ?
+        _: _: command:
+        command,
+    }:
+    let
+      unitJson =
+        name: unit:
+        let
+          kind = kindOf unit;
+          v = variantOf unit;
+          readiness = if kind == "service" then v.readiness else { };
+        in
+        {
+          fingerprint = fingerprintOf name;
+          inherit kind;
+          inherit (unit)
+            requires
+            user
+            group
+            environment
+            ;
+          command = commandOf name kind v.command;
+          path = pathOf unit;
+          # null for `fork` and `s6`; `notify` is unsupported
+          readiness_command = if kind == "service" then readinessLib.scriptFor name readiness else null;
+          # the flag naming the descriptor, "" for none
+          readiness_s6 = if readiness ? s6 then lib.defaultTo "" readiness.s6.flag else null;
+          log_command = tree.log.commands.${name};
+        };
+    in
+    pkgs.writeText "harmonix-rc-manifest.json" (
+      builtins.toJSON {
+        latch_dir = latchDir;
+        inherit shell chpst;
+        shutdown_command = shutdownCommand;
+        # shutdown units run from `shutdown_command` instead
+        units = lib.mapAttrs unitJson (shutdownLib.bootSideOf tree.units);
+      }
+    );
+
+  # The graph is resolved here, so nothing is ordered at boot.
   manifestFor =
     cfg:
-    manifestWith {
-      inherit latchDir;
-      inherit (cfg) units;
+    manifestWith "/run/providers-services" cfg {
       fingerprintOf = name: cfg.switch.fingerprints.${name};
-      logCommands = cfg.log.commands;
-
-      # runs unit commands, which are command lines
-      shell = lib.getExe pkgs.bash;
-
-      # drops privileges for `user`/`group`, including supplementary groups
-      chpst = lib.getExe' pkgs.runit "chpst";
-
-      pathOf = unit: lib.filter (s: s != "") (lib.splitString ":" (lib.makeBinPath unit.path));
       shutdownCommand = shutdownLib.scriptFor cfg;
-      commandOf =
-        _: _: command:
-        command;
     };
 
-  # The initrd's manifest: busybox's shell, packages on the initramfs PATH, and a oneshot that
-  # fails runs `failureCommand`.
+  # Apart from the system's, since /run moves to the system with switch_root. busybox's shell and
+  # chpst, packages on the initramfs PATH (boot.initrd.path), and a failed oneshot runs
+  # `failureCommand`.
   initrdManifestFor =
     cfg:
-    manifestWith {
-      latchDir = initrdLatchDir;
-      inherit (cfg) units;
-      fingerprintOf = name: name;
-      logCommands = cfg.log.commands;
+    manifestWith "/run/initrd-services" cfg {
       shell = "/bin/sh";
       chpst = "/bin/chpst";
-
-      # boot.initrd.path has them
       pathOf = _: [ ];
-      shutdownCommand = null;
-
       commandOf =
         name: kind: command:
         if kind == "oneshot" then
@@ -69,135 +94,38 @@ rec {
           command;
     };
 
-  manifestWith =
-    {
-      latchDir,
-      units,
-      fingerprintOf,
-      logCommands,
-      shell,
-      chpst,
-      pathOf,
-      shutdownCommand,
-      commandOf,
-    }:
-    let
-      # shutdown units run from `shutdown_command` instead
-      enabled = shutdownLib.bootSideOf units;
+  # Users have no shutdown units, and their units are not switched.
+  userManifestFor = user: u: manifestWith (userLatchDir user) u { };
 
-      unitJson =
-        name: unit:
-        let
-          kind = kindOf unit;
-          v = variantOf unit;
-        in
-        {
-          fingerprint = fingerprintOf name;
-          inherit (unit) requires;
-          inherit kind;
-          command = commandOf name kind v.command;
-          inherit (unit) user group;
+  # `child` never returns; `stop` stops every unit and returns.
+  hostedWith = manifest: {
+    child = "${harmonixRc} init ${manifest}";
+    stop = "${harmonixRc} stop ${manifest}";
+  };
+in
+{
+  inherit userRoot;
 
-          # makeBinPath split into a list, so it matches the other backends
-          path = pathOf unit;
-
-          inherit (unit) environment;
-
-          # null means `fork` or `s6`. `notify` is refused for these backends.
-          readiness_command = if kind == "service" then readinessLib.scriptFor name v.readiness else null;
-
-          # the flag naming the descriptor, "" for none
-          readiness_s6 =
-            if kind == "service" && v.readiness ? s6 then
-              (if v.readiness.s6.flag == null then "" else v.readiness.s6.flag)
-            else
-              null;
-
-          log_command = logCommands.${name};
-        };
-    in
-    pkgs.writeText "harmonix-rc-manifest.json" (
-      builtins.toJSON {
-        latch_dir = latchDir;
-        inherit shell chpst;
-        shutdown_command = shutdownCommand;
-        units = lib.mapAttrs unitJson enabled;
-      }
-    );
-
-  # How PID 1 runs the initrd's harmonix-rc
-  initrdHostedFor =
-    cfg:
-    let
-      manifest = initrdManifestFor cfg;
-    in
-    {
-      child = "${harmonixRc} init ${manifest}";
-      stop = "${harmonixRc} stop ${manifest}";
-    };
-
-  # How PID 1 runs harmonix-rc: `child` never returns; `stop` stops every unit and returns.
-  hostedFor =
-    cfg:
-    let
-      manifest = manifestFor cfg;
-    in
-    {
-      child = "${harmonixRc} init ${manifest}";
-      stop = "${harmonixRc} stop ${manifest}";
-    };
+  hostedFor = cfg: hostedWith (manifestFor cfg);
+  initrdHostedFor = cfg: hostedWith (initrdManifestFor cfg);
 
   switchFor =
     cfg:
-    let
-      manifest = manifestFor cfg;
-    in
-    {
-      list = pkgs.writeShellScript "harmonix-rc-list" ''
-        exec ${harmonixRc} list ${manifest}
-      '';
-
-      activate = pkgs.writeShellScript "harmonix-rc-activate" ''
-        exec ${harmonixRc} activate ${manifest}
-      '';
-
-      deactivate = pkgs.writeShellScript "harmonix-rc-deactivate" ''
-        exec ${harmonixRc} deactivate ${manifest}
-      '';
-    };
+    lib.genAttrs [ "list" "activate" "deactivate" ] (
+      verb:
+      pkgs.writeShellScript "harmonix-rc-${verb}" ''
+        exec ${harmonixRc} ${verb} ${manifestFor cfg}
+      ''
+    );
 
   statusFor = cfg: "${harmonixRc} status ${manifestFor cfg}";
 
-  # ---- a user's tree ----
-  #
-  # Each user's harmonix-rc runs in their session, as them, with its state in userRoot.
-
-  userRoot = user: "/run/user-services/${user}";
-
-  # `u`: providers.services.users.<user>. Users have no shutdown units, and their units are not
-  # switched, so the fingerprint is only the name.
-  userManifestFor =
-    user: u:
-    manifestWith {
-      latchDir = "${userRoot user}/latch";
-      inherit (u) units;
-      fingerprintOf = name: name;
-      logCommands = u.log.commands;
-      shell = lib.getExe pkgs.bash;
-      chpst = lib.getExe' pkgs.runit "chpst";
-      pathOf = unit: lib.filter (s: s != "") (lib.splitString ":" (lib.makeBinPath unit.path));
-      shutdownCommand = null;
-      commandOf =
-        _: _: command:
-        command;
-    };
-
-  # providers.services.user.implementations entry, given providers.services.users
+  # The providers.services.user.implementations entry. Each user's harmonix-rc runs in their
+  # session, as them, with its state in userRoot.
   userImplementationFor =
     users:
     let
       manifest = user: userManifestFor user users.${user};
-      latch = user: "${userRoot user}/latch";
     in
     {
       # A lock, so a second session for the user starts nothing. The last session's latches are
@@ -207,13 +135,13 @@ rec {
         (toString (
           pkgs.writeShellScript "harmonix-rc-user-${user}" ''
             set -e
-            ${lib.getExe' pkgs.coreutils "mkdir"} -p ${latch user}
+            ${lib.getExe' pkgs.coreutils "mkdir"} -p ${userLatchDir user}
             exec 9>${userRoot user}/lock
             if ! ${lib.getExe' pkgs.util-linux "flock"} -n 9; then
               echo "harmonix-rc: a tree for ${user} is already running" >&2
               exit 1
             fi
-            ${lib.getExe' pkgs.coreutils "rm"} -f ${latch user}/*.ready ${latch user}/*.stop ${latch user}/*.pid
+            ${lib.getExe' pkgs.coreutils "rm"} -f ${userLatchDir user}/*.ready ${userLatchDir user}/*.stop ${userLatchDir user}/*.pid
             exec ${harmonixRc} init ${manifest user}
           ''
         ))
@@ -228,20 +156,24 @@ rec {
 
       status = user: "${harmonixRc} status ${manifest user}";
 
-      # `<verb> <unit>`, translated to harmonix-rc's activate and deactivate
+      # `<verb> <unit>...`, as harmonix-rc's activate and deactivate
       ctl =
         user:
         toString (
           pkgs.writeShellScript "harmonix-rc-user-ctl-${user}" ''
+            rc() {
+              cmd="$1"
+              shift
+              printf '%s\n' "$@" | ${harmonixRc} "$cmd" ${manifest user}
+            }
             verb="$1"
             shift
-            rc() { printf '%s\n' "$@" | ${harmonixRc} "$verb" ${manifest user}; }
             case "$verb" in
-              start) verb=activate; rc "$@" ;;
-              stop) verb=deactivate; rc "$@" ;;
+              start) rc activate "$@" ;;
+              stop) rc deactivate "$@" ;;
               restart)
-                verb=deactivate; rc "$@"
-                verb=activate; rc "$@"
+                rc deactivate "$@"
+                rc activate "$@"
                 ;;
               status) exec ${harmonixRc} status ${manifest user} ;;
               *)
@@ -253,7 +185,6 @@ rec {
         );
     };
 
-  # what harmonix-rc supports
   supportedFeatures = {
     # stopping is TERM then KILL on a fixed schedule
     startTimeout = false;
