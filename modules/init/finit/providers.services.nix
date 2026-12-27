@@ -7,7 +7,12 @@
 let
   cfg = config.providers.services;
 
-  finit = import ./package.nix { inherit config pkgs lib; };
+  # finit checks, mounts and swaps on everything in its fstab before the first service starts.
+  # The mount-filesystems and swap units do that work for /etc/fstab, so finit gets an empty one.
+  finit = import ./package.nix {
+    inherit config pkgs lib;
+    fstab = pkgs.writeText "finit-fstab" "";
+  };
 
   render = import ./render.nix { inherit pkgs lib; };
 
@@ -40,6 +45,8 @@ let
   settings = {
     readiness = "none";
     runlevel = 2;
+    # finit exports the fstab it read as FSTAB_FILE, which fsck honours
+    environment.FSTAB_FILE = "/etc/fstab";
     environment.PATH = lib.makeBinPath [
       config.programs.coreutils.package
       pkgs.findutils
