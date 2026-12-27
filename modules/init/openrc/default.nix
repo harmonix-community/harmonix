@@ -22,7 +22,18 @@ let
 
   openrc = config.init.openrc.package;
 
-  inherit (import ./runscripts.nix { inherit pkgs lib openrc; }) kindOf runscriptFor;
+  inherit
+    (import ./runscripts.nix {
+      inherit
+        pkgs
+        lib
+        hlib
+        openrc
+        ;
+    })
+    runscriptFor
+    ;
+  inherit (hlib) kindOf userRoot;
 
   # The running generation's runscripts. During a switch /etc/init.d already holds the new
   # generation, and lacks the scripts of removed units, which are needed to stop them.
@@ -89,7 +100,6 @@ let
   # `openrc --user` reads its init.d, runlevels and rc.conf from `$XDG_CONFIG_HOME/rc`, and keeps
   # its state in `$XDG_RUNTIME_DIR/openrc`. The session links the first to a generated tree,
   # replacing whatever is there.
-  userRoot = user: "/run/user-services/${user}";
 
   # the session's XDG directories, for ctl and status, which may run outside it
   userEnv = user: "${userRoot user}/env";

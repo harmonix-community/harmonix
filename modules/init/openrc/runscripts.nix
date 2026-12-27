@@ -4,10 +4,10 @@
   pkgs,
   lib,
   openrc,
+  hlib,
 }:
 let
-  kindOf = unit: lib.head (lib.attrNames unit.type);
-  variantOf = unit: unit.type.${kindOf unit};
+  inherit (hlib) kindOf variantOf;
 
   readinessLib = import ../../providers/services/readiness.nix {
     inherit pkgs lib;
@@ -122,5 +122,5 @@ let
     );
 in
 {
-  inherit kindOf runscriptFor;
+  inherit runscriptFor;
 }

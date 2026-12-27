@@ -11,7 +11,7 @@ let
   # the users whose trees dinit supervises
   dinitUsers = cfg.user.usersOf "dinit";
 
-  dinitLib = import ./services.nix { inherit pkgs lib; };
+  dinitLib = import ./services.nix { inherit pkgs lib hlib; };
   inherit (dinitLib) settingsFormat unitFile;
 
   shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };

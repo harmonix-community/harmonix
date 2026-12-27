@@ -9,7 +9,7 @@
 let
   cfg = config.providers.services;
 
-  inherit (import ./tree.nix { inherit pkgs lib; }) mkdir serviceTree;
+  inherit (import ./tree.nix { inherit pkgs lib hlib; }) mkdir serviceTree;
 
   shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
 
@@ -25,7 +25,7 @@ let
   systemLatchDir = "/run/providers-services";
 
   # a user's directory, created as root at boot (same as the dinit backend)
-  userRoot = user: "/run/user-services/${user}";
+  inherit (hlib) userRoot;
   userScanDir = user: "${userRoot user}/service";
   userLatchDir = user: "${userRoot user}/latch";
 

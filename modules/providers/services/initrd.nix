@@ -13,7 +13,7 @@ let
   cfg = config.providers.services.initrd;
   initrd = config.boot.initrd;
 
-  kindOf = unit: lib.head (lib.attrNames unit.type);
+  inherit (hlib) kindOf;
 
   enabled = lib.filterAttrs (_: u: u.enable) cfg.units;
 

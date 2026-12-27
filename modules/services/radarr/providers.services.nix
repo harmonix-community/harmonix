@@ -8,20 +8,6 @@
 }:
 let
   cfg = config.services.radarr;
-  toEnvVars =
-    settings:
-    lib.listToAttrs (
-      lib.collect (x: lib.isString x.name or false && lib.isString x.value or false) (
-        lib.mapAttrsRecursive (
-          path: value:
-          lib.optionalAttrs (value != null) {
-            name = lib.toUpper "RADARR__${lib.concatStringsSep "__" path}";
-            value = toString (if lib.isBool value then lib.boolToString value else value);
-          }
-        ) settings
-      )
-    );
-
 in
 {
   config = lib.mkIf cfg.enable {
@@ -42,7 +28,7 @@ in
 
       type.service.command = "${lib.getExe cfg.package} -nobrowser -data=${cfg.dataDir}";
 
-      environment = toEnvVars cfg.settings;
+      environment = hlib.servarrEnv "RADARR" cfg.settings;
     };
 
     providers.services.tmpfiles.rules = lib.optionals (cfg.dataDir == "/var/lib/radarr") [

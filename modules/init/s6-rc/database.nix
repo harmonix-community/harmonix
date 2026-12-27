@@ -3,12 +3,11 @@
 {
   pkgs,
   lib,
+  hlib,
 }:
 let
   s6Pkgs = pkgs.callPackage ../../../pkgs/s6 { };
-  kindOf = unit: lib.head (lib.attrNames unit.type);
-  variantOf = unit: unit.type.${kindOf unit};
-  readinessOf = unit: lib.head (lib.attrNames (variantOf unit).readiness);
+  inherit (hlib) kindOf variantOf readinessOf;
   commandOf = unit: (variantOf unit).command or null;
 
   s6rc = s6Pkgs.s6-rc;

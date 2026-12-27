@@ -7,11 +7,10 @@
 {
   pkgs,
   lib,
+  hlib,
 }:
 let
-  kindOf = unit: lib.head (lib.attrNames unit.type);
-  variantOf = unit: unit.type.${kindOf unit};
-  readinessOf = unit: lib.head (lib.attrNames (variantOf unit).readiness);
+  inherit (hlib) kindOf variantOf readinessOf;
 
   readinessLib = import ../../providers/services/readiness.nix {
     inherit pkgs lib;

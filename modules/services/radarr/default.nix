@@ -9,19 +9,6 @@ let
   cfg = config.services.radarr;
 
   format = pkgs.formats.ini { };
-  toEnvVars =
-    settings:
-    lib.listToAttrs (
-      lib.collect (x: lib.isString x.name or false && lib.isString x.value or false) (
-        lib.mapAttrsRecursive (
-          path: value:
-          lib.optionalAttrs (value != null) {
-            name = lib.toUpper "RADARR__${lib.concatStringsSep "__" path}";
-            value = toString (if lib.isBool value then lib.boolToString value else value);
-          }
-        ) settings
-      )
-    );
 in
 {
   imports = map hlib.load [ ./providers.services.nix ];

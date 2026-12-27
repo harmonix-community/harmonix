@@ -10,7 +10,18 @@
 let
   cfg = config.providers.services.initrd;
   openrc = config.init.openrc.package;
-  inherit (import ./runscripts.nix { inherit pkgs lib openrc; }) kindOf runscriptFor;
+  inherit
+    (import ./runscripts.nix {
+      inherit
+        pkgs
+        lib
+        hlib
+        openrc
+        ;
+    })
+    runscriptFor
+    ;
+  inherit (hlib) kindOf;
 
   # The initramfs has no store paths for `path`: its packages are on the initramfs PATH. A
   # oneshot that fails opens the rescue shell.

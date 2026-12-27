@@ -4,14 +4,13 @@
   options,
   lib,
   pkgs,
-  utils,
   ...
 }:
 let
   # https://wiki.archlinux.org/index.php/fstab#Filepath_spaces
   escape = string: lib.replaceStrings [ " " "\t" ] [ "\\040" "\\011" ] string;
 
-  fileSystems' = lib.toposort utils.fsBefore (lib.attrValues config.fileSystems);
+  fileSystems' = lib.toposort hlib.fsBefore (lib.attrValues config.fileSystems);
 
   fileSystems = fileSystems'.result or (lib.attrValues config.fileSystems);
 

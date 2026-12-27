@@ -70,7 +70,6 @@ in
           ./hardware
           ./i18n
           ./image
-          ./lib
           ./misc
           ./networking
           ./nixos

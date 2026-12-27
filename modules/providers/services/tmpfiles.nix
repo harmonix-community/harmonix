@@ -127,8 +127,7 @@ let
     };
   };
 
-  kindOf = rule: lib.head (lib.attrNames rule.type);
-  variantOf = rule: rule.type.${kindOf rule};
+  inherit (hlib) kindOf variantOf;
 
   arg = lib.escapeShellArg;
 

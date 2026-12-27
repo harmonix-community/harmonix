@@ -11,9 +11,9 @@ let
   s6Pkgs = pkgs.callPackage ../../../pkgs/s6 { };
   cfg = config.providers.services.initrd;
   s6rc = s6Pkgs.s6-rc;
-  inherit (import ./database.nix { inherit pkgs lib; }) databaseFor;
+  inherit (import ./database.nix { inherit pkgs lib hlib; }) databaseFor;
 
-  kindOf = unit: lib.head (lib.attrNames unit.type);
+  inherit (hlib) kindOf;
 
   # The initramfs has no store paths for `path`: its packages are on the initramfs PATH. A
   # oneshot that fails opens the rescue shell.

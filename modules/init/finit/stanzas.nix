@@ -5,6 +5,7 @@
   lib,
   # a store path to `true`
   true',
+  hlib,
 }:
 {
   units,
@@ -29,8 +30,12 @@ let
 
   conditionOf = name: "task/${companionOf name}/success";
 
-  kindOf = unit: lib.head (lib.attrNames unit.type);
-  variantOf = unit: unit.type.${kindOf unit};
+  inherit (hlib)
+    kindOf
+    variantOf
+    readinessOf
+    waitKindOf
+    ;
 
   # the condition a companion waits for
   readyConditionOf =
@@ -117,13 +122,6 @@ let
   };
   shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
 
-  readinessOf = unit: lib.head (lib.attrNames (variantOf unit).readiness);
-  waitKindOf = unit: lib.head (lib.attrNames (variantOf unit).readiness.waitFor);
-
-  # null unless readiness is waitFor
-  waitKindOf' =
-    unit: if kindOf unit == "service" && readinessOf unit == "waitFor" then waitKindOf unit else null;
-
   notify = {
     fork = "none";
     notify = "systemd";
@@ -196,7 +194,7 @@ let
 
       runlevel = bootRunlevels;
       conditions = [ (readyConditionOf name) ];
-      command = if wait == null || waitKindOf' unit == "pidfile" then true' else wait;
+      command = if wait == null || waitKindOf unit == "pidfile" then true' else wait;
       remain-after-exit = true;
     };
 

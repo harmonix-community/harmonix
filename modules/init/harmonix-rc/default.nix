@@ -12,7 +12,7 @@
 let
   cfg = config.providers.services;
 
-  rc = import ./manifest.nix { inherit pkgs lib; };
+  rc = import ./manifest.nix { inherit pkgs lib hlib; };
 in
 {
   imports = map hlib.load [

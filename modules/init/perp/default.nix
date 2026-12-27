@@ -19,7 +19,7 @@
 let
   cfg = config.providers.services;
 
-  inherit (import ./tree.nix { inherit pkgs lib; })
+  inherit (import ./tree.nix { inherit pkgs lib hlib; })
     perp
     bin
     coreutilsPath
@@ -59,7 +59,7 @@ let
 
   # ---- a user's tree ----
 
-  userRoot = user: "/run/user-services/${user}";
+  inherit (hlib) userRoot;
 
   userTree =
     user:

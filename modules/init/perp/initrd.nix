@@ -9,9 +9,9 @@
 }:
 let
   cfg = config.providers.services.initrd;
-  inherit (import ./tree.nix { inherit pkgs lib; }) bin treeFor;
+  inherit (import ./tree.nix { inherit pkgs lib hlib; }) bin treeFor;
 
-  kindOf = unit: lib.head (lib.attrNames unit.type);
+  inherit (hlib) kindOf;
 
   # not the system's: /run moves along to it
   base = "/run/initrd-perp/service";

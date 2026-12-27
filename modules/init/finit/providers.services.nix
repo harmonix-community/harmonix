@@ -22,7 +22,7 @@ let
   stanzas =
     import ./stanzas.nix
       {
-        inherit pkgs lib;
+        inherit pkgs lib hlib;
         true' = lib.getExe' config.programs.coreutils.package "true";
       }
       {

@@ -20,16 +20,12 @@ let
   # the users whose trees systemd supervises
   systemdUsers = cfg.user.usersOf "systemd";
 
-  kindOf = unit: lib.head (lib.attrNames unit.type);
-  variantOf = unit: unit.type.${kindOf unit};
-  readinessOf = unit: lib.head (lib.attrNames (variantOf unit).readiness);
-
-  waitKindOf =
-    unit:
-    if kindOf unit == "service" && readinessOf unit == "waitFor" then
-      lib.head (lib.attrNames (variantOf unit).readiness.waitFor)
-    else
-      null;
+  inherit (hlib)
+    kindOf
+    variantOf
+    readinessOf
+    waitKindOf
+    ;
 
   readinessLib = import ../../providers/services/readiness.nix { inherit pkgs lib; };
   shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };

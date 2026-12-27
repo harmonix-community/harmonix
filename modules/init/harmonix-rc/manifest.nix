@@ -3,6 +3,7 @@
 {
   pkgs,
   lib,
+  hlib,
 }:
 let
   readinessLib = import ../../providers/services/readiness.nix { inherit pkgs lib; };
@@ -10,10 +11,8 @@ let
 
   harmonixRc = lib.getExe (pkgs.callPackage ../../../pkgs/harmonix { }).harmonix-rc;
 
-  kindOf = unit: lib.head (lib.attrNames unit.type);
-  variantOf = unit: unit.type.${kindOf unit};
+  inherit (hlib) kindOf variantOf userRoot;
 
-  userRoot = user: "/run/user-services/${user}";
   userLatchDir = user: "${userRoot user}/latch";
 
   # `tree` is providers.services, its `initrd`, or one of its `users`. Its state goes in

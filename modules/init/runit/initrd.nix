@@ -9,9 +9,9 @@
 }:
 let
   cfg = config.providers.services.initrd;
-  inherit (import ./tree.nix { inherit pkgs lib; }) serviceTree;
+  inherit (import ./tree.nix { inherit pkgs lib hlib; }) serviceTree;
 
-  kindOf = unit: lib.head (lib.attrNames unit.type);
+  inherit (hlib) kindOf;
 
   # not the system's: /run moves along to it
   scanDir = "/run/initrd-runit/service";

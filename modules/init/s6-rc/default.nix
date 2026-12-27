@@ -15,7 +15,7 @@ let
 
   s6rc = s6Pkgs.s6-rc;
 
-  inherit (import ./database.nix { inherit pkgs lib; }) databaseFor;
+  inherit (import ./database.nix { inherit pkgs lib hlib; }) databaseFor;
 
   shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
 
@@ -49,7 +49,7 @@ let
   # ---- the user scope ----
   #
   # A user's tree runs under its own s6-svscan and s6-rc, in /run/user-services/<user>.
-  userRoot = user: "/run/user-services/${user}";
+  inherit (hlib) userRoot;
   userLive = user: "${userRoot user}/live";
   userScanDir = user: "${userRoot user}/service";
 

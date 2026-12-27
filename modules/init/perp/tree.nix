@@ -3,6 +3,7 @@
 {
   pkgs,
   lib,
+  hlib,
 }:
 let
   perp = pkgs.callPackage ../../../pkgs/perp { };
@@ -11,8 +12,7 @@ let
   readinessLib = import ../../providers/services/readiness.nix { inherit pkgs lib; };
   shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
 
-  kindOf = unit: lib.head (lib.attrNames unit.type);
-  variantOf = unit: unit.type.${kindOf unit};
+  inherit (hlib) kindOf variantOf;
 
   # the inherited PATH is not guaranteed
   coreutilsPath = "export PATH=${lib.makeBinPath [ pkgs.coreutils ]}:\${PATH:-}";
