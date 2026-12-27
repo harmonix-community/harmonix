@@ -88,6 +88,40 @@ let
         }
       );
 
+    # A backend's `userSupervisor.enable` and `.users` options. `supervisor` is what each user's
+    # session starts, e.g. "a `perpd`". `enableNote` and `usersNote` end the descriptions.
+    userSupervisorOptions =
+      backend:
+      {
+        supervisor,
+        enableNote ? "Works with any PID 1, independent of {option}`init.${backend}.enable`.",
+        usersNote ? "",
+      }:
+      {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          example = true;
+          description = ''
+            Whether ${supervisor} started by each user's session supervises that user's units.
+            Sets {option}`providers.services.user.backend` to `${backend}` by default.
+
+            ${enableNote}
+          '';
+        };
+        users = lib.mkOption {
+          type = with lib.types; listOf str;
+          default = [ ];
+          example = [ "alice" ];
+          description = ''
+            Users whose units ${supervisor} started by their session supervises, whatever
+            {option}`providers.services.user.backend` is. Sets their
+            {option}`providers.services.users.<name>.backend`, which gives each a tree.
+          ''
+          + lib.optionalString (usersNote != "") "\n${usersNote}\n";
+        };
+      };
+
     # where a user's service tree keeps its state
     userRoot = user: "/run/user-services/${user}";
 

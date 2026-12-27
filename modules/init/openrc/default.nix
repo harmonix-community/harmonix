@@ -246,28 +246,12 @@ in
       '';
     };
 
-    userSupervisor.enable = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      example = true;
-      description = ''
-        Whether `openrc --user`, started by each user's session, supervises that user's units.
-        Sets {option}`providers.services.user.backend` to `openrc` by default.
-
+    userSupervisor = hlib.userSupervisorOptions "openrc" {
+      supervisor = "`openrc --user`";
+      enableNote = ''
         The session links {file}`$XDG_CONFIG_HOME/rc` (by default {file}`~/.config/rc`) to the
         user's generated tree, replacing whatever is there. Works with any PID 1, independent of
         {option}`init.openrc.enable`.
-      '';
-    };
-
-    userSupervisor.users = lib.mkOption {
-      type = with lib.types; listOf str;
-      default = [ ];
-      example = [ "alice" ];
-      description = ''
-        Users whose units `openrc --user`, started by their session, supervises, whatever
-        {option}`providers.services.user.backend` is. Sets their
-        {option}`providers.services.users.<name>.backend`, which gives each a tree.
       '';
     };
   };

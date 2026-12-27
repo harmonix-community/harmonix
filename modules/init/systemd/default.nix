@@ -608,30 +608,15 @@ in
       '';
     };
 
-    userSupervisor.enable = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      example = true;
-      description = ''
-        Whether a `systemd --user`, started by each user's session, supervises that user's
-        units. Sets {option}`providers.services.user.backend` to `systemd` by default.
-
-        Requires {option}`init.systemd.enable` and {option}`services.polkit.enable`.
-      '';
-    };
-
-    userSupervisor.users = lib.mkOption {
-      type = with lib.types; listOf str;
-      default = [ ];
-      example = [ "alice" ];
-      description = ''
-        Users whose units a `systemd --user` started by their session supervises, whatever
-        {option}`providers.services.user.backend` is. Sets their
-        {option}`providers.services.users.<name>.backend`, which gives each a tree.
-
-        Requires {option}`init.systemd.enable` and {option}`services.polkit.enable`.
-      '';
-    };
+    userSupervisor =
+      let
+        requires = "Requires {option}`init.systemd.enable` and {option}`services.polkit.enable`.";
+      in
+      hlib.userSupervisorOptions "systemd" {
+        supervisor = "a `systemd --user`";
+        enableNote = requires;
+        usersNote = requires;
+      };
   };
 
   options.providers.services = {

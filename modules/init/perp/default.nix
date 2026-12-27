@@ -142,28 +142,7 @@ in
     '';
   };
 
-  options.init.perp.userSupervisor.enable = lib.mkOption {
-    type = lib.types.bool;
-    default = false;
-    example = true;
-    description = ''
-      Whether a `perpd` started by each user's session supervises that user's units. Sets
-      {option}`providers.services.user.backend` to `perp` by default.
-
-      Works with any PID 1, independent of {option}`init.perp.enable`.
-    '';
-  };
-
-  options.init.perp.userSupervisor.users = lib.mkOption {
-    type = with lib.types; listOf str;
-    default = [ ];
-    example = [ "alice" ];
-    description = ''
-      Users whose units a `perpd` started by their session supervises, whatever
-      {option}`providers.services.user.backend` is. Sets their
-      {option}`providers.services.users.<name>.backend`, which gives each a tree.
-    '';
-  };
+  options.init.perp.userSupervisor = hlib.userSupervisorOptions "perp" { supervisor = "a `perpd`"; };
 
   options.providers.services = {
     backend = lib.mkOption {

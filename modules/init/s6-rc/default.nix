@@ -241,27 +241,8 @@ in
     '';
   };
 
-  options.init.s6-rc.userSupervisor.enable = lib.mkOption {
-    type = lib.types.bool;
-    default = false;
-    example = true;
-    description = ''
-      Whether an `s6-svscan` started by each user's session supervises that user's units. Sets
-      {option}`providers.services.user.backend` to `s6-rc` by default.
-
-      Works with any PID 1, independent of {option}`init.s6-rc.enable`.
-    '';
-  };
-
-  options.init.s6-rc.userSupervisor.users = lib.mkOption {
-    type = with lib.types; listOf str;
-    default = [ ];
-    example = [ "alice" ];
-    description = ''
-      Users whose units an `s6-svscan` started by their session supervises, whatever
-      {option}`providers.services.user.backend` is. Sets their
-      {option}`providers.services.users.<name>.backend`, which gives each a tree.
-    '';
+  options.init.s6-rc.userSupervisor = hlib.userSupervisorOptions "s6-rc" {
+    supervisor = "an `s6-svscan`";
   };
 
   options.providers.services = {

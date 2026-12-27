@@ -30,27 +30,8 @@ in
     '';
   };
 
-  options.init.harmonix-rc.userSupervisor.enable = lib.mkOption {
-    type = lib.types.bool;
-    default = false;
-    example = true;
-    description = ''
-      Whether a harmonix-rc started by each user's session supervises that user's units. Sets
-      {option}`providers.services.user.backend` to `harmonix-rc` by default.
-
-      Works with any PID 1, independent of {option}`init.harmonix-rc.enable`.
-    '';
-  };
-
-  options.init.harmonix-rc.userSupervisor.users = lib.mkOption {
-    type = with lib.types; listOf str;
-    default = [ ];
-    example = [ "alice" ];
-    description = ''
-      Users whose units a harmonix-rc started by their session supervises, whatever
-      {option}`providers.services.user.backend` is. Sets their
-      {option}`providers.services.users.<name>.backend`, which gives each a tree.
-    '';
+  options.init.harmonix-rc.userSupervisor = hlib.userSupervisorOptions "harmonix-rc" {
+    supervisor = "a harmonix-rc";
   };
 
   options.providers.services = {

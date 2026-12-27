@@ -141,28 +141,7 @@ in
     '';
   };
 
-  options.init.dinit.userSupervisor.enable = lib.mkOption {
-    type = lib.types.bool;
-    default = false;
-    example = true;
-    description = ''
-      Whether a dinit started by each user's session supervises that user's units. Sets
-      {option}`providers.services.user.backend` to `dinit` by default.
-
-      Works with any PID 1, independent of {option}`init.dinit.enable`.
-    '';
-  };
-
-  options.init.dinit.userSupervisor.users = lib.mkOption {
-    type = with lib.types; listOf str;
-    default = [ ];
-    example = [ "alice" ];
-    description = ''
-      Users whose units a dinit started by their session supervises, whatever
-      {option}`providers.services.user.backend` is. Sets their
-      {option}`providers.services.users.<name>.backend`, which gives each a tree.
-    '';
-  };
+  options.init.dinit.userSupervisor = hlib.userSupervisorOptions "dinit" { supervisor = "a dinit"; };
 
   options.providers.services = {
     backend = lib.mkOption {
