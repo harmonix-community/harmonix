@@ -7,8 +7,8 @@
   lib,
 }:
 let
-  readinessLib = import ./readiness.nix { inherit pkgs lib; };
-  shutdownLib = import ./shutdown.nix { inherit pkgs lib; };
+  readinessLib = import ../../providers/services/readiness.nix { inherit pkgs lib; };
+  shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
 
   harmonixRc = lib.getExe (pkgs.callPackage ../../../pkgs/harmonix { }).harmonix-rc;
 

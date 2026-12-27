@@ -11,7 +11,7 @@
 let
   cfg = config.providers.services;
 
-  thin = import ../../providers/services/thin.nix { inherit pkgs lib; };
+  rc = import ./manifest.nix { inherit pkgs lib; };
 in
 {
   imports = [
@@ -73,7 +73,7 @@ in
     })
 
     {
-      providers.services.user.implementations.harmonix-rc = thin.userImplementationFor cfg.users;
+      providers.services.user.implementations.harmonix-rc = rc.userImplementationFor cfg.users;
 
       providers.services.users = lib.genAttrs config.init.harmonix-rc.userSupervisor.users (_: {
         backend = lib.mkDefault "harmonix-rc";
@@ -87,22 +87,22 @@ in
           description = "service directory for ${user}";
           requires = [ "tmpfiles-setup" ];
           type.oneshot.command = pkgs.writeShellScript "user-services-dir-${user}" ''
-            ${lib.getExe' pkgs.coreutils "mkdir"} -p ${thin.userRoot user}
-            ${lib.getExe' pkgs.coreutils "chown"} ${user} ${thin.userRoot user}
+            ${lib.getExe' pkgs.coreutils "mkdir"} -p ${rc.userRoot user}
+            ${lib.getExe' pkgs.coreutils "chown"} ${user} ${rc.userRoot user}
           '';
         }
       ) (cfg.user.usersOf "harmonix-rc");
     }
 
     (lib.mkIf (cfg.backend == "harmonix-rc") {
-      providers.services.supportedFeatures = thin.supportedFeatures;
+      providers.services.supportedFeatures = rc.supportedFeatures;
 
-      providers.services.pid1.hosted = thin.hostedFor cfg;
+      providers.services.pid1.hosted = rc.hostedFor cfg;
 
       # unit states for initctl
-      providers.services.ctl.status = thin.statusFor cfg;
+      providers.services.ctl.status = rc.statusFor cfg;
 
-      providers.services.switch = thin.switchFor cfg;
+      providers.services.switch = rc.switchFor cfg;
     })
   ];
 }

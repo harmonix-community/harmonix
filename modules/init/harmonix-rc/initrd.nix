@@ -7,7 +7,7 @@
 }:
 let
   cfg = config.providers.services.initrd;
-  thin = import ../../providers/services/thin.nix { inherit pkgs lib; };
+  rc = import ./manifest.nix { inherit pkgs lib; };
 in
 {
   options.providers.services.initrd.backend = lib.mkOption {
@@ -17,8 +17,8 @@ in
   # not only with the initrd enabled: the units' type reads the readiness
   config = lib.mkIf (cfg.backend == "harmonix-rc") {
     providers.services.initrd = {
-      inherit (thin.initrdHostedFor cfg) child stop;
-      supportedFeatures.readiness = thin.supportedFeatures.readiness;
+      inherit (rc.initrdHostedFor cfg) child stop;
+      supportedFeatures.readiness = rc.supportedFeatures.readiness;
     };
   };
 }
