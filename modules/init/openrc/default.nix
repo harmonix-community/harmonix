@@ -355,12 +355,7 @@ in
           writable = true;
         };
       }
-      // lib.getAttrs [
-        "/sys/fs/cgroup"
-        "/dev/pts"
-        "/dev/shm"
-        "/dev/mqueue"
-      ] (import ../../providers/services/init-paths.nix { inherit config; });
+      // hlib.bareInitPaths config;
 
       # `now`: without a time, openrc-shutdown does nothing.
       providers.services.pid1.shutdownCommands = {

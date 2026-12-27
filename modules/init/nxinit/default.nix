@@ -62,12 +62,7 @@ in
       providers.services.initPaths = {
         "/dev/fd".symlink.target = "/proc/self/fd";
       }
-      // lib.getAttrs [
-        "/sys/fs/cgroup"
-        "/dev/pts"
-        "/dev/shm"
-        "/dev/mqueue"
-      ] (import ../../providers/services/init-paths.nix { inherit config; });
+      // hlib.bareInitPaths config;
 
       # Shutdown is a signal to pid 1; nxinit then runs rc.shutdown.
       providers.init.shutdownCommands =

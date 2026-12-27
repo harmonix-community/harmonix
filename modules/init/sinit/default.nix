@@ -50,12 +50,7 @@ in
       providers.init.exec = [ (lib.getExe' sinit' "sinit") ];
 
       # sinit mounts nothing, so harmonix-init mounts these
-      providers.services.initPaths = lib.getAttrs [
-        "/sys/fs/cgroup"
-        "/dev/pts"
-        "/dev/shm"
-        "/dev/mqueue"
-      ] (import ../../providers/services/init-paths.nix { inherit config; });
+      providers.services.initPaths = hlib.bareInitPaths config;
 
       # Shutdown is a signal to pid 1 (USR1 poweroff, INT reboot); sinit then runs rc.shutdown.
       # INT is also Ctrl-Alt-Del. halt is poweroff.

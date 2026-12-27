@@ -11,15 +11,6 @@ let
   format = pkgs.formats.toml { };
   configFile = format.generate "config.toml" cfg.settings;
 
-  session_rundir =
-    if config.services.sessiond.enable then
-      "session optional ${config.services.sessiond.package}/lib/security/pam_sessiond.so"
-    else if config.services.elogind.enable then
-      "session optional ${pkgs.elogind}/lib/security/pam_elogind.so"
-    else if config.services.seatd.enable then
-      "session optional ${pkgs.pam_rundir}/lib/security/pam_rundir.so"
-    else
-      false;
 in
 {
   imports = map hlib.load [ ./providers.services.nix ];
@@ -124,7 +115,7 @@ in
           session required pam_unix.so # unix (order 10200)
           # https://github.com/coastalwhite/lemurs/issues/166
           session optional pam_loginuid.so # loginuid (order 10300)
-          ${lib.optionalString (session_rundir != false) session_rundir}
+          ${hlib.pamRundirSession config pkgs}
           session required ${pkgs.util-linux.lastlog}/lib/security/pam_lastlog2.so silent # lastlog (order 10700)
           session required pam_limits.so conf=/etc/security/limits.conf
         '';

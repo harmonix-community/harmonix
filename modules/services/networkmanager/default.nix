@@ -73,14 +73,7 @@ in
       '';
     };
 
-    # for providers.services.nix: a unit names the files it reads, so a change restarts it
-    configFile = lib.mkOption {
-      type = lib.types.raw;
-      internal = true;
-      readOnly = true;
-      default = configFile;
-      description = "The generated NetworkManager configuration.";
-    };
+    configFile = hlib.configFileOption configFile;
   };
 
   config = lib.mkIf cfg.enable {

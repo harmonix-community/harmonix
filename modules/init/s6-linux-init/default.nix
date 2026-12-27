@@ -96,12 +96,7 @@ in
       providers.services.initPaths =
         initLib.initPathsFor tree
         # s6-linux-init mounts none of these
-        // lib.getAttrs [
-          "/sys/fs/cgroup"
-          "/dev/pts"
-          "/dev/shm"
-          "/dev/mqueue"
-        ] (import ../../providers/services/init-paths.nix { inherit config; });
+        // hlib.bareInitPaths config;
 
       providers.init.shutdownCommands = initLib.shutdownCommands;
     })

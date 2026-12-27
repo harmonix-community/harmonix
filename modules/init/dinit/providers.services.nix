@@ -254,12 +254,7 @@ in
           writable = true;
         };
       }
-      // lib.getAttrs [
-        "/sys/fs/cgroup"
-        "/dev/pts"
-        "/dev/shm"
-        "/dev/mqueue"
-      ] (import ../../providers/services/init-paths.nix { inherit config; });
+      // hlib.bareInitPaths config;
 
       providers.services.ctl.status = statusScript "dinit-status" "";
 

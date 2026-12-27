@@ -50,12 +50,7 @@ in
       providers.init.exec = [ runitInit ];
 
       # runit mounts nothing itself
-      providers.services.initPaths = lib.getAttrs [
-        "/sys/fs/cgroup"
-        "/dev/pts"
-        "/dev/shm"
-        "/dev/mqueue"
-      ] (import ../../providers/services/init-paths.nix { inherit config; });
+      providers.services.initPaths = hlib.bareInitPaths config;
 
       # `runit-init 0|6` writes /etc/runit/stopit and reboot, then signals PID 1. runit cannot
       # halt without powering off, so halt is poweroff.

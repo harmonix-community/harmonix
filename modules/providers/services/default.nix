@@ -911,7 +911,7 @@ in
     # what harmonix-init itself needs. mkDefault per entry, not the option default, so a backend
     # can override one entry without replacing the set.
     providers.services.initPaths = lib.mapAttrs (_: lib.mkDefault) (
-      lib.getAttrs [ "/sys" "/dev" "/run" ] (import ./init-paths.nix { inherit config; })
+      lib.getAttrs [ "/sys" "/dev" "/run" ] (hlib.initPaths config)
     );
 
     # separate from boot.json, which is the bootspec's
@@ -1086,7 +1086,7 @@ in
 
             Each of these is expected before userspace starts, so each has to be in
             `providers.services.initPaths`: asked of harmonix-init, from
-            modules/providers/services/init-paths.nix, or set to `null` if the init mounts it
+            lib/init-paths.nix, or set to `null` if the init mounts it
             itself.
           '';
         }

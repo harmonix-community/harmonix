@@ -29,16 +29,7 @@ in
       '';
     };
 
-    extraGroups = lib.mkOption {
-      type = with lib.types; listOf str;
-      default = [ ];
-      example = lib.literalExpression "[ config.services.seatd.group ]";
-      description = ''
-        A list of groups to _unconditionally_ grant access, via `polkit`, to this services offerings. Useful
-        on systems without `(e)logind`. See [Using polkit with seatd](https://wiki.alpinelinux.org/wiki/Polkit#Using_polkit_with_seatd)
-        for additional details.
-      '';
-    };
+    extraGroups = hlib.polkitGroupsOption;
   };
 
   config = lib.mkIf cfg.enable {

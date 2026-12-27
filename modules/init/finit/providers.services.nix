@@ -108,9 +108,7 @@ in
         "/dev/pts" = null;
         "/dev/shm" = null;
       }
-      // lib.getAttrs [ "/dev/mqueue" ] (
-        import ../../providers/services/init-paths.nix { inherit config; }
-      );
+      // lib.getAttrs [ "/dev/mqueue" ] (hlib.initPaths config);
 
       providers.services.pid1.shutdownCommands = {
         poweroff = "${finit}/bin/poweroff";

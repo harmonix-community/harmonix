@@ -696,9 +696,7 @@ in
         "/dev/pts" = null;
         "/dev/shm" = null;
       }
-      // lib.getAttrs [ "/dev/mqueue" ] (
-        import ../../providers/services/init-paths.nix { inherit config; }
-      );
+      // lib.getAttrs [ "/dev/mqueue" ] (hlib.initPaths config);
 
       # Generators masked, as systemd reads them: a link to /dev/null in /etc. Each duplicates
       # something harmonix does (filesystems, swap, gettys, crypt devices) or waits on `.device`
