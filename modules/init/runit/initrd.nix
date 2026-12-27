@@ -1,10 +1,10 @@
 # runit in the initrd, under harmonix-initrd: runsvdir over service directories built from the
 # initrd's units.
-{ hlib }:
 {
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let

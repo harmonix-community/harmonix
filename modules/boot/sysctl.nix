@@ -1,4 +1,3 @@
-{ hlib }:
 {
   config,
   pkgs,
@@ -18,7 +17,7 @@ let
   };
 in
 {
-  imports = map hlib.load [ ./sysctl.providers.services.nix ];
+  imports = [ ./sysctl.providers.services.nix ];
 
   options.boot.kernel.sysctl = lib.mkOption {
     type =

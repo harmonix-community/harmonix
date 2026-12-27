@@ -1,11 +1,11 @@
 # The unit graph as a Mermaid flowchart: system.build.serviceGraph.
 #
 # Draws `providers.services.units` as configured. Units a backend adds internally are not shown.
-{ hlib }:
 {
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let

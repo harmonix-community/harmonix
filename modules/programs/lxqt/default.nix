@@ -1,4 +1,3 @@
-{ hlib }:
 {
   modules,
   config,
@@ -118,7 +117,7 @@ let
 
 in
 {
-  imports = map hlib.load [ modules.labwc ];
+  imports = [ modules.labwc ];
 
   options.programs.lxqt = {
 

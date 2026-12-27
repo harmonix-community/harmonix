@@ -1,4 +1,3 @@
-{ hlib }:
 {
   lib,
   pkgs,
@@ -10,7 +9,7 @@ let
   cfg = config.services.sessiond-hooks;
 in
 {
-  imports = map hlib.load [ ./providers.services.nix ];
+  imports = [ ./providers.services.nix ];
 
   options.services.sessiond-hooks = {
     enable = lib.mkOption {

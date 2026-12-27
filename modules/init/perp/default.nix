@@ -9,11 +9,11 @@
 # A user's tree is the same, under /run/user-services/<user>, with perpd started by the session.
 #
 # No notify/s6 or pidfile readiness, no start/stop timeouts.
-{ hlib }:
 {
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -128,7 +128,7 @@ let
     );
 in
 {
-  imports = map hlib.load [
+  imports = [
     ./initrd.nix
     (lib.mkRenamedOptionModule [ "perp" ] [ "init" "perp" ])
   ];

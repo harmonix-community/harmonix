@@ -11,7 +11,7 @@
         in
         {
           # build the same image the `iso` variant produces
-          imports = [ ((import ../../lib { inherit lib; }).load ../../modules/image/iso.nix) ];
+          imports = [ ../../modules/image/iso.nix ];
 
           providers.services.backend = "finit";
           services.getty.enable = true;

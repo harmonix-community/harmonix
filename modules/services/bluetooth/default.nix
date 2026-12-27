@@ -1,4 +1,3 @@
-{ hlib }:
 {
   config,
   pkgs,
@@ -11,7 +10,7 @@ let
   format = pkgs.formats.ini { };
 in
 {
-  imports = map hlib.load [ ./providers.services.nix ];
+  imports = [ ./providers.services.nix ];
 
   options.services.bluetooth = {
     enable = lib.mkOption {

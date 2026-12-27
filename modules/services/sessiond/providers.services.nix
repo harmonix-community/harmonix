@@ -1,5 +1,4 @@
 # services.sessiond as providers.services units.
-{ hlib }:
 {
   config,
   pkgs,

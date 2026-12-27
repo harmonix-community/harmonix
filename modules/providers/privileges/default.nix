@@ -1,4 +1,3 @@
-{ hlib }:
 { lib, ... }:
 let
   pathOrStr = with lib.types; coercedTo path (x: "${x}") str;

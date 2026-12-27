@@ -1,4 +1,3 @@
-{ hlib }:
 {
   config,
   pkgs,
@@ -14,7 +13,7 @@ let
   configFile = format.generate "daemon.json" cfg.settings;
 in
 {
-  imports = map hlib.load [ ./providers.services.nix ];
+  imports = [ ./providers.services.nix ];
 
   options.services.docker = {
     enable = lib.mkOption {

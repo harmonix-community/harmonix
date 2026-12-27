@@ -1,4 +1,3 @@
-{ hlib }:
 {
   config,
   pkgs,
@@ -46,7 +45,7 @@ let
   };
 in
 {
-  imports = map hlib.load [
+  imports = [
     ./providers.services.nix
     (lib.mkRenamedOptionModule [ "programs" "openresolv" ] [ "programs" "resolvconf" ])
   ];

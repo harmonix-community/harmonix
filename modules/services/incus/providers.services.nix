@@ -1,5 +1,4 @@
 # services.incus as providers.services units
-{ hlib }:
 {
   config,
   pkgs,

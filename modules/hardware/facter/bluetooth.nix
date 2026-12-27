@@ -1,4 +1,3 @@
-{ hlib }:
 { lib, config, ... }:
 {
   options.hardware.facter.detected.bluetooth.enable =

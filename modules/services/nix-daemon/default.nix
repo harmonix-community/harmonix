@@ -1,8 +1,8 @@
-{ hlib }:
 {
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -66,7 +66,7 @@ let
     '';
 in
 {
-  imports = map hlib.load [
+  imports = [
     ./providers.services.nix
     ./remote-build.nix
   ];

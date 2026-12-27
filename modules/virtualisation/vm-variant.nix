@@ -1,7 +1,6 @@
 # Turns a machine's configuration into one that boots in qemu, replacing its disks,
 # bootloader and swap. Only used by build-vm.nix, which evaluates the machine again with this
 # on top.
-{ hlib }:
 {
   config,
   options,
@@ -65,7 +64,7 @@ let
   };
 in
 {
-  imports = map hlib.load [ ./qemu.nix ];
+  imports = [ ./qemu.nix ];
 
   config = {
     # The machine's mounts, with those naming a disk replaced by a tmpfs. Replaced rather than

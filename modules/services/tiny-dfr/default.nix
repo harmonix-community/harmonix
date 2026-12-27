@@ -2,7 +2,6 @@
 #
 # The package's udev rules move the Touch Bar off seat0. Its systemd device activation does
 # not apply here; the daemon is an ordinary supervised unit.
-{ hlib }:
 {
   config,
   lib,
@@ -15,7 +14,7 @@ let
   configFile = format.generate "config.toml" cfg.settings;
 in
 {
-  imports = map hlib.load [ ./providers.services.nix ];
+  imports = [ ./providers.services.nix ];
 
   options.services.tiny-dfr = {
     enable = lib.mkEnableOption "tiny-dfr, a Touch Bar daemon for Apple laptops";

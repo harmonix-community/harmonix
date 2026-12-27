@@ -1,4 +1,3 @@
-{ hlib }:
 {
   config,
   pkgs,
@@ -15,7 +14,7 @@ let
   multiValueType = with lib.types; nullOr (coercedTo str lib.singleton (listOf str));
 in
 {
-  imports = map hlib.load [ ./providers.services.nix ];
+  imports = [ ./providers.services.nix ];
 
   options.programs.ifupdown-ng = {
     enable = lib.mkOption {

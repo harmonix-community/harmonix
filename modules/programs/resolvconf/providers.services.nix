@@ -1,5 +1,4 @@
 # How programs.resolvconf runs, as providers.services units.
-{ hlib }:
 {
   config,
   pkgs,

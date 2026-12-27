@@ -1,5 +1,4 @@
 # how services.fcron runs, as providers.services units
-{ hlib }:
 {
   config,
   pkgs,

@@ -1,5 +1,4 @@
 # services.udev as the providers.devices backend
-{ hlib }:
 {
   config,
   pkgs,

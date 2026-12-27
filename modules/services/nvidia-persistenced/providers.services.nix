@@ -1,5 +1,4 @@
 # services.nvidia-persistenced as providers.services units
-{ hlib }:
 {
   config,
   pkgs,

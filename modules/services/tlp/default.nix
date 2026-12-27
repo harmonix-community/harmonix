@@ -1,8 +1,8 @@
-{ hlib }:
 {
   config,
   lib,
   pkgs,
+  hlib,
   ...
 }:
 let
@@ -17,7 +17,7 @@ let
   configFile = format.generate "tlp.conf" cfg.settings;
 in
 {
-  imports = map hlib.load [ ./providers.services.nix ];
+  imports = [ ./providers.services.nix ];
 
   options.services.tlp = {
     enable = lib.mkOption {

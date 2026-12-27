@@ -1,9 +1,9 @@
 # A providers.services implementation backed by runit.
-{ hlib }:
 {
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -135,7 +135,7 @@ let
     );
 in
 {
-  imports = map hlib.load [
+  imports = [
     ../runit-init
     ./initrd.nix
     (lib.mkRenamedOptionModule [ "runit" ] [ "init" "runit" ])

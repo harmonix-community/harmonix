@@ -1,4 +1,3 @@
-{ hlib }:
 {
   config,
   pkgs,
@@ -18,7 +17,7 @@ let
   inherit (lib) mkOption mkIf types;
 in
 {
-  imports = map hlib.load [ ./providers.services.nix ];
+  imports = [ ./providers.services.nix ];
 
   options.services.dbus = {
     enable = mkOption {

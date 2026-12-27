@@ -1,5 +1,4 @@
 # How programs.dma runs, as providers.services units.
-{ hlib }:
 {
   config,
   pkgs,

@@ -1,8 +1,8 @@
-{ hlib }:
 {
   config,
   lib,
   pkgs,
+  hlib,
   ...
 }:
 let

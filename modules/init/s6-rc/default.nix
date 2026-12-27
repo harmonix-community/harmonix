@@ -2,11 +2,11 @@
 #
 # Units are compiled into an s6-rc database at build time. s6 readiness is native, through
 # `notification-fd`; pid files are not supported.
-{ hlib }:
 {
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -225,7 +225,7 @@ let
   '';
 in
 {
-  imports = map hlib.load [
+  imports = [
     ../s6-linux-init
     ./initrd.nix
     (lib.mkRenamedOptionModule [ "s6-rc" ] [ "init" "s6-rc" ])

@@ -1,5 +1,4 @@
 # The hostname, and the wait for a route, as providers.services units.
-{ hlib }:
 {
   config,
   pkgs,

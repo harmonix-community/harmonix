@@ -1,4 +1,3 @@
-{ hlib }:
 {
   config,
   pkgs,
@@ -147,7 +146,7 @@ let
   };
 in
 {
-  imports = map hlib.load [ ./common.nix ];
+  imports = [ ./common.nix ];
 
   options = {
     virtualisation.qemu = {

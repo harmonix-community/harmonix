@@ -1,4 +1,3 @@
-{ hlib }:
 {
   modules,
   config,
@@ -22,13 +21,11 @@ let
   );
 in
 {
-  imports =
-    with modules;
-    map hlib.load [
-      ./providers.services.nix
-      accounts-daemon
-      greetd
-    ];
+  imports = with modules; [
+    ./providers.services.nix
+    accounts-daemon
+    greetd
+  ];
 
   options.programs.regreet = {
     enable = lib.mkOption {

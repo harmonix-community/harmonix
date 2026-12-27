@@ -1,5 +1,4 @@
 # providers.devices: the device manager (udev, gardendevd, mdevd, keventd, or none).
-{ hlib }:
 {
   config,
   pkgs,
@@ -190,7 +189,7 @@ let
   );
 in
 {
-  imports = map hlib.load [
+  imports = [
     # here rather than in the udev module, so it exists without udev imported
     (lib.mkAliasOptionModule
       [ "services" "udev" "packages" ]

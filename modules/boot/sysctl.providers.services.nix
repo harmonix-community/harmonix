@@ -1,5 +1,4 @@
 # Applies kernel variables, as a providers.services unit.
-{ hlib }:
 {
   config,
   pkgs,

@@ -1,8 +1,8 @@
-{ hlib }:
 {
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -17,7 +17,7 @@ let
   udevApi = config.providers.devices.libudev;
 in
 {
-  imports = map hlib.load [
+  imports = [
     ./providers.services.nix
     ../wpa_supplicant
   ];

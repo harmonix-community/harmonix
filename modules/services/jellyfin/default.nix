@@ -1,15 +1,15 @@
-{ hlib }:
 {
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
   cfg = config.services.jellyfin;
 in
 {
-  imports = map hlib.load [ ./providers.services.nix ];
+  imports = [ ./providers.services.nix ];
 
   options.services.jellyfin = {
     enable = lib.mkOption {

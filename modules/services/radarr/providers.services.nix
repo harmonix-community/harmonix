@@ -1,9 +1,9 @@
 # services.radarr as providers.services units.
-{ hlib }:
 {
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let

@@ -1,4 +1,3 @@
-{ hlib }:
 {
   lib,
   pkgs,
@@ -13,7 +12,7 @@ let
   udevApi = config.providers.devices.libudev;
 in
 {
-  imports = map hlib.load [
+  imports = [
     ./providers.services.nix
 
     modules.accounts-daemon

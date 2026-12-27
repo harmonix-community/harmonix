@@ -1,4 +1,3 @@
-{ hlib }:
 { lib, ... }:
 let
   docFile = lib.types.path // {
@@ -9,7 +8,7 @@ let
 in
 
 {
-  imports = map hlib.load [ ./meta-maintainers.nix ];
+  imports = [ ./meta-maintainers.nix ];
 
   options = {
     meta = {

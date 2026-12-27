@@ -1,4 +1,3 @@
-{ hlib }:
 {
   config,
   pkgs,
@@ -9,7 +8,7 @@ let
   cfg = config.services.ddccontrol;
 in
 {
-  imports = map hlib.load [ ./providers.services.nix ];
+  imports = [ ./providers.services.nix ];
 
   options.services.ddccontrol = {
     enable = lib.mkOption {

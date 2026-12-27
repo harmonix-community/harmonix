@@ -1,5 +1,4 @@
 # The directories a machine's users need, as providers.services rules.
-{ hlib }:
 {
   config,
   pkgs,

@@ -2,13 +2,13 @@
   name = "image-qcow2";
 
   nodes.machine =
-    { config, lib, ... }:
+    { config, ... }:
     let
       image = config.system.build.images.qcow2;
     in
     {
       # build the same image the `qcow2` variant produces
-      imports = [ ((import ../../lib { inherit lib; }).load ../../modules/image/qcow2.nix) ];
+      imports = [ ../../modules/image/qcow2.nix ];
 
       providers.services.backend = "finit";
       services.getty.enable = true;

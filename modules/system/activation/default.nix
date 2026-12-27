@@ -1,4 +1,3 @@
-{ hlib }:
 {
   config,
   pkgs,
@@ -22,7 +21,7 @@ let
   checkAssertWarn = lib.asserts.checkAssertWarn config.assertions config.warnings;
 in
 {
-  imports = map hlib.load [ ./providers.services.nix ];
+  imports = [ ./providers.services.nix ];
 
   options.system.topLevel = lib.mkOption {
     type = lib.types.path;

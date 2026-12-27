@@ -1,4 +1,3 @@
-{ hlib }:
 { pkgs, lib, ... }:
 let
   harmonix-logo = pkgs.runCommand "harmonix-logo" { } ''
@@ -6,7 +5,7 @@ let
   '';
 in
 {
-  imports = map hlib.load [
+  imports = [
     ./etc
     ./path
     ./shells

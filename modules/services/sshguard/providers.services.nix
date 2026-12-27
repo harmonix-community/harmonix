@@ -1,5 +1,4 @@
 # services.sshguard as providers.services units.
-{ hlib }:
 {
   config,
   pkgs,

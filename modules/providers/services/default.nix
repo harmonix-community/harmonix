@@ -1,8 +1,8 @@
-{ hlib }:
 {
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -539,14 +539,14 @@ let
     );
 in
 {
-  imports = map hlib.load [
+  imports = [
     ./graph.nix
     ./mounts.nix
     ./ctl.nix
     ./switch.nix
     ./tmpfiles.nix
     ./users.nix
-    (import ./initrd.nix { inherit hlib unitsTypeFor; })
+    (import ./initrd.nix { inherit unitsTypeFor; })
     ./initrd-host.nix
   ];
 

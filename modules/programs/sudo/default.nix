@@ -1,4 +1,3 @@
-{ hlib }:
 {
   config,
   pkgs,
@@ -9,7 +8,7 @@ let
   cfg = config.programs.sudo;
 in
 {
-  imports = map hlib.load [
+  imports = [
     ./providers.privileges.nix
   ];
 

@@ -2,7 +2,6 @@
 # logind work against it. Session.SetBrightness, through sessiond-backlight (logind-built
 # brightnessctl, for one), and Manager's Can*/Reboot/PowerOff/Suspend/Hibernate, through
 # sessiond-power when that runs. No Inhibit, PrepareForSleep or session listing.
-{ hlib }:
 {
   config,
   pkgs,
@@ -13,7 +12,7 @@ let
   cfg = config.services.sessiond-login1-proxy;
 in
 {
-  imports = map hlib.load [
+  imports = [
     ./providers.services.nix
     ../sessiond-backlight
   ];

@@ -1,9 +1,9 @@
 # Stage 1: the units that mount the system's `neededForBoot` filesystems on /sysroot.
-{ hlib }:
 {
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let

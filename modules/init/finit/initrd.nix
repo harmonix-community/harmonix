@@ -1,9 +1,9 @@
 # finit in the initrd: PID 1 itself, running providers.services.initrd.units.
-{ hlib }:
 {
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let

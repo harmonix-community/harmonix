@@ -1,4 +1,3 @@
-{ hlib }:
 {
   config,
   pkgs,
@@ -21,7 +20,7 @@ let
       firmware;
 in
 {
-  imports = map hlib.load [
+  imports = [
     ./console.nix
     ./graphics.nix
     ./i2c.nix

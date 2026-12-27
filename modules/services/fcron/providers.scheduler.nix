@@ -1,4 +1,3 @@
-{ hlib }:
 { config, lib, ... }:
 {
   options.providers.scheduler = {

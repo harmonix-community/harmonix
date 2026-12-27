@@ -1,5 +1,4 @@
 # services.sessiond-login1-proxy as providers.services units.
-{ hlib }:
 {
   config,
   lib,

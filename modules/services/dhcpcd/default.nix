@@ -1,4 +1,3 @@
-{ hlib }:
 {
   config,
   pkgs,
@@ -21,7 +20,7 @@ let
     };
 in
 {
-  imports = map hlib.load [ ./providers.services.nix ];
+  imports = [ ./providers.services.nix ];
 
   options.services.dhcpcd = {
     enable = lib.mkOption {

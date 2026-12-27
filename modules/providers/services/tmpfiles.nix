@@ -1,11 +1,11 @@
 # Volatile files and directories, created early in boot by the `tmpfiles-setup` unit.
 #
 # Rules are compiled into shell commands at build time, so no backend needs a tmpfiles.d parser.
-{ hlib }:
 {
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let

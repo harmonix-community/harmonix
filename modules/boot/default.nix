@@ -1,7 +1,6 @@
-{ hlib }:
 { lib, ... }:
 {
-  imports = map hlib.load [
+  imports = [
     ./providers.services.nix
     ./bootspec.nix
     ./efi.nix

@@ -1,4 +1,3 @@
-{ hlib }:
 {
   config,
   pkgs,
@@ -37,7 +36,7 @@ let
   );
 in
 {
-  imports = map hlib.load [
+  imports = [
     (lib.mkRenamedOptionModule [ "programs" "mangowc" ] [ "programs" "mango" ])
   ];
 

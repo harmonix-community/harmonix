@@ -1,5 +1,4 @@
 # services.victorialogs as providers.services units.
-{ hlib }:
 {
   config,
   lib,

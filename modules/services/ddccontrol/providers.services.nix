@@ -1,5 +1,4 @@
 # how services.ddccontrol runs, as providers.services units
-{ hlib }:
 {
   config,
   pkgs,

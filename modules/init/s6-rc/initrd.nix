@@ -1,10 +1,10 @@
 # s6-rc in the initrd, under harmonix-initrd: its own s6-svscan, and a database of the initrd's
 # units.
-{ hlib }:
 {
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let

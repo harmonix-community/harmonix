@@ -2,7 +2,6 @@
 #
 # Each user's units run under that user's own supervisor. The session starts it and stops it,
 # so the units inherit the session's environment.
-{ hlib }:
 {
   config,
   options,

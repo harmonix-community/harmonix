@@ -1,4 +1,3 @@
-{ hlib }:
 { lib, config, ... }:
 let
   facterLib = import ./lib.nix lib;

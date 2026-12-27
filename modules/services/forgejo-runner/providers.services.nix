@@ -1,5 +1,4 @@
 # how services.forgejo-runner runs, as providers.services units
-{ hlib }:
 {
   config,
   lib,

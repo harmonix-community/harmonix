@@ -1,5 +1,4 @@
 # services.nftables as providers.services units
-{ hlib }:
 {
   config,
   pkgs,

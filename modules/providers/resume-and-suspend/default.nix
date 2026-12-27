@@ -1,4 +1,3 @@
-{ hlib }:
 { lib, ... }:
 {
   options.providers.resumeAndSuspend = {

@@ -20,7 +20,6 @@
 #   networking/intel.nix  networking.enableIntel2200BGFirmware; the 3945ABG half is covered
 #                         by hardware.enableRedistributableFirmware being on by default below
 #   camera/ipu6.nix       hardware.ipu6, no module
-{ hlib }:
 {
   lib,
   config,
@@ -28,7 +27,7 @@
   ...
 }:
 {
-  imports = map hlib.load [
+  imports = [
     # declares `hardware.enableRedistributableFirmware`, which firmware.nix sets
     ../all-firmware.nix
 

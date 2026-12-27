@@ -1,26 +1,31 @@
 let
-  hlibFor = lib: import ../lib { inherit lib; };
+  hlibModule = ../lib/module.nix;
 
-  # The module at `path`, given the harmonix library built from the caller's `lib`. It takes the
-  # arguments the module takes, so it stands where the plain path did and merge order is unchanged.
-  withHlib =
+  # The module at `path`, bringing ../lib/module.nix with it, so a consumer need not supply
+  # `hlib`. It is the module itself with the same key and file, not a wrapper: no extra import
+  # level, so merge order does not change.
+  exposed =
     path:
     let
-      module = import path { hlib = null; };
+      module = import path;
+      located =
+        m:
+        m
+        // {
+          key = toString path;
+          _file = toString path;
+          imports = m.imports or [ ] ++ [ hlibModule ];
+        };
     in
-    {
-      __functionArgs = (if builtins.isFunction module then builtins.functionArgs module else { }) // {
-        lib = false;
-      };
-      __functor =
-        _: args:
-        let
-          loaded = (hlibFor args.lib).load path;
-        in
-        if builtins.isAttrs loaded && loaded ? __functor then loaded args else loaded;
-    };
+    if builtins.isFunction module then
+      {
+        __functionArgs = builtins.functionArgs module;
+        __functor = _: args: located (module args);
+      }
+    else
+      located module;
 
-  programModules = builtins.mapAttrs (dir: _: withHlib ./programs/${dir}) (
+  programModules = builtins.mapAttrs (dir: _: exposed ./programs/${dir}) (
     builtins.removeAttrs (builtins.readDir ./programs) [
       "README.md"
 
@@ -36,7 +41,7 @@ let
     ]
   );
 
-  serviceModules = builtins.mapAttrs (dir: _: withHlib ./services/${dir}) (
+  serviceModules = builtins.mapAttrs (dir: _: exposed ./services/${dir}) (
     builtins.removeAttrs (builtins.readDir ./services) [
       "README.md"
 
@@ -53,50 +58,47 @@ let
   );
 in
 {
-  default =
-    { lib, ... }:
-    {
-      imports = map (hlibFor lib).load (
-        [
-          ./boot
-          ./environment
-          ./filesystems
+  default = {
+    imports = [
+      ./boot
+      ./environment
+      ./filesystems
 
-          # out of order on purpose: list options (environment.etc, PATH) keep merge order, so
-          # moving it changes store paths
-          ./init/finit
+      # out of order on purpose: list options (environment.etc, PATH) keep merge order, so
+      # moving it changes store paths
+      ./init/finit
 
-          ./fonts
-          ./hardware
-          ./i18n
-          ./image
-          ./misc
-          ./networking
-          ./nixos
-          ./nixpkgs
-          ./programs/coreutils
-          ./programs/modprobe
-          ./programs/plymouth/default-import-shim.nix
-          ./programs/resolvconf
-          ./programs/sh
-          ./programs/shadow
-          ./security
-          ./services/dbus
-          ./services/elogind
-          ./services/seatd
-          ./services/sessiond
-          ./system/activation
-          ./system/activation/specialisation.nix
-          ./system/activation/switchable-system.nix
-          ./system/nixos-compat.nix
-          ./time
-          ./users
-          ./virtualisation/build-vm.nix
-          ./xdg
-        ]
-        ++ providerModules
-      );
-    };
+      ./fonts
+      ./hardware
+      ./i18n
+      ./image
+      ./misc
+      ./networking
+      ./nixos
+      ./nixpkgs
+      ./programs/coreutils
+      ./programs/modprobe
+      ./programs/plymouth/default-import-shim.nix
+      ./programs/resolvconf
+      ./programs/sh
+      ./programs/shadow
+      ./security
+      ./services/dbus
+      ./services/elogind
+      ./services/seatd
+      ./services/sessiond
+      ./system/activation
+      ./system/activation/specialisation.nix
+      ./system/activation/switchable-system.nix
+      ./system/nixos-compat.nix
+      ./time
+      ./users
+      ./virtualisation/build-vm.nix
+      ./xdg
+    ]
+    ++ providerModules
+    ++ [ hlibModule ];
+  };
 }
 // programModules
 // serviceModules
@@ -104,30 +106,30 @@ in
   # alternative providers.services implementations; each is selected by its own `enable`.
   # sinit, nxinit, runit-init and s6-linux-init are providers.init implementations, and bring
   # harmonix-rc with them.
-  dinit = withHlib ./init/dinit;
-  s6-rc = withHlib ./init/s6-rc;
-  runit = withHlib ./init/runit;
-  nxinit = withHlib ./init/nxinit;
-  sinit = withHlib ./init/sinit;
-  runit-init = withHlib ./init/runit-init;
-  s6-linux-init = withHlib ./init/s6-linux-init;
-  perp = withHlib ./init/perp;
-  harmonix-rc = withHlib ./init/harmonix-rc;
-  openrc = withHlib ./init/openrc;
-  systemd = withHlib ./init/systemd;
+  dinit = exposed ./init/dinit;
+  s6-rc = exposed ./init/s6-rc;
+  runit = exposed ./init/runit;
+  nxinit = exposed ./init/nxinit;
+  sinit = exposed ./init/sinit;
+  runit-init = exposed ./init/runit-init;
+  s6-linux-init = exposed ./init/s6-linux-init;
+  perp = exposed ./init/perp;
+  harmonix-rc = exposed ./init/harmonix-rc;
+  openrc = exposed ./init/openrc;
+  systemd = exposed ./init/systemd;
 
   # hardware
 
   # nixos-facter; setting `reportPath` enables it
-  facter = withHlib ./hardware/facter;
+  facter = exposed ./hardware/facter;
 
   # firmware blobs, for machines without a facter report (facter imports this itself)
-  firmware = withHlib ./hardware/all-firmware.nix;
+  firmware = exposed ./hardware/all-firmware.nix;
 
   # the cpu frequency governor
-  power-management = withHlib ./system/power-management.nix;
+  power-management = exposed ./system/power-management.nix;
 
   # virtualisation
 
-  android = withHlib ./virtualisation/android.nix;
+  android = exposed ./virtualisation/android.nix;
 }

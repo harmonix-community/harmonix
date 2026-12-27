@@ -1,9 +1,9 @@
 # dinit in the initrd, under harmonix-initrd.
-{ hlib }:
 {
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let

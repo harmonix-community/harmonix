@@ -2,7 +2,6 @@
 #
 # Interpreters are registered as `/run/binfmt/<name>` symlinks: the kernel's path field is 127
 # bytes, and `fixBinary` opens the interpreter at registration.
-{ hlib }:
 {
   config,
   lib,

@@ -1,4 +1,3 @@
-{ hlib }:
 {
   config,
   pkgs,
@@ -16,7 +15,7 @@ let
   sleepConf = format.generate "sleep.conf" { inherit (cfg.settings) Sleep; };
 in
 {
-  imports = map hlib.load [
+  imports = [
     ./providers.services.nix
     ./providers.resume-and-suspend.nix
   ];

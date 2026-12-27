@@ -1,5 +1,4 @@
 # services.keventd as providers.services units
-{ hlib }:
 {
   config,
   pkgs,

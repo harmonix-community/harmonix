@@ -2,7 +2,6 @@
 #
 # Each tty is a unit named `tty-<device>`, defined at `mkDefault`. A display manager or
 # autologin claims a terminal by defining that unit; two claims conflict at merge.
-{ hlib }:
 {
   config,
   pkgs,

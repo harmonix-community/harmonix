@@ -1,7 +1,6 @@
 # Firmware blobs from linux-firmware and others, for `hardware.firmware`. Without them some
 # drivers do not bind at all (amdgpu, most wifi). Ported from nixos, whose option names other
 # module trees (e.g. nixos-facter) set.
-{ hlib }:
 {
   config,
   lib,

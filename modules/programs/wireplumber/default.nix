@@ -1,4 +1,3 @@
-{ hlib }:
 {
   modules,
   config,
@@ -13,7 +12,7 @@ let
   format = pkgs.formats.json { };
 in
 {
-  imports = map hlib.load [ modules.pipewire ];
+  imports = [ modules.pipewire ];
 
   options.programs.wireplumber = {
     enable = lib.mkOption {

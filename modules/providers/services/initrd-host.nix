@@ -1,6 +1,5 @@
 # harmonix-initrd as the initrd's PID 1, hosting the initrd's service manager as its child.
 # Used unless the backend is providers.services.initrd.selfHosted.
-{ hlib }:
 {
   config,
   pkgs,

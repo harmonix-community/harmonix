@@ -1,5 +1,4 @@
 # services.udisks2 as providers.services units.
-{ hlib }:
 {
   config,
   pkgs,

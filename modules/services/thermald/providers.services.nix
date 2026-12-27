@@ -1,5 +1,4 @@
 # services.thermald as providers.services units.
-{ hlib }:
 {
   config,
   pkgs,

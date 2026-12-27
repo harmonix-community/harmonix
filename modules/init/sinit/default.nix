@@ -3,11 +3,11 @@
 #
 # It runs any service manager that offers providers.services.pid1.hosted. harmonix-rc is imported
 # with it and is the default.
-{ hlib }:
 {
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -18,7 +18,7 @@ let
   };
 in
 {
-  imports = map hlib.load [
+  imports = [
     ../harmonix-rc
     (lib.mkRenamedOptionModule [ "sinit" ] [ "init" "sinit" ])
   ];

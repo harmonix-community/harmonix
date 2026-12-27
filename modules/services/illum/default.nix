@@ -1,4 +1,3 @@
-{ hlib }:
 {
   config,
   pkgs,
@@ -11,7 +10,7 @@ let
   udevApi = config.providers.devices.libudev;
 in
 {
-  imports = map hlib.load [ ./providers.services.nix ];
+  imports = [ ./providers.services.nix ];
 
   options.services.illum = {
     enable = lib.mkOption {

@@ -1,5 +1,4 @@
 # Encrypted and plain swap devices, as providers.services units.
-{ hlib }:
 {
   config,
   pkgs,

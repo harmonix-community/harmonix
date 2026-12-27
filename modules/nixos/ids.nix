@@ -18,7 +18,6 @@
 # in the application or the ids having to be consistent across multiple hosts
 # that configuring static ids in this file makes sense.
 
-{ hlib }:
 { lib, ... }:
 
 let

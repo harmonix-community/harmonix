@@ -1,5 +1,4 @@
-{ hlib }:
 { modules, ... }:
 {
-  imports = map hlib.load [ modules.mango ];
+  imports = [ modules.mango ];
 }

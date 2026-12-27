@@ -1,5 +1,4 @@
 # services.postgresql as providers.services units.
-{ hlib }:
 {
   config,
   pkgs,

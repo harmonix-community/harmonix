@@ -1,9 +1,9 @@
-{ hlib }:
 {
   config,
   options,
   lib,
   pkgs,
+  hlib,
   ...
 }:
 let
@@ -101,7 +101,7 @@ let
 
 in
 {
-  imports = map hlib.load [
+  imports = [
     ./providers.services.nix
     ./options.nix
 

@@ -1,5 +1,4 @@
 # udevd as a providers.services unit. Coldplug and settle are in providers.devices.nix.
-{ hlib }:
 {
   config,
   lib,

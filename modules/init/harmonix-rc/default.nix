@@ -2,11 +2,11 @@
 # PID 1: it runs under a minimal init chosen with providers.init.backend, such as sinit or nxinit.
 #
 # No notify or pidfile readiness, no start/stop timeouts.
-{ hlib }:
 {
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -15,7 +15,7 @@ let
   rc = import ./manifest.nix { inherit pkgs lib hlib; };
 in
 {
-  imports = map hlib.load [
+  imports = [
     ./initrd.nix
     (lib.mkRenamedOptionModule [ "harmonix-rc" ] [ "init" "harmonix-rc" ])
   ];

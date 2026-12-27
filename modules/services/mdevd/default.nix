@@ -1,4 +1,3 @@
-{ hlib }:
 {
   config,
   lib,
@@ -197,7 +196,7 @@ let
   ];
 in
 {
-  imports = map hlib.load [
+  imports = [
     ./providers.devices.nix
     ./providers.services.nix
   ];

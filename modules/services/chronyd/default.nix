@@ -1,4 +1,3 @@
-{ hlib }:
 {
   config,
   pkgs,
@@ -11,7 +10,7 @@ let
   notifySupport = lib.versionAtLeast cfg.package.version "4.9";
 in
 {
-  imports = map hlib.load [ ./providers.services.nix ];
+  imports = [ ./providers.services.nix ];
 
   options.services.chrony = {
     enable = lib.mkOption {

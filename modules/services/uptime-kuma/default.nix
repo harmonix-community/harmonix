@@ -1,8 +1,8 @@
-{ hlib }:
 {
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -10,7 +10,7 @@ let
   format = pkgs.formats.keyValue { };
 in
 {
-  imports = map hlib.load [ ./providers.services.nix ];
+  imports = [ ./providers.services.nix ];
 
   options.services.uptime-kuma = {
     enable = lib.mkOption {

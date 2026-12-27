@@ -1,4 +1,3 @@
-{ hlib }:
 { config, lib, ... }:
 let
   cfg = config.providers.scheduler;

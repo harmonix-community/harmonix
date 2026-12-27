@@ -1,4 +1,3 @@
-{ hlib }:
 {
   config,
   pkgs,
@@ -12,7 +11,7 @@ let
   systab = pkgs.writeText "systab" (lib.concatStringsSep "\n" cfg.systab);
 in
 {
-  imports = map hlib.load [
+  imports = [
     ./providers.services.nix
     ./providers.scheduler.nix
   ];

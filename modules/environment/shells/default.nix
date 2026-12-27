@@ -1,7 +1,7 @@
-{ hlib }:
 {
   config,
   lib,
+  hlib,
   ...
 }:
 let

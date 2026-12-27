@@ -1,11 +1,10 @@
-{ hlib }:
 {
   pkgs,
   lib,
   ...
 }:
 {
-  imports = map hlib.load [
+  imports = [
     ./providers.services.nix
     ./initrd.nix
     (lib.mkRenamedOptionModule [ "dinit" ] [ "init" "dinit" ])

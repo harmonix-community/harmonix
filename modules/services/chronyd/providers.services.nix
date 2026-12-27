@@ -1,5 +1,4 @@
 # how services.chrony runs, as providers.services units
-{ hlib }:
 {
   config,
   pkgs,

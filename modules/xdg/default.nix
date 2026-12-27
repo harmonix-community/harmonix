@@ -1,6 +1,5 @@
-{ hlib }:
 {
-  imports = map hlib.load [
+  imports = [
     ./directories.nix
     ./icons.nix
     ./portal.nix

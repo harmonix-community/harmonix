@@ -2,7 +2,6 @@
 # (pkgs/harmonix/crates/ctl).
 #
 # Installed with hiPrio so it wins over backends' own `initctl`.
-{ hlib }:
 {
   config,
   pkgs,

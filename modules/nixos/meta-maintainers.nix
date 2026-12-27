@@ -1,6 +1,5 @@
 # Test:
 #   ./meta-maintainers/test.nix
-{ hlib }:
 { lib, ... }:
 let
   inherit (lib)
