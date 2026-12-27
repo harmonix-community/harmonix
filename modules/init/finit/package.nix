@@ -35,5 +35,10 @@ in
 
       # finit resolves a hook point to <this>/<point>, e.g. /etc/finit/hook/sys/shutdown
       "--with-hook-scripts-path=/etc/finit/hook"
+
+      # Skip fsck of /etc/fstab before the first service starts: it blocks the whole boot, and
+      # other backends do not check these filesystems either. `fsck.mode=force` on the kernel
+      # command line turns it back on.
+      "--enable-fastboot"
     ];
   })
