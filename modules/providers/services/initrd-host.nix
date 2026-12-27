@@ -10,7 +10,7 @@ let
   cfg = config.providers.services.initrd;
   emergencyAccess = config.boot.initrd.emergencyAccess;
 
-  harmonixInitrd = "${pkgs.callPackage ../../../pkgs/harmonix-init { }}/bin/harmonix-initrd";
+  harmonixInitrd = lib.getExe (pkgs.callPackage ../../../pkgs/harmonix { }).harmonix-initrd;
 
   # the scripts need them before assertions are checked, so fail here
   hosted =

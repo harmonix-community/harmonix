@@ -1,0 +1,9 @@
+[package]
+name = "harmonix-early"
+description = "what harmonix-init and harmonix-initrd share: console messages and early mounts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nix.workspace = true

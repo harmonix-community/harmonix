@@ -17,7 +17,7 @@ use nix::sys::statfs::{statfs, TMPFS_MAGIC};
 use nix::unistd::{chdir, mkfifo, pivot_root};
 
 mod partuuid;
-use harmonix_init::{ensure_mount, is_mounted, say};
+use harmonix_early::{ensure_mount, is_mounted, say};
 use serde::Deserialize;
 
 
@@ -308,7 +308,7 @@ fn make_writable(path: &Path, from: &fs::Metadata) -> Result<(), String> {
 
 
 fn main() {
-    let _ = harmonix_init::PROGRAM.set(env!("CARGO_BIN_NAME"));
+    let _ = harmonix_early::PROGRAM.set(env!("CARGO_BIN_NAME"));
 
     // a panic here would otherwise be a kernel panic with a worse message attached
     std::panic::set_hook(Box::new(|info| {

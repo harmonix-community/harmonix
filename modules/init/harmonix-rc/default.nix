@@ -1,5 +1,5 @@
-# A providers.services implementation backed by harmonix-rc (pkgs/harmonix-rc). It is not PID 1: it
-# runs under a minimal init chosen with providers.init.backend, such as sinit or nxinit.
+# A providers.services implementation backed by harmonix-rc (pkgs/harmonix/crates/rc). It is not
+# PID 1: it runs under a minimal init chosen with providers.init.backend, such as sinit or nxinit.
 #
 # No notify or pidfile readiness, no start/stop timeouts.
 {

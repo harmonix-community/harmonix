@@ -1,5 +1,5 @@
-# The harmonix-rc service manager (pkgs/harmonix-rc), which runs under a minimal PID 1 such as sinit or
-# nxinit (see providers.init).
+# The harmonix-rc service manager (pkgs/harmonix/crates/rc), which runs under a minimal PID 1 such
+# as sinit or nxinit (see providers.init).
 #
 # Builds the JSON manifest harmonix-rc reads, how PID 1 runs it, switch commands and feature set.
 {
@@ -10,13 +10,14 @@ let
   readinessLib = import ./readiness.nix { inherit pkgs lib; };
   shutdownLib = import ./shutdown.nix { inherit pkgs lib; };
 
-  harmonixRc = lib.getExe (pkgs.callPackage ../../../pkgs/harmonix-rc { });
+  harmonixRc = lib.getExe (pkgs.callPackage ../../../pkgs/harmonix { }).harmonix-rc;
 
   kindOf = unit: lib.head (lib.attrNames unit.type);
   variantOf = unit: unit.type.${kindOf unit};
 in
 rec {
-  # Runtime state. Its layout is read by switch and `ctl status`; see pkgs/harmonix-rc/src/latch.rs.
+  # Runtime state. Its layout is read by switch and `ctl status`; see
+  # pkgs/harmonix/crates/rc/src/latch.rs.
   latchDir = "/run/providers-services";
 
   # The initrd's, apart from the system's: /run moves to the system with switch_root.

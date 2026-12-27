@@ -1,5 +1,5 @@
 # `waitFor` readiness as commands that block until the unit is up, using harmonix-wait
-# (pkgs/harmonix-wait).
+# (pkgs/harmonix/crates/wait).
 #
 # Backends use these where they have no native mechanism. Modules get them as
 # `providers.services.lib.waitFor`.
@@ -8,7 +8,7 @@
   lib,
 }:
 let
-  harmonixWait = lib.getExe (pkgs.callPackage ../../../pkgs/harmonix-wait { });
+  harmonixWait = lib.getExe (pkgs.callPackage ../../../pkgs/harmonix { }).harmonix-wait;
 
   # Paths with whitespace are refused: dinit splits commands on whitespace.
   arg =

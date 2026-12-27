@@ -37,8 +37,8 @@ let
   # falls back to /home/<user> for users not declared in users.users
   homeOf = u: config.users.users.${u}.home or "/home/${u}";
 
-  # the preamble the kernel runs before any backend: see pkgs/harmonix-init
-  harmonixInit = pkgs.callPackage ../../../pkgs/harmonix-init { };
+  # the preamble the kernel runs before any backend: see pkgs/harmonix/crates/init
+  harmonixInit = (pkgs.callPackage ../../../pkgs/harmonix { }).harmonix-init;
 
   # the same waiting a service's `waitFor` readiness does, handed to modules as commands
   readinessLib = import ./readiness.nix { inherit pkgs lib; };
