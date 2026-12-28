@@ -3,6 +3,8 @@
   config,
   pkgs,
   lib,
+  # the fstab finit reads in runlevel S, or null for /etc/fstab
+  fstab ? null,
 }:
 let
   plymouth = config.programs.plymouth.enable or false;
@@ -27,13 +29,16 @@ in
   }
 )).overrideAttrs
   (o: {
-    configureFlags = o.configureFlags or [ ] ++ [
-      "--with-plugin-path=${harmonix-setup}/lib/finit/plugins"
+    configureFlags =
+      o.configureFlags or [ ]
+      ++ [
+        "--with-plugin-path=${harmonix-setup}/lib/finit/plugins"
 
-      # synchronous shutdown hooks, for the shutdown script
-      "--enable-hook-scripts-plugin=yes"
+        # synchronous shutdown hooks, for the shutdown script
+        "--enable-hook-scripts-plugin=yes"
 
-      # finit resolves a hook point to <this>/<point>, e.g. /etc/finit/hook/sys/shutdown
-      "--with-hook-scripts-path=/etc/finit/hook"
-    ];
+        # finit resolves a hook point to <this>/<point>, e.g. /etc/finit/hook/sys/shutdown
+        "--with-hook-scripts-path=/etc/finit/hook"
+      ]
+      ++ lib.optional (fstab != null) "--with-fstab=${fstab}";
   })
