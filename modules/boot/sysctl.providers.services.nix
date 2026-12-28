@@ -25,8 +25,10 @@ in
       # no requires; daemons that read a value it sets require this unit
 
       # The generated file, not `environment.etc`, where most backends put the unit itself
-      # (infinite recursion). `-e` so a key the kernel lacks does not fail the unit.
-      type.oneshot.command = "${pkgs.procps}/bin/sysctl -e -p ${sysctlConf}";
+      # (infinite recursion). `-e` so a key the kernel lacks does not fail the unit. `-q` so
+      # it does not echo the values: if the console hangs up mid-write, sysctl fails with
+      # "write error" and the unit's dependants never start.
+      type.oneshot.command = "${pkgs.procps}/bin/sysctl -q -e -p ${sysctlConf}";
     };
   };
 }
