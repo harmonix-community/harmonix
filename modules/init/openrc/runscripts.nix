@@ -57,6 +57,16 @@ let
       # supervise-daemon takes the program and arguments separately. The command is split on
       # spaces; arguments containing spaces need a script.
       words = lib.splitString " " v.command or "";
+
+      logged = (scope.logCommands.${name} or null) != null;
+
+      # supervise-daemon pipes stdout and stderr to separate logger processes, and two loggers
+      # on one directory race for its lock. So a logged service has its stderr joined to stdout
+      # and one logger. `exec` keeps the pid supervise-daemon watches. command_args is eval'd.
+      program = if logged then lib.getExe pkgs.dash else lib.head words;
+      programArgs =
+        (lib.optionalString logged "-c 'exec \"$@\" 2>&1' sh ${lib.head words} ")
+        + lib.concatStringsSep " " (lib.tail words);
     in
     pkgs.writeScript "openrc-${name}" (
       ''
@@ -96,16 +106,15 @@ let
         else
           ''
             supervisor=supervise-daemon
-            command=${lib.escapeShellArg (lib.head words)}
-            command_args=${lib.escapeShellArg (lib.concatStringsSep " " (lib.tail words))}
+            command=${lib.escapeShellArg program}
+            command_args=${lib.escapeShellArg programArgs}
             ${lib.optionalString (unit.user != null) ''
               command_user=${
                 lib.escapeShellArg (unit.user + lib.optionalString (unit.group != null) ":${unit.group}")
               }
             ''}
-            ${lib.optionalString ((scope.logCommands.${name} or null) != null) ''
+            ${lib.optionalString logged ''
               output_logger=${lib.escapeShellArg (lib.escapeShellArgs scope.logCommands.${name})}
-              error_logger=${lib.escapeShellArg (lib.escapeShellArgs scope.logCommands.${name})}
             ''}
             ${waitForBlock name unit}
           ''
