@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  hlib,
   ...
 }:
 let
@@ -21,23 +22,14 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = config.providers.devices.lib.withLibudev pkgs.power-profiles-daemon;
+      default = hlib.devices.withLibudev pkgs.power-profiles-daemon;
       defaultText = lib.literalExpression "pkgs.power-profiles-daemon";
       description = ''
         The package to use for `power-profiles-daemon`.
       '';
     };
 
-    extraGroups = lib.mkOption {
-      type = with lib.types; listOf str;
-      default = [ ];
-      example = lib.literalExpression "[ config.services.seatd.group ]";
-      description = ''
-        A list of groups to _unconditionally_ grant access, via `polkit`, to this services offerings. Useful
-        on systems without `(e)logind`. See [Using polkit with seatd](https://wiki.alpinelinux.org/wiki/Polkit#Using_polkit_with_seatd)
-        for additional details.
-      '';
-    };
+    extraGroups = hlib.options.polkitGroupsOption;
   };
 
   config = lib.mkIf cfg.enable {
@@ -48,21 +40,7 @@ in
     providers.devices.rules.packages = [ cfg.package ];
 
     services.polkit.enable = true;
-    services.polkit.extraConfig = lib.optionalString (cfg.extraGroups != [ ]) ''
-      polkit.addRule(function(action, subject) {
-        if (action.id.startsWith("org.freedesktop.UPower.PowerProfiles.")) {
-          var groups = ${builtins.toJSON cfg.extraGroups};
-
-          if (groups.some(function(group) {
-            return subject.isInGroup(group);
-          })) {
-            return polkit.Result.YES;
-          }
-        }
-
-        return polkit.Result.NOT_HANDLED;
-      });
-    '';
+    services.polkit.extraConfig = hlib.services.polkitGroupsRule "org.freedesktop.UPower.PowerProfiles." cfg.extraGroups;
 
   };
 }

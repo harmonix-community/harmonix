@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  hlib,
   ...
 }:
 let
@@ -23,7 +24,7 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = config.providers.devices.lib.withLibudev pkgs.upower;
+      default = hlib.devices.withLibudev pkgs.upower;
       defaultText = lib.literalExpression "pkgs.upower";
       description = ''
         The package to use for `upower`.

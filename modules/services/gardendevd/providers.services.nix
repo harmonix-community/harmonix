@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -18,7 +19,7 @@ in
 
       # Coldplug must wait until gardendevd listens on the netlink, which it does only after
       # loading every rule.
-      type.service = import ../../providers/services/s6-emulation.nix { inherit pkgs lib; } {
+      type.service = hlib.s6Emulation {
         supported = config.providers.services.supportedFeatures.readiness;
         file = "/run/gardendevd.ready";
         bin = "${pkgs.coreutils}/bin/";

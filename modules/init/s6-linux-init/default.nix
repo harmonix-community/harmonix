@@ -7,13 +7,13 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
-  s6Pkgs = pkgs.callPackage ../../../pkgs/s6 { };
   cfg = config.init.s6-linux-init;
-  rc = import ../../providers/init/hosted.nix { inherit config pkgs lib; };
-  initLib = import ./tree.nix { inherit pkgs lib; };
+  rc = hlib.hosted;
+  initLib = import ./tree.nix { inherit pkgs lib hlib; };
 
   skeleton = pkgs.runCommand "s6-linux-init-hosted-skeleton" { } ''
     mkdir -p $out
@@ -42,7 +42,7 @@ let
     inherit skeleton;
     path = [
       pkgs.coreutils
-      s6Pkgs.s6
+      hlib.packages.s6.s6
     ];
   };
 in
@@ -95,12 +95,7 @@ in
       providers.services.initPaths =
         initLib.initPathsFor tree
         # s6-linux-init mounts none of these
-        // lib.getAttrs [
-          "/sys/fs/cgroup"
-          "/dev/pts"
-          "/dev/shm"
-          "/dev/mqueue"
-        ] (import ../../providers/services/init-paths.nix { inherit config; });
+        // hlib.backends.bareInitPaths;
 
       providers.init.shutdownCommands = initLib.shutdownCommands;
     })

@@ -4,37 +4,17 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
-  s6Pkgs = pkgs.callPackage ../../../pkgs/s6 { };
   cfg = config.providers.services.initrd;
-  s6rc = s6Pkgs.s6-rc;
-  inherit (import ./database.nix { inherit pkgs lib; }) databaseFor;
+  s6rc = hlib.packages.s6.s6-rc;
+  inherit (import ./database.nix { inherit pkgs lib hlib; }) databaseFor;
 
-  kindOf = unit: lib.head (lib.attrNames unit.type);
-
-  # The initramfs has no store paths for `path`: its packages are on the initramfs PATH. A
-  # oneshot that fails opens the rescue shell.
-  units = lib.mapAttrs (
-    name: unit:
-    unit
-    // {
-      path = [ ];
-    }
-    // lib.optionalAttrs (kindOf unit == "oneshot") {
-      type.oneshot = unit.type.oneshot // {
-        command = toString (
-          pkgs.writeScript "${name}-or-rescue" ''
-            #!/bin/sh
-            (
-            ${unit.type.oneshot.command}
-            ) || exec ${cfg.failureCommand} ${lib.escapeShellArg "${name} failed"}
-          ''
-        );
-      };
-    }
-  ) (lib.filterAttrs (_: u: u.enable) cfg.units);
+  units = hlib.backends.initrdUnits {
+    inherit (cfg) failureCommand;
+  } (lib.filterAttrs (_: u: u.enable) cfg.units);
 
   database = databaseFor "initrd" units cfg.log.commands;
 
@@ -54,7 +34,7 @@ let
   child = pkgs.writeScript "s6-rc-initrd" ''
     #!/bin/sh
     set -e
-    PATH=${s6Pkgs.s6}/bin:${s6rc}/bin:${pkgs.execline}/bin:/bin:/sbin
+    PATH=${hlib.packages.s6.s6}/bin:${s6rc}/bin:${pkgs.execline}/bin:/bin:/sbin
     export PATH
 
     mkdir -p ${scanDir}
@@ -74,7 +54,7 @@ let
   stop = pkgs.writeScript "s6-rc-initrd-stop" ''
     #!/bin/sh
     ${s6rc}/bin/s6-rc -l ${live} -v2 -bDa change || :
-    ${s6Pkgs.s6}/bin/s6-svscanctl -t ${scanDir} || :
+    ${hlib.packages.s6.s6}/bin/s6-svscanctl -t ${scanDir} || :
   '';
 in
 {
@@ -104,10 +84,10 @@ in
       boot.initrd.contents = [
         { source = "${database}/db"; }
       ]
-      ++ cfg.lib.contentsOf "s6-rc" [
+      ++ hlib.backends.contentsOf "s6-rc" [
         "${references}"
         # s6-rc waits on the supervisors through it, by a path compiled in
-        "${s6Pkgs.s6}/libexec/s6-ftrigrd"
+        "${hlib.packages.s6.s6}/libexec/s6-ftrigrd"
       ];
     })
   ];

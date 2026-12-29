@@ -6,12 +6,13 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
   cfg = config.providers.services;
 
-  rc = import ./manifest.nix { inherit pkgs lib; };
+  rc = import ./manifest.nix { inherit pkgs lib hlib; };
 in
 {
   imports = [
@@ -29,27 +30,8 @@ in
     '';
   };
 
-  options.init.harmonix-rc.userSupervisor.enable = lib.mkOption {
-    type = lib.types.bool;
-    default = false;
-    example = true;
-    description = ''
-      Whether a harmonix-rc started by each user's session supervises that user's units. Sets
-      {option}`providers.services.user.backend` to `harmonix-rc` by default.
-
-      Works with any PID 1, independent of {option}`init.harmonix-rc.enable`.
-    '';
-  };
-
-  options.init.harmonix-rc.userSupervisor.users = lib.mkOption {
-    type = with lib.types; listOf str;
-    default = [ ];
-    example = [ "alice" ];
-    description = ''
-      Users whose units a harmonix-rc started by their session supervises, whatever
-      {option}`providers.services.user.backend` is. Sets their
-      {option}`providers.services.users.<name>.backend`, which gives each a tree.
-    '';
+  options.init.harmonix-rc.userSupervisor = hlib.backends.userSupervisorOptions "harmonix-rc" {
+    supervisor = "a harmonix-rc";
   };
 
   options.providers.services = {
@@ -79,19 +61,9 @@ in
         backend = lib.mkDefault "harmonix-rc";
       });
 
-      # The user's directory, created as root at boot. The other backends define the same unit
-      # for their users.
-      providers.services.units = lib.mapAttrs' (
-        user: _:
-        lib.nameValuePair "user-services-dir--${user}" {
-          description = "service directory for ${user}";
-          requires = [ "tmpfiles-setup" ];
-          type.oneshot.command = pkgs.writeShellScript "user-services-dir-${user}" ''
-            ${lib.getExe' pkgs.coreutils "mkdir"} -p ${rc.userRoot user}
-            ${lib.getExe' pkgs.coreutils "chown"} ${user} ${rc.userRoot user}
-          '';
-        }
-      ) (cfg.user.usersOf "harmonix-rc");
+      providers.services.units = hlib.backends.userRootUnits "service directory" (
+        cfg.user.usersOf "harmonix-rc"
+      );
     }
 
     (lib.mkIf (cfg.backend == "harmonix-rc") {

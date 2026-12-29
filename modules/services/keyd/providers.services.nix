@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -17,8 +18,8 @@ in
       requires = [
         "tmpfiles-setup"
       ]
-      ++ config.providers.services.lib.present [ "syslogd" ]
-      ++ config.providers.devices.lib.upTo "settled";
+      ++ hlib.units.present [ "syslogd" ]
+      ++ hlib.devices.upTo "settled";
 
       # every source file of /etc/keyd; a change reloads keyd (see `reload`)
       type.service.reloadTriggers = lib.mapAttrsToList (_: v: v.source) cfg.configTree;

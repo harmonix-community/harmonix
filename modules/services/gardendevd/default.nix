@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -181,7 +182,7 @@ in
         description = "device event daemon (gardendevd)";
         requires = [ "kernel-modules" ];
         # the initramfs has gardendevd, rm and sleep on its PATH
-        type.service = import ../../providers/services/s6-emulation.nix { inherit pkgs lib; } {
+        type.service = hlib.s6Emulation {
           supported = config.providers.services.initrd.supportedFeatures.readiness;
           file = "/run/initrd-gardendevd.ready";
           bin = "";

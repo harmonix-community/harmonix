@@ -7,6 +7,8 @@
   config,
   pkgs,
   lib,
+  hlib,
+  ...
 }:
 let
   message = ''
@@ -22,7 +24,7 @@ let
     else
       throw message;
 
-  harmonixPower = lib.getExe (pkgs.callPackage ../../../pkgs/harmonix { }).harmonix-power;
+  harmonixPower = lib.getExe hlib.packages.harmonix.harmonix-power;
 
   # Everything left, e.g. what login sessions started: TERM all but PID 1 and this script,
   # wait until no user processes remain (kernel threads and zombies have an empty cmdline),

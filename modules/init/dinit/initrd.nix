@@ -3,12 +3,13 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
   cfg = config.providers.services.initrd;
   dinit = config.init.dinit.package;
-  dinitLib = import ./services.nix { inherit pkgs lib; };
+  dinitLib = import ./services.nix { inherit pkgs lib hlib; };
   inherit (dinitLib) kindOf variantOf;
 
   units = lib.filterAttrs (_: u: u.enable) cfg.units;
@@ -119,7 +120,7 @@ in
           inherit source;
         }) files
         # what the services run
-        ++ cfg.lib.contentsOf "dinit" (map toString (lib.attrValues files));
+        ++ hlib.backends.contentsOf "dinit" (map toString (lib.attrValues files));
     })
   ];
 }

@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -16,12 +17,10 @@ let
 
   render = import ./render.nix { inherit pkgs lib; };
 
-  shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
-
   stanzas =
     import ./stanzas.nix
       {
-        inherit pkgs lib;
+        inherit pkgs lib hlib;
         true' = lib.getExe' config.programs.coreutils.package "true";
       }
       {
@@ -39,7 +38,7 @@ let
 
   # All shutdown units run as one script: finit does not reliably run a sequence of stanzas at
   # shutdown (tests/providers/services.nix).
-  shutdownScript = shutdownLib.scriptFor cfg;
+  shutdownScript = hlib.shutdown.scriptFor cfg;
 
   # finit.conf: what every stanza starts with
   settings = {
@@ -107,9 +106,7 @@ in
         "/dev/pts" = null;
         "/dev/shm" = null;
       }
-      // lib.getAttrs [ "/dev/mqueue" ] (
-        import ../../providers/services/init-paths.nix { inherit config; }
-      );
+      // lib.getAttrs [ "/dev/mqueue" ] hlib.backends.initPaths;
 
       providers.services.pid1.shutdownCommands = {
         poweroff = "${finit}/bin/poweroff";

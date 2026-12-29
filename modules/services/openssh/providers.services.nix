@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -54,7 +55,7 @@ in
         "tmpfiles-setup"
         "ssh-keygen"
       ]
-      ++ config.providers.services.lib.present [
+      ++ hlib.units.present [
         "syslogd"
         "nftables"
       ];

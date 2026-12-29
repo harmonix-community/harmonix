@@ -1,5 +1,31 @@
 let
-  programModules = builtins.mapAttrs (dir: _: ./programs/${dir}) (
+  hlibModule = ../lib/module.nix;
+
+  # The module at `path`, bringing ../lib/module.nix with it, so a consumer need not supply
+  # `hlib`. It is the module itself with the same key and file, not a wrapper: no extra import
+  # level, so merge order does not change.
+  exposed =
+    path:
+    let
+      module = import path;
+      located =
+        m:
+        m
+        // {
+          key = toString path;
+          _file = toString path;
+          imports = m.imports or [ ] ++ [ hlibModule ];
+        };
+    in
+    if builtins.isFunction module then
+      {
+        __functionArgs = builtins.functionArgs module;
+        __functor = _: args: located (module args);
+      }
+    else
+      located module;
+
+  programModules = builtins.mapAttrs (dir: _: exposed ./programs/${dir}) (
     builtins.removeAttrs (builtins.readDir ./programs) [
       "README.md"
 
@@ -15,7 +41,7 @@ let
     ]
   );
 
-  serviceModules = builtins.mapAttrs (dir: _: ./services/${dir}) (
+  serviceModules = builtins.mapAttrs (dir: _: exposed ./services/${dir}) (
     builtins.removeAttrs (builtins.readDir ./services) [
       "README.md"
 
@@ -46,7 +72,6 @@ in
       ./hardware
       ./i18n
       ./image
-      ./lib
       ./misc
       ./networking
       ./nixos
@@ -71,7 +96,8 @@ in
       ./virtualisation/build-vm.nix
       ./xdg
     ]
-    ++ providerModules;
+    ++ providerModules
+    ++ [ hlibModule ];
   };
 }
 // programModules
@@ -80,30 +106,30 @@ in
   # alternative providers.services implementations; each is selected by its own `enable`.
   # sinit, nxinit, runit-init and s6-linux-init are providers.init implementations, and bring
   # harmonix-rc with them.
-  dinit = ./init/dinit;
-  s6-rc = ./init/s6-rc;
-  runit = ./init/runit;
-  nxinit = ./init/nxinit;
-  sinit = ./init/sinit;
-  runit-init = ./init/runit-init;
-  s6-linux-init = ./init/s6-linux-init;
-  perp = ./init/perp;
-  harmonix-rc = ./init/harmonix-rc;
-  openrc = ./init/openrc;
-  systemd = ./init/systemd;
+  dinit = exposed ./init/dinit;
+  s6-rc = exposed ./init/s6-rc;
+  runit = exposed ./init/runit;
+  nxinit = exposed ./init/nxinit;
+  sinit = exposed ./init/sinit;
+  runit-init = exposed ./init/runit-init;
+  s6-linux-init = exposed ./init/s6-linux-init;
+  perp = exposed ./init/perp;
+  harmonix-rc = exposed ./init/harmonix-rc;
+  openrc = exposed ./init/openrc;
+  systemd = exposed ./init/systemd;
 
   # hardware
 
   # nixos-facter; setting `reportPath` enables it
-  facter = ./hardware/facter;
+  facter = exposed ./hardware/facter;
 
   # firmware blobs, for machines without a facter report (facter imports this itself)
-  firmware = ./hardware/all-firmware.nix;
+  firmware = exposed ./hardware/all-firmware.nix;
 
   # the cpu frequency governor
-  power-management = ./system/power-management.nix;
+  power-management = exposed ./system/power-management.nix;
 
   # virtualisation
 
-  android = ./virtualisation/android.nix;
+  android = exposed ./virtualisation/android.nix;
 }

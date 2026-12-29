@@ -3,11 +3,9 @@
 {
   pkgs,
   lib,
+  hlib,
 }:
 let
-  readinessLib = import ../../providers/services/readiness.nix {
-    inherit pkgs lib;
-  };
 
   # env-file format: unquoted `NAME=value` lines
   envFormat = pkgs.formats.keyValue {
@@ -20,16 +18,12 @@ rec {
   # Edges are `depends-ms`: the dependency must start once, and may stop later without
   # affecting this unit. This matches the contract.
 
-  kindOf = unit: lib.head (lib.attrNames unit.type);
-  variantOf = unit: unit.type.${kindOf unit};
-  readinessOf = unit: lib.head (lib.attrNames (variantOf unit).readiness);
-
-  waitKindOf =
-    unit:
-    if kindOf unit == "service" && readinessOf unit == "waitFor" then
-      lib.head (lib.attrNames (variantOf unit).readiness.waitFor)
-    else
-      null;
+  inherit (hlib.units)
+    kindOf
+    variantOf
+    readinessOf
+    waitKindOf
+    ;
 
   # dinit handles pidfile readiness itself (bgprocess). Other waitFor kinds get a companion
   # `<name>-ready` unit that waits, and dependants' edges point at it.
@@ -146,7 +140,7 @@ rec {
       name: unit:
       lib.nameValuePair (waitNameOf name) {
         type = "scripted";
-        command = "${readinessLib.scriptFor name (variantOf unit).readiness}";
+        command = "${hlib.readiness.scriptFor name (variantOf unit).readiness}";
         start-timeout = startTimeoutOf unit;
         depends-ms = [ name ];
         default = true;

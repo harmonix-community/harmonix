@@ -2,7 +2,7 @@
   config,
   pkgs,
   lib,
-  utils,
+  hlib,
   ...
 }:
 {
@@ -99,18 +99,18 @@
         boot.initrd.kernelModules = [ "zfs" ];
 
         providers.services.initrd.console = map (
-          pool: "zpool-import-${utils.escapePath pool}"
+          pool: "zpool-import-${hlib.fs.escapePath pool}"
         ) config.boot.zfs.importPools;
 
         providers.services.initrd.units = lib.genAttrs' config.boot.zfs.importPools (
           pool:
-          lib.nameValuePair "zpool-import-${utils.escapePath pool}" {
+          lib.nameValuePair "zpool-import-${hlib.fs.escapePath pool}" {
             description = "import the ZFS pool ${pool}";
             requires = [ "kernel-modules" ] ++ config.providers.devices.initrdSettled;
 
             # key prompts are on the console
             type.oneshot.command = toString (
-              pkgs.writeScript "zpool-import-${utils.escapePath pool}" ''
+              pkgs.writeScript "zpool-import-${hlib.fs.escapePath pool}" ''
                 #!/bin/sh
                 exec </dev/console >/dev/console 2>&1
                 # 90s, polled every 0.1s (busybox sleep takes fractions)

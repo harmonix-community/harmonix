@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -27,11 +28,11 @@ in
         # /var/log is created by the base tmpfiles rules
         "tmpfiles-setup"
       ]
-      ++ config.providers.devices.lib.upTo "coldplugged"
+      ++ hlib.devices.upTo "coldplugged"
 
       # and whatever mounts a preserved /var/log, or the logger writes beneath the mount.
       # Through `present`, since the preservation module is not harmonix's.
-      ++ config.providers.services.lib.present [ "preservation" ];
+      ++ hlib.units.present [ "preservation" ];
     };
   };
 }

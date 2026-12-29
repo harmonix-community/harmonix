@@ -3,17 +3,15 @@
 {
   pkgs,
   lib,
+  hlib,
 }:
 let
-  readinessLib = import ../../providers/services/readiness.nix { inherit pkgs lib; };
-  shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
 
-  harmonixRc = lib.getExe (pkgs.callPackage ../../../pkgs/harmonix { }).harmonix-rc;
+  harmonixRc = lib.getExe hlib.packages.harmonix.harmonix-rc;
 
-  kindOf = unit: lib.head (lib.attrNames unit.type);
-  variantOf = unit: unit.type.${kindOf unit};
+  inherit (hlib.units) kindOf variantOf;
+  inherit (hlib.backends) userRoot;
 
-  userRoot = user: "/run/user-services/${user}";
   userLatchDir = user: "${userRoot user}/latch";
 
   # `tree` is providers.services, its `initrd`, or one of its `users`. Its state goes in
@@ -53,7 +51,7 @@ let
           command = commandOf name kind v.command;
           path = pathOf unit;
           # null for `fork` and `s6`; `notify` is unsupported
-          readiness_command = if kind == "service" then readinessLib.scriptFor name readiness else null;
+          readiness_command = if kind == "service" then hlib.readiness.scriptFor name readiness else null;
           # the flag naming the descriptor, "" for none
           readiness_s6 = if readiness ? s6 then lib.defaultTo "" readiness.s6.flag else null;
           log_command = tree.log.commands.${name};
@@ -65,7 +63,7 @@ let
         inherit shell chpst;
         shutdown_command = shutdownCommand;
         # shutdown units run from `shutdown_command` instead
-        units = lib.mapAttrs unitJson (shutdownLib.bootSideOf tree.units);
+        units = lib.mapAttrs unitJson (hlib.shutdown.bootSideOf tree.units);
       }
     );
 
@@ -74,7 +72,7 @@ let
     cfg:
     manifestWith "/run/providers-services" cfg {
       fingerprintOf = name: cfg.switch.fingerprints.${name};
-      shutdownCommand = shutdownLib.scriptFor cfg;
+      shutdownCommand = hlib.shutdown.scriptFor cfg;
     };
 
   # Apart from the system's, since /run moves to the system with switch_root. busybox's shell and
@@ -104,8 +102,6 @@ let
   };
 in
 {
-  inherit userRoot;
-
   hostedFor = cfg: hostedWith (manifestFor cfg);
   initrdHostedFor = cfg: hostedWith (initrdManifestFor cfg);
 

@@ -1,7 +1,7 @@
 {
   config,
   lib,
-  utils,
+  hlib,
   ...
 }:
 let
@@ -56,7 +56,7 @@ in
 
   config = {
     environment.etc.shells.text = ''
-      ${lib.concatStringsSep "\n" (map utils.toShellPath config.environment.shells)}
+      ${lib.concatStringsSep "\n" (map hlib.fs.toShellPath config.environment.shells)}
       /bin/sh
     '';
 

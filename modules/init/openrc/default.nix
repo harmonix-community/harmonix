@@ -6,22 +6,33 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
   cfg = config.providers.services;
 
-  shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
-
-  bootSide = shutdownLib.bootSideOf cfg.units;
+  bootSide = hlib.shutdown.bootSideOf cfg.units;
 
   # Shutdown units stay out of `default`, which starts at boot. They run as one script in the
   # `shutdown` runlevel, after everything else has stopped.
-  shutdownScript = shutdownLib.scriptFor cfg;
+  shutdownScript = hlib.shutdown.scriptFor cfg;
 
   openrc = config.init.openrc.package;
 
-  inherit (import ./runscripts.nix { inherit pkgs lib openrc; }) kindOf runscriptFor;
+  inherit
+    (import ./runscripts.nix {
+      inherit
+        pkgs
+        lib
+        hlib
+        openrc
+        ;
+    })
+    runscriptFor
+    ;
+  inherit (hlib.units) kindOf;
+  inherit (hlib.backends) userRoot;
 
   # The running generation's runscripts. During a switch /etc/init.d already holds the new
   # generation, and lacks the scripts of removed units, which are needed to stop them.
@@ -88,7 +99,6 @@ let
   # `openrc --user` reads its init.d, runlevels and rc.conf from `$XDG_CONFIG_HOME/rc`, and keeps
   # its state in `$XDG_RUNTIME_DIR/openrc`. The session links the first to a generated tree,
   # replacing whatever is there.
-  userRoot = user: "/run/user-services/${user}";
 
   # the session's XDG directories, for ctl and status, which may run outside it
   userEnv = user: "${userRoot user}/env";
@@ -230,35 +240,19 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = pkgs.callPackage ../../../pkgs/openrc { };
+      default = hlib.packages.openrc;
       defaultText = lib.literalExpression "pkgs.callPackage ../../../pkgs/openrc { }";
       description = ''
         The OpenRC package to use.
       '';
     };
 
-    userSupervisor.enable = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      example = true;
-      description = ''
-        Whether `openrc --user`, started by each user's session, supervises that user's units.
-        Sets {option}`providers.services.user.backend` to `openrc` by default.
-
+    userSupervisor = hlib.backends.userSupervisorOptions "openrc" {
+      supervisor = "`openrc --user`";
+      enableNote = ''
         The session links {file}`$XDG_CONFIG_HOME/rc` (by default {file}`~/.config/rc`) to the
         user's generated tree, replacing whatever is there. Works with any PID 1, independent of
         {option}`init.openrc.enable`.
-      '';
-    };
-
-    userSupervisor.users = lib.mkOption {
-      type = with lib.types; listOf str;
-      default = [ ];
-      example = [ "alice" ];
-      description = ''
-        Users whose units `openrc --user`, started by their session, supervises, whatever
-        {option}`providers.services.user.backend` is. Sets their
-        {option}`providers.services.users.<name>.backend`, which gives each a tree.
       '';
     };
   };
@@ -294,19 +288,9 @@ in
         backend = lib.mkDefault "openrc";
       });
 
-      # The user's directory, created as root at boot. Other backends define the same unit for
-      # their users.
-      providers.services.units = lib.mapAttrs' (
-        user: _:
-        lib.nameValuePair "user-services-dir--${user}" {
-          description = "service directory for ${user}";
-          requires = [ "tmpfiles-setup" ];
-          type.oneshot.command = pkgs.writeShellScript "user-services-dir-${user}" ''
-            ${lib.getExe' pkgs.coreutils "mkdir"} -p ${userRoot user}
-            ${lib.getExe' pkgs.coreutils "chown"} ${user} ${userRoot user}
-          '';
-        }
-      ) (cfg.user.usersOf "openrc");
+      providers.services.units = hlib.backends.userRootUnits "service directory" (
+        cfg.user.usersOf "openrc"
+      );
     }
 
     (lib.mkIf (cfg.backend == "openrc") {
@@ -356,12 +340,7 @@ in
           writable = true;
         };
       }
-      // lib.getAttrs [
-        "/sys/fs/cgroup"
-        "/dev/pts"
-        "/dev/shm"
-        "/dev/mqueue"
-      ] (import ../../providers/services/init-paths.nix { inherit config; });
+      // hlib.backends.bareInitPaths;
 
       # `now`: without a time, openrc-shutdown does nothing.
       providers.services.pid1.shutdownCommands = {

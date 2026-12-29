@@ -3,6 +3,7 @@
   options,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -58,7 +59,7 @@ in
 
         # The unit is `syslogd`, as for the other syslog daemons, so enabling two conflicts. The
         # device manager first, for /dev.
-        requires = config.providers.devices.lib.upTo "coldplugged";
+        requires = hlib.devices.upTo "coldplugged";
       };
 
       users.users.log = {

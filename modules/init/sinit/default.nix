@@ -7,10 +7,11 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
-  rc = import ../../providers/init/hosted.nix { inherit config pkgs lib; };
+  rc = hlib.hosted;
 
   sinit' = pkgs.sinit.override {
     inherit (rc) rcinit rcshutdown;
@@ -49,12 +50,7 @@ in
       providers.init.exec = [ (lib.getExe' sinit' "sinit") ];
 
       # sinit mounts nothing, so harmonix-init mounts these
-      providers.services.initPaths = lib.getAttrs [
-        "/sys/fs/cgroup"
-        "/dev/pts"
-        "/dev/shm"
-        "/dev/mqueue"
-      ] (import ../../providers/services/init-paths.nix { inherit config; });
+      providers.services.initPaths = hlib.backends.bareInitPaths;
 
       # Shutdown is a signal to pid 1 (USR1 poweroff, INT reboot); sinit then runs rc.shutdown.
       # INT is also Ctrl-Alt-Del. halt is poweroff.

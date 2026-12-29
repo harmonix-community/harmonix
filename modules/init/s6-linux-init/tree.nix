@@ -1,8 +1,9 @@
 # s6-linux-init's generated init directory, for ./default.nix.
-{ pkgs, lib }:
-let
-  s6Pkgs = pkgs.callPackage ../../../pkgs/s6 { };
-in
+{
+  pkgs,
+  lib,
+  hlib,
+}:
 rec {
   # where the tree is placed at boot; baked into its scripts. Not under /run, which
   # s6-linux-init mounts over.
@@ -30,7 +31,7 @@ rec {
     pkgs.runCommand "s6-linux-init-tree"
       {
         nativeBuildInputs = [
-          s6Pkgs.s6-linux-init
+          hlib.packages.s6.s6-linux-init
           pkgs.fakeroot
         ];
       }

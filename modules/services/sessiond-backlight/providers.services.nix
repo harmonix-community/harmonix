@@ -2,6 +2,7 @@
 {
   config,
   lib,
+  hlib,
   ...
 }:
 let
@@ -13,7 +14,7 @@ in
       description = "set brightness for active local sessions";
 
       # sessiond, which it asks about callers
-      requires = [ "sessiond" ] ++ config.providers.services.lib.present [ "syslogd" ];
+      requires = [ "sessiond" ] ++ hlib.units.present [ "syslogd" ];
 
       type.service.command = "${lib.getExe cfg.package} --log-target syslog";
       environment.LOG_LEVEL = if cfg.debug then "debug" else lib.mkDefault "info";

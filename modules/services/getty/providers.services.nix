@@ -6,6 +6,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -37,7 +38,7 @@ in
         # what a login session uses: its filesystems, the logger and the session tracker
         requires = lib.mkDefault (
           [ "tmpfiles-setup" ]
-          ++ config.providers.services.lib.present [
+          ++ hlib.units.present [
             "syslogd"
             "elogind"
             "sessiond"

@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -25,7 +26,7 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = config.providers.devices.lib.withLibudev pkgs.udisks2;
+      default = hlib.devices.withLibudev pkgs.udisks2;
       defaultText = lib.literalExpression "pkgs.udisks2";
       description = ''
         The package to use for `udisks2`.

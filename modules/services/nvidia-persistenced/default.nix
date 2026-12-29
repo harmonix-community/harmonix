@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -47,33 +48,7 @@ in
       '';
     };
 
-    user = lib.mkOption {
-      type = lib.types.str;
-      default = "nvidia-persistenced";
-      description = ''
-        User account under which `nvidia-persistenced` runs.
-
-        ::: {.note}
-        If left as the default value this user will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the user exists before the `nvidia-persistenced` service starts.
-        :::
-      '';
-    };
-
-    group = lib.mkOption {
-      type = lib.types.str;
-      default = "nvidia-persistenced";
-      description = ''
-        Group account under which `nvidia-persistenced` runs.
-
-        ::: {.note}
-        If left as the default value this group will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the group exists before the `nvidia-persistenced` service starts.
-        :::
-      '';
-    };
+    inherit (hlib.options.accountOptions "nvidia-persistenced" "nvidia-persistenced") user group;
   };
 
   config = lib.mkIf cfg.enable {
@@ -88,15 +63,7 @@ in
 
     environment.systemPackages = [ cfg.package ];
 
-    users.users = lib.optionalAttrs (cfg.user == "nvidia-persistenced") {
-      nvidia-persistenced = {
-        inherit (cfg) group;
-      };
-    };
-
-    users.groups = lib.optionalAttrs (cfg.group == "nvidia-persistenced") {
-      nvidia-persistenced = { };
-    };
+    users = hlib.services.accountFor "nvidia-persistenced" cfg { };
 
   };
 }

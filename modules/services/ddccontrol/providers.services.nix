@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -17,7 +18,7 @@ in
       requires = [
         "tmpfiles-setup"
       ]
-      ++ config.providers.services.lib.present [
+      ++ hlib.units.present [
         "syslogd"
         "dbus"
       ];

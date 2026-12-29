@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -14,8 +15,7 @@ in
       description = "powertop tunings";
 
       # tunes the devices present, so it waits for the device manager to settle
-      requires =
-        config.providers.services.lib.present [ "syslogd" ] ++ config.providers.devices.lib.upTo "settled";
+      requires = hlib.units.present [ "syslogd" ] ++ hlib.devices.upTo "settled";
 
       type.oneshot.command = "${lib.getExe cfg.package} --auto-tune";
 

@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -12,7 +13,7 @@ in
   config = lib.mkIf cfg.enable {
     providers.services.units.atd = {
       description = "deferred execution scheduler";
-      requires = [ "tmpfiles-setup" ] ++ config.providers.services.lib.present [ "syslogd" ];
+      requires = [ "tmpfiles-setup" ] ++ hlib.units.present [ "syslogd" ];
 
       type.service = {
         # `-f` runs in the foreground, so `fork` readiness

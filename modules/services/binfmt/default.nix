@@ -6,6 +6,7 @@
   config,
   lib,
   pkgs,
+  hlib,
   ...
 }:
 let
@@ -206,7 +207,7 @@ in
 
       # early, before anything may exec a foreign binary. The binfmt_misc mount is an fstab
       # entry, so `mount-filesystems` provides it.
-      requires = config.providers.services.lib.present [ "mount-filesystems" ];
+      requires = hlib.units.present [ "mount-filesystems" ];
 
       type.oneshot.command = toString register;
     };

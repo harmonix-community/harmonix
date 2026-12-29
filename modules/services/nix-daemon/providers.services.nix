@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -27,7 +28,7 @@ in
       environment.CURL_CA_BUNDLE = config.security.pki.caBundle;
 
       # nothing early builds; whatever does requires this unit
-      requires = [ "tmpfiles-setup" ] ++ config.providers.services.lib.present [ "syslogd" ];
+      requires = [ "tmpfiles-setup" ] ++ hlib.units.present [ "syslogd" ];
     };
 
     # a name to require; the same gate as `nix-daemon`'s readiness

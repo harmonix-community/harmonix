@@ -4,34 +4,26 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
   cfg = config.providers.services.initrd;
   openrc = config.init.openrc.package;
-  inherit (import ./runscripts.nix { inherit pkgs lib openrc; }) kindOf runscriptFor;
-
-  # The initramfs has no store paths for `path`: its packages are on the initramfs PATH. A
-  # oneshot that fails opens the rescue shell.
-  units = lib.mapAttrs (
-    name: unit:
-    unit
-    // {
-      path = [ ];
-    }
-    // lib.optionalAttrs (kindOf unit == "oneshot") {
-      type.oneshot = unit.type.oneshot // {
-        command = toString (
-          pkgs.writeScript "${name}-or-rescue" ''
-            #!/bin/sh
-            (
-            ${unit.type.oneshot.command}
-            ) || exec ${cfg.failureCommand} ${lib.escapeShellArg "${name} failed"}
-          ''
-        );
-      };
-    }
-  ) (lib.filterAttrs (_: u: u.enable) cfg.units);
+  inherit
+    (import ./runscripts.nix {
+      inherit
+        pkgs
+        lib
+        hlib
+        openrc
+        ;
+    })
+    runscriptFor
+    ;
+  units = hlib.backends.initrdUnits {
+    inherit (cfg) failureCommand;
+  } (lib.filterAttrs (_: u: u.enable) cfg.units);
 
   scope = {
     inherit units;
@@ -121,7 +113,7 @@ in
         # openrc-run's own scripts, by a path compiled in
         { source = "${openrc}/libexec"; }
       ]
-      ++ cfg.lib.contentsOf "openrc" [ "${references}" ];
+      ++ hlib.backends.contentsOf "openrc" [ "${references}" ];
     })
   ];
 }

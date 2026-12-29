@@ -2,25 +2,13 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
   cfg = config.services.radarr;
 
   format = pkgs.formats.ini { };
-  toEnvVars =
-    settings:
-    lib.listToAttrs (
-      lib.collect (x: lib.isString x.name or false && lib.isString x.value or false) (
-        lib.mapAttrsRecursive (
-          path: value:
-          lib.optionalAttrs (value != null) {
-            name = lib.toUpper "RADARR__${lib.concatStringsSep "__" path}";
-            value = toString (if lib.isBool value then lib.boolToString value else value);
-          }
-        ) settings
-      )
-    );
 in
 {
   imports = [ ./providers.services.nix ];
@@ -102,60 +90,20 @@ in
       '';
     };
 
-    dataDir = lib.mkOption {
-      type = lib.types.path;
-      default = "/var/lib/radarr";
-      description = ''
-        The directory used to store all `radarr` data.
+    dataDir = hlib.options.stateDirOption "radarr" "/var/lib/radarr" "system";
 
-        ::: {.note}
-        If left as the default value this directory will automatically be created on
-        system activation, otherwise you are responsible for ensuring the directory exists
-        with appropriate ownership and permissions before the `radarr` service starts.
-        :::
-      '';
-    };
-
-    user = lib.mkOption {
-      type = lib.types.str;
-      default = "radarr";
-      description = ''
-        User account under which `radarr` runs.
-
-        ::: {.note}
-        If left as the default value this user will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the user exists before the `radarr` service starts.
-        :::
-      '';
-    };
-
-    group = lib.mkOption {
-      type = lib.types.str;
-      default = "radarr";
-      description = ''
-        Group account under which `radarr` runs.
-
-        ::: {.note}
-        If left as the default value this group will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the group exists before the `radarr` service starts.
-        :::
-      '';
-    };
+    inherit (hlib.options.accountOptions "radarr" "radarr") user group;
   };
 
   config = lib.mkIf cfg.enable {
-    users.users = lib.optionalAttrs (cfg.user == "radarr") {
-      radarr = {
-        inherit (cfg) group;
+    users = hlib.services.accountFor "radarr" cfg {
+      user = {
         home = cfg.dataDir;
         uid = config.ids.uids.radarr;
       };
-    };
-
-    users.groups = lib.optionalAttrs (cfg.group == "radarr") {
-      radarr.gid = config.ids.gids.radarr;
+      group = {
+        gid = config.ids.gids.radarr;
+      };
     };
 
   };

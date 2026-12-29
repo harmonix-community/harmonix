@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -27,7 +28,7 @@ in
         # /var/log is created by the base tmpfiles rules
         "tmpfiles-setup"
       ]
-      ++ config.providers.devices.lib.upTo "coldplugged";
+      ++ hlib.devices.upTo "coldplugged";
     };
   };
 }

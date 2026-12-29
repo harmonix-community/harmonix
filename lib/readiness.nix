@@ -6,9 +6,11 @@
 {
   pkgs,
   lib,
+  hlib,
+  ...
 }:
 let
-  harmonixWait = lib.getExe (pkgs.callPackage ../../../pkgs/harmonix { }).harmonix-wait;
+  harmonixWait = lib.getExe hlib.packages.harmonix.harmonix-wait;
 
   # Paths with whitespace are refused: dinit splits commands on whitespace.
   arg =

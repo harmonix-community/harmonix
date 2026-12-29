@@ -1,11 +1,14 @@
-# several functions in this file were copied from `nixpkgs` with minimal to no modification
-{ lib }:
+# Paths and mounts.
 {
-  # simple path escape into a name safe for use as a finit stanza name and conditions
+  lib,
+  ...
+}:
+{
+  # a mount point as a name for units and finit conditions: "/" is "root", "/a/b" is "a-b"
   escapePath =
     s: if s == "/" then "root" else lib.replaceStrings [ "/" ] [ "-" ] (lib.removePrefix "/" s);
 
-  # Convert a shell package or path into an absolute shell path.
+  # a shell package as its path under /run/current-system/sw; a path as it is
   toShellPath =
     shell:
     if lib.types.shellPackage.check shell then
@@ -15,13 +18,12 @@
     else
       shell;
 
-  # Comparator for topologically sorting filesystems so that a mount is ordered
-  # before any mount that depends on it (its parent mountpoints and devices).
+  # For lib.toposort: whether filesystem `a` mounts before `b`, because `b`'s mount point,
+  # device or dependencies are under `a`'s mount point. From nixpkgs.
   fsBefore =
     a: b:
     let
-      # Add a trailing slash if missing, so that e.g. mountPoint "/aaa" is not
-      # treated as a prefix of device "/aaaa".
+      # a trailing slash, so mount point "/aaa" is no prefix of device "/aaaa"
       normalisePath = path: "${path}${lib.optionalString (!(lib.hasSuffix "/" path)) "/"}";
       normalise =
         mount:

@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -63,33 +64,7 @@ in
       '';
     };
 
-    user = lib.mkOption {
-      type = lib.types.str;
-      default = "vector";
-      description = ''
-        User account under which `vector` runs.
-
-        ::: {.note}
-        If left as the default value this user will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the user exists before the `vector` service starts.
-        :::
-      '';
-    };
-
-    group = lib.mkOption {
-      type = lib.types.str;
-      default = "vector";
-      description = ''
-        Group account under which `vector` runs.
-
-        ::: {.note}
-        If left as the default value this group will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the group exists before the `vector` service starts.
-        :::
-      '';
-    };
+    inherit (hlib.options.accountOptions "vector" "vector") user group;
   };
 
   config = lib.mkIf cfg.enable {
@@ -97,16 +72,10 @@ in
 
     environment.etc."vector/vector.toml".source = configFile;
 
-    users.users = lib.optionalAttrs (cfg.user == "vector") {
-      vector = {
-        inherit (cfg) group;
-
+    users = hlib.services.accountFor "vector" cfg {
+      user = {
         isSystemUser = true;
       };
-    };
-
-    users.groups = lib.optionalAttrs (cfg.group == "vector") {
-      vector = { };
     };
   };
 }

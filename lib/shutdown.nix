@@ -3,7 +3,11 @@
 # No init reliably orders shutdown steps, so each backend runs this script from the one hook it
 # reaches on the way down: HOOK_SHUTDOWN on finit, a latch's stop-command on dinit, stage 3 on
 # runit, rc.shutdown on s6. Shutdown units are never emitted as supervised processes.
-{ pkgs, lib }:
+{
+  pkgs,
+  lib,
+  ...
+}:
 rec {
   isShutdown = unit: unit.type ? shutdown;
 

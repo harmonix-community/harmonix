@@ -5,6 +5,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -126,8 +127,7 @@ let
     };
   };
 
-  kindOf = rule: lib.head (lib.attrNames rule.type);
-  variantOf = rule: rule.type.${kindOf rule};
+  inherit (hlib.units) kindOf variantOf;
 
   arg = lib.escapeShellArg;
 

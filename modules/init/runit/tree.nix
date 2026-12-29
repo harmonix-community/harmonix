@@ -7,15 +7,10 @@
 {
   pkgs,
   lib,
+  hlib,
 }:
 let
-  kindOf = unit: lib.head (lib.attrNames unit.type);
-  variantOf = unit: unit.type.${kindOf unit};
-  readinessOf = unit: lib.head (lib.attrNames (variantOf unit).readiness);
-
-  readinessLib = import ../../providers/services/readiness.nix {
-    inherit pkgs lib;
-  };
+  inherit (hlib.units) kindOf variantOf readinessOf;
 
   # run scripts get a bare environment, so commands are absolute paths
   mkdir = lib.getExe' pkgs.coreutils "mkdir";
@@ -31,7 +26,7 @@ let
   # waits for each dependency's latch
   waitFor =
     latchDir: unit:
-    lib.concatMapStrings (dep: readinessLib.waitForPath (latch latchDir dep)) unit.requires;
+    lib.concatMapStrings (dep: hlib.readiness.waitForPath (latch latchDir dep)) unit.requires;
 
   # a finished oneshot must not exit, or runsv restarts it
   park = "exec ${sleep} infinity";
@@ -68,7 +63,7 @@ let
         else if readinessOf unit == "waitFor" then
           ''
             # wait in the background, then latch
-            ( ${readinessLib.scriptFor name v.readiness}
+            ( ${hlib.readiness.scriptFor name v.readiness}
               ${touch} ${latch latchDir name} ) &
             exec ${setsid} ${asUser unit}${v.command}
           ''

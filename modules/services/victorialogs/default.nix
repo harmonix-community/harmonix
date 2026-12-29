@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -75,19 +76,7 @@ in
       '';
     };
 
-    dataDir = lib.mkOption {
-      type = lib.types.path;
-      default = "/var/lib/victorialogs";
-      description = ''
-        The directory used to store all `victorialogs` data.
-
-        ::: {.note}
-        If left as the default value this directory will automatically be created on
-        service activation, otherwise you are responsible for ensuring the directory exists
-        with appropriate ownership and permissions before the `victorialogs` service starts.
-        :::
-      '';
-    };
+    dataDir = hlib.options.stateDirOption "victorialogs" "/var/lib/victorialogs" "service";
 
     extraArgs = lib.mkOption {
       type = with lib.types; listOf str;
@@ -102,33 +91,7 @@ in
       '';
     };
 
-    user = lib.mkOption {
-      type = lib.types.str;
-      default = "victorialogs";
-      description = ''
-        User account under which `victorialogs` runs.
-
-        ::: {.note}
-        If left as the default value this user will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the user exists before the `victorialogs` service starts.
-        :::
-      '';
-    };
-
-    group = lib.mkOption {
-      type = lib.types.str;
-      default = "victorialogs";
-      description = ''
-        Group account under which `victorialogs` runs.
-
-        ::: {.note}
-        If left as the default value this group will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the group exists before the `victorialogs` service starts.
-        :::
-      '';
-    };
+    inherit (hlib.options.accountOptions "victorialogs" "victorialogs") user group;
   };
 
   config = lib.mkIf cfg.enable {
@@ -142,16 +105,10 @@ in
       ]
     );
 
-    users.users = lib.optionalAttrs (cfg.user == "victorialogs") {
-      victorialogs = {
-        inherit (cfg) group;
-
+    users = hlib.services.accountFor "victorialogs" cfg {
+      user = {
         isSystemUser = true;
       };
-    };
-
-    users.groups = lib.optionalAttrs (cfg.group == "victorialogs") {
-      victorialogs = { };
     };
   };
 }

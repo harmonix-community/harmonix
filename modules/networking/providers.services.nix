@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 {
@@ -19,7 +20,7 @@
 
       # after whatever makes a route on this machine. Only units that require this one wait
       # for the network.
-      requires = config.providers.services.lib.present [
+      requires = hlib.units.present [
         "ifupdown-ng"
         "dhcpcd"
         "network-manager"

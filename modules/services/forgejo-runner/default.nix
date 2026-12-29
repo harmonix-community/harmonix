@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -39,47 +40,9 @@ in
       '';
     };
 
-    dataDir = lib.mkOption {
-      type = lib.types.path;
-      default = "/var/lib/forgejo-runner";
-      description = ''
-        The directory used to store all `forgejo-runner` data.
+    dataDir = hlib.options.stateDirOption "forgejo-runner" "/var/lib/forgejo-runner" "service";
 
-        ::: {.note}
-        If left as the default value this directory will automatically be created on
-        service activation, otherwise you are responsible for ensuring the directory exists
-        with appropriate ownership and permissions before the `forgejo-runner` service starts.
-        :::
-      '';
-    };
-
-    user = lib.mkOption {
-      type = lib.types.str;
-      default = "forgejo-runner";
-      description = ''
-        User account under which `forgejo-runner` runs.
-
-        ::: {.note}
-        If left as the default value this user will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the user exists before the `forgejo-runner` service starts.
-        :::
-      '';
-    };
-
-    group = lib.mkOption {
-      type = lib.types.str;
-      default = "forgejo-runner";
-      description = ''
-        Group account under which `forgejo-runner` runs.
-
-        ::: {.note}
-        If left as the default value this group will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the group exists before the `forgejo-runner` service starts.
-        :::
-      '';
-    };
+    inherit (hlib.options.accountOptions "forgejo-runner" "forgejo-runner") user group;
 
     extraPackages = lib.mkOption {
       type = with lib.types; listOf package;
@@ -167,17 +130,11 @@ in
 
     environment.etc."forgejo-runner/config.yml".source = configFile;
 
-    users.users = lib.mkIf (cfg.user == "forgejo-runner") {
-      forgejo-runner = {
-        inherit (cfg) group;
-
+    users = hlib.services.accountFor "forgejo-runner" cfg {
+      user = {
         description = "forgejo runner user";
         home = cfg.dataDir;
       };
-    };
-
-    users.groups = lib.mkIf (cfg.group == "forgejo-runner") {
-      forgejo-runner = { };
     };
   };
 }

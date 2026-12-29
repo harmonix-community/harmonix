@@ -1,5 +1,5 @@
-# Standard early filesystems as `providers.services.initPaths` entries, shared by backends:
-# `lib.getAttrs [ "/dev/pts" ... ] (import ./init-paths.nix { inherit config; })`.
+# Standard early filesystems as `providers.services.initPaths` entries, shared by backends
+# through `hlib.backends.initPaths` and `hlib.backends.bareInitPaths`.
 { config }:
 {
   "/sys".mount = {

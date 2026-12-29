@@ -6,6 +6,7 @@
   options,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -153,7 +154,7 @@ in
       requires = [
         "tmpfiles-setup"
       ]
-      ++ config.providers.services.lib.present [ "mount-filesystems" ];
+      ++ hlib.units.present [ "mount-filesystems" ];
 
       type.oneshot.command = toString (
         pkgs.writeShellScript "nix-store-writable" ''
@@ -209,7 +210,7 @@ in
       description = lib.mkOverride 900 "login on the serial console";
       requires = lib.mkDefault (
         [ "tmpfiles-setup" ]
-        ++ config.providers.services.lib.present [
+        ++ hlib.units.present [
           "syslogd"
           "elogind"
           "sessiond"

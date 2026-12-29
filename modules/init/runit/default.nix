@@ -3,20 +3,19 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
   cfg = config.providers.services;
 
-  inherit (import ./tree.nix { inherit pkgs lib; }) mkdir serviceTree;
-
-  shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
+  inherit (import ./tree.nix { inherit pkgs lib hlib; }) mkdir serviceTree;
 
   # Shutdown units stay out of the scan directory, where they would start at boot. Stage 3 runs
   # them.
-  bootSide = shutdownLib.bootSideOf cfg.units;
+  bootSide = hlib.shutdown.bootSideOf cfg.units;
 
-  shutdownScript = shutdownLib.scriptFor cfg;
+  shutdownScript = hlib.shutdown.scriptFor cfg;
 
   # `sv` calls name the directory explicitly; SVDIR defaults elsewhere
   # not /run/service, which s6-linux-init's s6-svscan scans
@@ -24,7 +23,7 @@ let
   systemLatchDir = "/run/providers-services";
 
   # a user's directory, created as root at boot (same as the dinit backend)
-  userRoot = user: "/run/user-services/${user}";
+  inherit (hlib.backends) userRoot;
   userScanDir = user: "${userRoot user}/service";
   userLatchDir = user: "${userRoot user}/latch";
 
@@ -151,27 +150,8 @@ in
     '';
   };
 
-  options.init.runit.userSupervisor.enable = lib.mkOption {
-    type = lib.types.bool;
-    default = false;
-    example = true;
-    description = ''
-      Whether a `runsvdir` started by each user's session supervises that user's units. Sets
-      {option}`providers.services.user.backend` to `runit` by default.
-
-      Works with any PID 1, independent of {option}`init.runit.enable`.
-    '';
-  };
-
-  options.init.runit.userSupervisor.users = lib.mkOption {
-    type = with lib.types; listOf str;
-    default = [ ];
-    example = [ "alice" ];
-    description = ''
-      Users whose units a `runsvdir` started by their session supervises, whatever
-      {option}`providers.services.user.backend` is. Sets their
-      {option}`providers.services.users.<name>.backend`, which gives each a tree.
-    '';
+  options.init.runit.userSupervisor = hlib.backends.userSupervisorOptions "runit" {
+    supervisor = "a `runsvdir`";
   };
 
   options.providers.services = {
@@ -206,19 +186,9 @@ in
         backend = lib.mkDefault "runit";
       });
 
-      # The user's directory, created as root at boot. The dinit and s6-rc backends define the
-      # same unit for their users.
-      providers.services.units = lib.mapAttrs' (
-        user: _:
-        lib.nameValuePair "user-services-dir--${user}" {
-          description = "service directory for ${user}";
-          requires = [ "tmpfiles-setup" ];
-          type.oneshot.command = pkgs.writeShellScript "user-services-dir-${user}" ''
-            ${mkdir} -p ${userRoot user}
-            ${lib.getExe' pkgs.coreutils "chown"} ${user} ${userRoot user}
-          '';
-        }
-      ) (cfg.user.usersOf "runit");
+      providers.services.units = hlib.backends.userRootUnits "service directory" (
+        cfg.user.usersOf "runit"
+      );
     }
 
     (lib.mkIf (cfg.backend == "runit") {

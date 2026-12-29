@@ -6,15 +6,16 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
   cfg = config.providers.services;
-  harmonixCtl = (pkgs.callPackage ../../../pkgs/harmonix { }).harmonix-ctl;
+  harmonixCtl = hlib.packages.harmonix.harmonix-ctl;
   sw = cfg.switch;
 
   # shutdown units have no process to control
-  enabled = (import ./shutdown.nix { inherit pkgs lib; }).bootSideOf cfg.units;
+  enabled = hlib.shutdown.bootSideOf cfg.units;
   userTrees = lib.filterAttrs (_: t: t.units != { }) cfg.users;
 
   # a user's command from their implementation's `ctl` or `status`, or null

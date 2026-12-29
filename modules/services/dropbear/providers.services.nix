@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -39,7 +40,7 @@ in
         "tmpfiles-setup"
         "dropbear-keygen"
       ]
-      ++ config.providers.services.lib.present [
+      ++ hlib.units.present [
         "syslogd"
         "nftables"
       ];

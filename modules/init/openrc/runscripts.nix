@@ -4,14 +4,10 @@
   pkgs,
   lib,
   openrc,
+  hlib,
 }:
 let
-  kindOf = unit: lib.head (lib.attrNames unit.type);
-  variantOf = unit: unit.type.${kindOf unit};
-
-  readinessLib = import ../../providers/services/readiness.nix {
-    inherit pkgs lib;
-  };
+  inherit (hlib.units) kindOf variantOf;
 
   # `need`, not `after`, so a failed dependency blocks the start. Edges to units this backend
   # does not emit are dropped, or openrc would refuse the service.
@@ -44,7 +40,7 @@ let
     in
     lib.optionalString (lib.head (lib.attrNames v.readiness) == "waitFor") ''
       start_post() {
-        ${readinessLib.scriptFor name v.readiness}
+        ${hlib.readiness.scriptFor name v.readiness}
       }
     '';
 
@@ -122,5 +118,5 @@ let
     );
 in
 {
-  inherit kindOf runscriptFor;
+  inherit runscriptFor;
 }

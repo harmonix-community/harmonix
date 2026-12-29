@@ -3,11 +3,12 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
   cfg = config.providers.services.initrd;
-  rc = import ./manifest.nix { inherit pkgs lib; };
+  rc = import ./manifest.nix { inherit pkgs lib hlib; };
 in
 {
   options.providers.services.initrd.backend = lib.mkOption {

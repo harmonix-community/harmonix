@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -13,7 +14,7 @@ in
     providers.services.units.thermald = {
       description = "thermal daemon service";
 
-      requires = [ "tmpfiles-setup" ] ++ config.providers.services.lib.present [ "syslogd" ];
+      requires = [ "tmpfiles-setup" ] ++ hlib.units.present [ "syslogd" ];
 
       type.service.command = "${lib.getExe cfg.package} " + lib.escapeShellArgs cfg.extraArgs;
     };

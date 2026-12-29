@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -71,15 +72,6 @@ let
         base.generate name transformedValue;
     };
 
-  session_rundir =
-    if config.services.sessiond.enable then
-      "session optional ${config.services.sessiond.package}/lib/security/pam_sessiond.so"
-    else if config.services.elogind.enable then
-      "session optional ${pkgs.elogind}/lib/security/pam_elogind.so"
-    else if config.services.seatd.enable then
-      "session optional ${pkgs.pam_rundir}/lib/security/pam_rundir.so"
-    else
-      false;
 in
 {
   imports = [ ./providers.services.nix ];
@@ -344,7 +336,7 @@ in
         session required pam_env.so debug conffile=/etc/security/pam_env.conf readenv=0 # env (order 10100)
         session required pam_unix.so debug # unix (order 10200)
 
-        ${lib.optionalString (session_rundir != false) session_rundir}
+        ${hlib.services.pamRundirSession}
 
         session required pam_loginuid.so debug # loginuid (order 10300)
         session required pam_limits.so conf=/etc/security/limits.conf

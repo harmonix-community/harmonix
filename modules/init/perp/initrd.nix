@@ -4,40 +4,22 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
   cfg = config.providers.services.initrd;
-  inherit (import ./tree.nix { inherit pkgs lib; }) bin treeFor;
-
-  kindOf = unit: lib.head (lib.attrNames unit.type);
+  inherit (import ./tree.nix { inherit pkgs lib hlib; }) bin treeFor;
 
   # not the system's: /run moves along to it
   base = "/run/initrd-perp/service";
   control = "/run/initrd-perp/control";
   latchDir = "/run/initrd-perp/latch";
 
-  # The initramfs has no store paths for `path`: its packages are on the initramfs PATH. A
-  # oneshot that fails opens the rescue shell; rc.main latches it on success only.
-  units = lib.mapAttrs (
-    name: unit:
-    unit
-    // {
-      path = [ ];
-    }
-    // lib.optionalAttrs (kindOf unit == "oneshot") {
-      type.oneshot = unit.type.oneshot // {
-        command = toString (
-          pkgs.writeScript "${name}-or-rescue" ''
-            #!/bin/sh
-            (
-            ${unit.type.oneshot.command}
-            ) || exec ${cfg.failureCommand} ${lib.escapeShellArg "${name} failed"}
-          ''
-        );
-      };
-    }
-  ) cfg.units;
+  # rc.main latches a oneshot on success only
+  units = hlib.backends.initrdUnits {
+    inherit (cfg) failureCommand;
+  } cfg.units;
 
   initrd = treeFor {
     label = "initrd";
@@ -109,7 +91,7 @@ in
       boot.initrd.contents = [
         { source = initrd.tree; }
       ]
-      ++ cfg.lib.contentsOf "perp" [
+      ++ hlib.backends.contentsOf "perp" [
         "${references}"
         (bin "perpd")
       ];

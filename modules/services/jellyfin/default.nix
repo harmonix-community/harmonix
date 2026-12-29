@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -28,47 +29,9 @@ in
       '';
     };
 
-    dataDir = lib.mkOption {
-      type = lib.types.path;
-      default = "/var/lib/jellyfin";
-      description = ''
-        The directory used to store all `jellyfin` data.
+    dataDir = hlib.options.stateDirOption "jellyfin" "/var/lib/jellyfin" "system";
 
-        ::: {.note}
-        If left as the default value this directory will automatically be created on
-        system activation, otherwise you are responsible for ensuring the directory exists
-        with appropriate ownership and permissions before the `jellyfin` service starts.
-        :::
-      '';
-    };
-
-    user = lib.mkOption {
-      type = lib.types.str;
-      default = "jellyfin";
-      description = ''
-        User account under which `jellyfin` runs.
-
-        ::: {.note}
-        If left as the default value this user will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the user exists before the `jellyfin` service starts.
-        :::
-      '';
-    };
-
-    group = lib.mkOption {
-      type = lib.types.str;
-      default = "jellyfin";
-      description = ''
-        Group account under which `jellyfin` runs.
-
-        ::: {.note}
-        If left as the default value this group will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the group exists before the `jellyfin` service starts.
-        :::
-      '';
-    };
+    inherit (hlib.options.accountOptions "jellyfin" "jellyfin") user group;
   };
 
   config = lib.mkIf cfg.enable {

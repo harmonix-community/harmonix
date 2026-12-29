@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -66,33 +67,7 @@ in
       '';
     };
 
-    user = lib.mkOption {
-      type = lib.types.str;
-      default = "uptime-kuma";
-      description = ''
-        User account under which `uptime-kuma` runs.
-
-        ::: {.note}
-        If left as the default value this user will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the user exists before the `uptime-kuma` service starts.
-        :::
-      '';
-    };
-
-    group = lib.mkOption {
-      type = lib.types.str;
-      default = "uptime-kuma";
-      description = ''
-        Group account under which `uptime-kuma` runs.
-
-        ::: {.note}
-        If left as the default value this group will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the group exists before the `uptime-kuma` service starts.
-        :::
-      '';
-    };
+    inherit (hlib.options.accountOptions "uptime-kuma" "uptime-kuma") user group;
   };
 
   config = lib.mkIf cfg.enable {
@@ -100,15 +75,7 @@ in
       NODE_ENV = "production";
     };
 
-    users.users = lib.mkIf (cfg.user == "uptime-kuma") {
-      uptime-kuma = {
-        inherit (cfg) group;
-      };
-    };
-
-    users.groups = lib.mkIf (cfg.group == "uptime-kuma") {
-      uptime-kuma = { };
-    };
+    users = hlib.services.accountFor "uptime-kuma" cfg { };
 
   };
 }

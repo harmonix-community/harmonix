@@ -4,13 +4,14 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
   cfg = config.providers.services.initrd;
   emergencyAccess = config.boot.initrd.emergencyAccess;
 
-  harmonixInitrd = lib.getExe (pkgs.callPackage ../../../pkgs/harmonix { }).harmonix-initrd;
+  harmonixInitrd = lib.getExe hlib.packages.harmonix.harmonix-initrd;
 
   # the scripts need them before assertions are checked, so fail here
   hosted =
@@ -49,7 +50,7 @@ in
         );
       }
     ]
-    ++ cfg.lib.contentsOf "harmonix-initrd" [
+    ++ hlib.backends.contentsOf "harmonix-initrd" [
       hosted.child
       hosted.stop
     ];

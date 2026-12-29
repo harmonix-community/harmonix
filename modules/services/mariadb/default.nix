@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -32,33 +33,7 @@ in
       '';
     };
 
-    user = lib.mkOption {
-      type = lib.types.str;
-      default = "mariadb";
-      description = ''
-        User account under which `mariadb` runs.
-
-        ::: {.note}
-        If left as the default value this user will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the user exists before the `mariadb` service starts.
-        :::
-      '';
-    };
-
-    group = lib.mkOption {
-      type = lib.types.str;
-      default = "mariadb";
-      description = ''
-        Group account under which `mariadb` runs.
-
-        ::: {.note}
-        If left as the default value this group will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the group exists before the `mariadb` service starts.
-        :::
-      '';
-    };
+    inherit (hlib.options.accountOptions "mariadb" "mariadb") user group;
 
     dataDir = lib.mkOption {
       type = lib.types.path;
@@ -104,16 +79,10 @@ in
       port = lib.mkDefault 3306;
     };
 
-    users.users = lib.mkIf (cfg.user == "mariadb") {
-      mariadb = {
-        inherit (cfg) group;
-
+    users = hlib.services.accountFor "mariadb" cfg {
+      user = {
         isSystemUser = true;
       };
-    };
-
-    users.groups = lib.mkIf (cfg.group == "mariadb") {
-      mariadb = { };
     };
 
     environment.systemPackages = [

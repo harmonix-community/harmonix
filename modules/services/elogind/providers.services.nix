@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -18,7 +19,7 @@ in
       requires = [
         "tmpfiles-setup"
       ]
-      ++ config.providers.services.lib.present [
+      ++ hlib.units.present [
         "dbus"
         "syslogd"
       ];
@@ -40,7 +41,7 @@ in
         # XDG_RUNTIME_DIR.
         readiness = [
           "notify"
-          { waitFor.check.command = config.providers.services.lib.waitFor.bus "org.freedesktop.login1"; }
+          { waitFor.check.command = hlib.readiness.waitFor.bus "org.freedesktop.login1"; }
         ];
       };
 

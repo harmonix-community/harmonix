@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -22,7 +23,7 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = config.providers.devices.lib.withLibudev (
+      default = hlib.devices.withLibudev (
         pkgs.gvfs.override { udevSupport = config.providers.devices.readsUdevRules; }
       );
       defaultText = lib.literalExpression "pkgs.gvfs";

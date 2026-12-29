@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -10,31 +11,23 @@ let
   # the users whose trees dinit supervises
   dinitUsers = cfg.user.usersOf "dinit";
 
-  dinitLib = import ./services.nix { inherit pkgs lib; };
+  dinitLib = import ./services.nix { inherit pkgs lib hlib; };
   inherit (dinitLib) settingsFormat unitFile;
-
-  shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
 
   # The running generation's fingerprints, seeded at boot. Not in /etc, which a switch rewrites
   # before the engine reads it.
   runFingerprints = "/run/dinit-fingerprints";
 
-  fingerprintDir = pkgs.runCommand "dinit-fingerprints" { } (
-    ''
-      mkdir -p $out
-    ''
-    + lib.concatStrings (
-      lib.mapAttrsToList (
-        name: fp: "printf '%s' ${lib.escapeShellArg fp} > $out/${name}\n"
-      ) cfg.switch.fingerprints
-    )
-  );
+  fingerprintDir = hlib.backends.fingerprintDir {
+    name = "dinit-fingerprints";
+    inherit (cfg.switch) fingerprints;
+  };
 
   # Shutdown units as one ordered script, run as the latch's stop-command. dinit does not
   # reliably order separate stop-commands.
-  shutdownScript = shutdownLib.scriptFor cfg;
+  shutdownScript = hlib.shutdown.scriptFor cfg;
 
-  enabled = shutdownLib.bootSideOf cfg.units;
+  enabled = hlib.shutdown.bootSideOf cfg.units;
 
   # The latch does nothing at boot and stops last, running the shutdown script. Every unit that
   # requires nothing depends on it, so everything else stops first.
@@ -142,27 +135,8 @@ in
     '';
   };
 
-  options.init.dinit.userSupervisor.enable = lib.mkOption {
-    type = lib.types.bool;
-    default = false;
-    example = true;
-    description = ''
-      Whether a dinit started by each user's session supervises that user's units. Sets
-      {option}`providers.services.user.backend` to `dinit` by default.
-
-      Works with any PID 1, independent of {option}`init.dinit.enable`.
-    '';
-  };
-
-  options.init.dinit.userSupervisor.users = lib.mkOption {
-    type = with lib.types; listOf str;
-    default = [ ];
-    example = [ "alice" ];
-    description = ''
-      Users whose units a dinit started by their session supervises, whatever
-      {option}`providers.services.user.backend` is. Sets their
-      {option}`providers.services.users.<name>.backend`, which gives each a tree.
-    '';
+  options.init.dinit.userSupervisor = hlib.backends.userSupervisorOptions "dinit" {
+    supervisor = "a dinit";
   };
 
   options.providers.services = {
@@ -253,12 +227,7 @@ in
           writable = true;
         };
       }
-      // lib.getAttrs [
-        "/sys/fs/cgroup"
-        "/dev/pts"
-        "/dev/shm"
-        "/dev/mqueue"
-      ] (import ../../providers/services/init-paths.nix { inherit config; });
+      // hlib.backends.bareInitPaths;
 
       providers.services.ctl.status = statusScript "dinit-status" "";
 
@@ -422,19 +391,7 @@ in
 
       # `-d` above gives each user their own directory; dinit's default search path is shared,
       # and also includes the home directory.
-      #
-      # The socket directory is created as root at boot.
-      providers.services.units = lib.mapAttrs' (
-        user: _:
-        lib.nameValuePair "user-services-dir--${user}" {
-          description = "control socket directory for ${user}";
-          requires = [ "tmpfiles-setup" ];
-          type.oneshot.command = pkgs.writeShellScript "user-services-dir-${user}" ''
-            ${lib.getExe' pkgs.coreutils "mkdir"} -p ${socketDir user}
-            ${lib.getExe' pkgs.coreutils "chown"} ${user} ${socketDir user}
-          '';
-        }
-      ) dinitUsers;
+      providers.services.units = hlib.backends.userRootUnits "control socket directory" dinitUsers;
     }
   ];
 }

@@ -5,6 +5,7 @@
   lib,
   # a store path to `true`
   true',
+  hlib,
 }:
 {
   units,
@@ -29,8 +30,12 @@ let
 
   conditionOf = name: "task/${companionOf name}/success";
 
-  kindOf = unit: lib.head (lib.attrNames unit.type);
-  variantOf = unit: unit.type.${kindOf unit};
+  inherit (hlib.units)
+    kindOf
+    variantOf
+    readinessOf
+    waitKindOf
+    ;
 
   # the condition a companion waits for
   readyConditionOf =
@@ -112,18 +117,6 @@ let
     // lib.optionalAttrs (unit.user != null) { inherit (unit) user; }
     // lib.optionalAttrs (unit.group != null) { inherit (unit) group; };
 
-  readinessLib = import ../../providers/services/readiness.nix {
-    inherit pkgs lib;
-  };
-  shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
-
-  readinessOf = unit: lib.head (lib.attrNames (variantOf unit).readiness);
-  waitKindOf = unit: lib.head (lib.attrNames (variantOf unit).readiness.waitFor);
-
-  # null unless readiness is waitFor
-  waitKindOf' =
-    unit: if kindOf unit == "service" && readinessOf unit == "waitFor" then waitKindOf unit else null;
-
   notify = {
     fork = "none";
     notify = "systemd";
@@ -189,20 +182,20 @@ let
     name: unit:
     let
       wait =
-        if kindOf unit == "service" then readinessLib.scriptFor name (variantOf unit).readiness else null;
+        if kindOf unit == "service" then hlib.readiness.scriptFor name (variantOf unit).readiness else null;
     in
     {
       description = "${name} has started";
 
       runlevel = bootRunlevels;
       conditions = [ (readyConditionOf name) ];
-      command = if wait == null || waitKindOf' unit == "pidfile" then true' else wait;
+      command = if wait == null || waitKindOf unit == "pidfile" then true' else wait;
       remain-after-exit = true;
     };
 
   isService = _: unit: kindOf unit == "service";
 
-  bootSide = shutdownLib.bootSideOf units;
+  bootSide = hlib.shutdown.bootSideOf units;
 
   services = lib.filterAttrs isService bootSide;
 in

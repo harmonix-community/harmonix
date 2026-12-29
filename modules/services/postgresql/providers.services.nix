@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -34,7 +35,7 @@ in
         "tmpfiles-setup"
       ]
       ++ lib.optional cfg.initdb.enable "postgresql-initdb"
-      ++ config.providers.services.lib.present [
+      ++ hlib.units.present [
         "syslogd"
         "nftables"
       ];

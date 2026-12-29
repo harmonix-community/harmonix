@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -18,7 +19,7 @@ in
         "tmpfiles-setup"
         "network-online"
       ]
-      ++ config.providers.services.lib.present [ "syslogd" ]
+      ++ hlib.units.present [ "syslogd" ]
       ++ lib.optional (cfg.settings.BACKEND == "nft-sets") "nftables";
 
       # its backend scripts run nft by name

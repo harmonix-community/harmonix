@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -12,7 +13,7 @@ in
   config = lib.mkIf cfg.enable {
     providers.services.units.cron = {
       description = "cron daemon";
-      requires = [ "tmpfiles-setup" ] ++ config.providers.services.lib.present [ "syslogd" ];
+      requires = [ "tmpfiles-setup" ] ++ hlib.units.present [ "syslogd" ];
 
       # read from a fixed path, so named here to restart the daemon on change
       type.service.reloadTriggers = [ cfg.crontabFile ];

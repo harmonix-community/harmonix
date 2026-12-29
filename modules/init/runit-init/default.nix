@@ -7,10 +7,11 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
-  rc = import ../../providers/init/hosted.nix { inherit config pkgs lib; };
+  rc = hlib.hosted;
 
   runitInit = "${pkgs.runit}/bin/runit-init";
 
@@ -49,12 +50,7 @@ in
       providers.init.exec = [ runitInit ];
 
       # runit mounts nothing itself
-      providers.services.initPaths = lib.getAttrs [
-        "/sys/fs/cgroup"
-        "/dev/pts"
-        "/dev/shm"
-        "/dev/mqueue"
-      ] (import ../../providers/services/init-paths.nix { inherit config; });
+      providers.services.initPaths = hlib.backends.bareInitPaths;
 
       # `runit-init 0|6` writes /etc/runit/stopit and reboot, then signals PID 1. runit cannot
       # halt without powering off, so halt is poweroff.

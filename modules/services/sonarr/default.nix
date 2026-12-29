@@ -2,25 +2,13 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
   cfg = config.services.sonarr;
 
   format = pkgs.formats.ini { };
-  toEnvVars =
-    settings:
-    lib.listToAttrs (
-      lib.collect (x: lib.isString x.name or false && lib.isString x.value or false) (
-        lib.mapAttrsRecursive (
-          path: value:
-          lib.optionalAttrs (value != null) {
-            name = lib.toUpper "SONARR__${lib.concatStringsSep "__" path}";
-            value = toString (if lib.isBool value then lib.boolToString value else value);
-          }
-        ) settings
-      )
-    );
 in
 {
   imports = [ ./providers.services.nix ];
@@ -102,60 +90,20 @@ in
       '';
     };
 
-    dataDir = lib.mkOption {
-      type = lib.types.path;
-      default = "/var/lib/sonarr";
-      description = ''
-        The directory used to store all `sonarr` data.
+    dataDir = hlib.options.stateDirOption "sonarr" "/var/lib/sonarr" "system";
 
-        ::: {.note}
-        If left as the default value this directory will automatically be created on
-        system activation, otherwise you are responsible for ensuring the directory exists
-        with appropriate ownership and permissions before the `sonarr` service starts.
-        :::
-      '';
-    };
-
-    user = lib.mkOption {
-      type = lib.types.str;
-      default = "sonarr";
-      description = ''
-        User account under which `sonarr` runs.
-
-        ::: {.note}
-        If left as the default value this user will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the user exists before the `sonarr` service starts.
-        :::
-      '';
-    };
-
-    group = lib.mkOption {
-      type = lib.types.str;
-      default = "sonarr";
-      description = ''
-        Group account under which `sonarr` runs.
-
-        ::: {.note}
-        If left as the default value this group will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the group exists before the `sonarr` service starts.
-        :::
-      '';
-    };
+    inherit (hlib.options.accountOptions "sonarr" "sonarr") user group;
   };
 
   config = lib.mkIf cfg.enable {
-    users.users = lib.optionalAttrs (cfg.user == "sonarr") {
-      sonarr = {
-        inherit (cfg) group;
+    users = hlib.services.accountFor "sonarr" cfg {
+      user = {
         home = cfg.dataDir;
         uid = config.ids.uids.sonarr;
       };
-    };
-
-    users.groups = lib.optionalAttrs (cfg.group == "sonarr") {
-      sonarr.gid = config.ids.gids.sonarr;
+      group = {
+        gid = config.ids.gids.sonarr;
+      };
     };
 
   };

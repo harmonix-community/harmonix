@@ -11,10 +11,11 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
-  rc = import ../../providers/init/hosted.nix { inherit config pkgs lib; };
+  rc = hlib.hosted;
 
   # From pkgs/nxinit. Its rc.init and rc.shutdown paths are compiled in.
   nxinit' = pkgs.callPackage ../../../pkgs/nxinit {
@@ -61,12 +62,7 @@ in
       providers.services.initPaths = {
         "/dev/fd".symlink.target = "/proc/self/fd";
       }
-      // lib.getAttrs [
-        "/sys/fs/cgroup"
-        "/dev/pts"
-        "/dev/shm"
-        "/dev/mqueue"
-      ] (import ../../providers/services/init-paths.nix { inherit config; });
+      // hlib.backends.bareInitPaths;
 
       # Shutdown is a signal to pid 1; nxinit then runs rc.shutdown.
       providers.init.shutdownCommands =

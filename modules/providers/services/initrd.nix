@@ -7,60 +7,17 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
   cfg = config.providers.services.initrd;
   initrd = config.boot.initrd;
 
-  kindOf = unit: lib.head (lib.attrNames unit.type);
+  inherit (hlib.units) kindOf;
 
   enabled = lib.filterAttrs (_: u: u.enable) cfg.units;
 
-  # The store paths that `strings` name, and those that the text files among them name, as
-  # initrd contents. make-initrd-ng copies only what it is given and the libraries of ELF
-  # files, so a command naming a store path would otherwise find nothing there.
-  contentsOf =
-    name: strings:
-    let
-      found =
-        pkgs.runCommand "initrd-${name}-paths"
-          {
-            text = lib.concatStringsSep "\n" strings;
-            passAsFile = [ "text" ];
-          }
-          ''
-            mkdir $out
-            pattern='${builtins.storeDir}/[a-z0-9]{32}-[A-Za-z0-9+._?=-]+(/[A-Za-z0-9+._?=@%-]+)*'
-
-            grep -ohE "$pattern" "$textPath" | sort -u > queue
-            : > seen
-
-            # text files may name more paths; follow them until nothing new turns up
-            while [ -s queue ]; do
-              sort -u queue seen -o seen.new
-              : > next
-              while read -r p; do
-                grep -qxF "$p" seen && continue
-                if [ -f "$p" ] && grep -Iq . "$p"; then
-                  grep -ohE "$pattern" "$p" >> next || true
-                fi
-              done < queue
-              mv seen.new seen
-              sort -u next | grep -vxFf seen > queue || true
-            done
-
-            i=0
-            while read -r p; do
-              # a match may run past the path into its argument, e.g. `/nix/store/…-x/bin/y:`
-              while [ ! -e "$p" ] && [ "$p" != "''${p%/*}" ]; do p=''${p%/*}; done
-              [ -e "$p" ] || continue
-              ln -s "$p" "$out/$i"
-              i=$((i + 1))
-            done < seen
-          '';
-    in
-    [ { source = found; } ];
 in
 {
   options.providers.services.initrd = {
@@ -187,7 +144,7 @@ in
       readOnly = true;
       internal = true;
       type = lib.types.raw;
-      default = { inherit contentsOf; };
+      default = { inherit (hlib.backends) contentsOf; };
       description = ''
         `contentsOf name strings`: initrd contents for the store paths `strings` name. For
         the backend, on what it generates.

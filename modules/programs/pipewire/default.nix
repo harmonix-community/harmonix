@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 
@@ -63,7 +64,7 @@ let
 
   # libusb1 and libcamera too, or USB devices and cameras plugged in later go unseen
   pipewire' =
-    (config.providers.devices.lib.withLibudev (
+    (hlib.devices.withLibudev (
       pkgs.pipewire.override (lib.optionalAttrs (udevApi != null) { enableSystemd = false; })
     )).overrideAttrs
       (o: {

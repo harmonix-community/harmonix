@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -43,33 +44,7 @@ in
       '';
     };
 
-    user = lib.mkOption {
-      type = lib.types.str;
-      default = "dnsmasq";
-      description = ''
-        User account under which `dnsmasq` runs.
-
-        ::: {.note}
-        If left as the default value this user will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the user exists before the `dnsmasq` service starts.
-        :::
-      '';
-    };
-
-    group = lib.mkOption {
-      type = lib.types.str;
-      default = "dnsmasq";
-      description = ''
-        Group account under which `dnsmasq` runs.
-
-        ::: {.note}
-        If left as the default value this group will automatically be created
-        on system activation, otherwise you are responsible for
-        ensuring the group exists before the `dnsmasq` service starts.
-        :::
-      '';
-    };
+    inherit (hlib.options.accountOptions "dnsmasq" "dnsmasq") user group;
 
     settings = lib.mkOption {
       inherit (format) type;
@@ -90,15 +65,10 @@ in
     environment.systemPackages = [ cfg.package ];
     environment.etc."dnsmasq.conf".source = generate "dnsmasq.conf" cfg.settings;
 
-    users.users = lib.mkIf (cfg.user == "dnsmasq") {
-      dnsmasq = {
+    users = hlib.services.accountFor "dnsmasq" cfg {
+      user = {
         isSystemUser = true;
-        inherit (cfg) group;
       };
-    };
-
-    users.groups = lib.mkIf (cfg.group == "dnsmasq") {
-      dnsmasq = { };
     };
   };
 }

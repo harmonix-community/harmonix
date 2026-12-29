@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -62,7 +63,7 @@ in
         description = "turn vesa screen blanking ${value}";
 
         # after the logger, where there is one
-        requires = config.providers.services.lib.present [ "syslogd" ];
+        requires = hlib.units.present [ "syslogd" ];
 
         # not fatal: many consoles have no VESA blanking
         type.oneshot.command = pkgs.writeShellScript "setvesablank" ''
@@ -75,7 +76,7 @@ in
       description = "set console font and colors";
 
       # after the logger, where there is one
-      requires = config.providers.services.lib.present [ "syslogd" ];
+      requires = hlib.units.present [ "syslogd" ];
 
       # not fatal: a font the console rejects is reported, not a reason to stop booting
       type.oneshot.command = pkgs.writeShellScript "console-setup" ''

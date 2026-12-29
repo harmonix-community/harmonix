@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -18,11 +19,11 @@ in
       requires = [
         "tmpfiles-setup"
       ]
-      ++ config.providers.services.lib.present [
+      ++ hlib.units.present [
         "syslogd"
         "nftables"
       ]
-      ++ config.providers.devices.lib.upTo "settled";
+      ++ hlib.devices.upTo "settled";
 
       type.oneshot.command = pkgs.writeShellScript "ifup" ''
         ${lib.concatMapStrings (iface: ''

@@ -13,18 +13,18 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
   cfg = config.providers.services;
 
-  inherit (import ./tree.nix { inherit pkgs lib; })
+  inherit (import ./tree.nix { inherit pkgs lib hlib; })
     perp
     bin
     coreutilsPath
     treeFor
     ;
-  shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
 
   # ---- the system tree ----
 
@@ -44,7 +44,7 @@ let
 
   child = pkgs.writeShellScript "perp-child" ("${coreutilsPath}\n" + system.startPerpd);
 
-  shutdownScript = shutdownLib.scriptFor cfg;
+  shutdownScript = hlib.shutdown.scriptFor cfg;
 
   stop = pkgs.writeShellScript "perp-stop" ''
     ${coreutilsPath}
@@ -58,7 +58,7 @@ let
 
   # ---- a user's tree ----
 
-  userRoot = user: "/run/user-services/${user}";
+  inherit (hlib.backends) userRoot;
 
   userTree =
     user:
@@ -142,27 +142,8 @@ in
     '';
   };
 
-  options.init.perp.userSupervisor.enable = lib.mkOption {
-    type = lib.types.bool;
-    default = false;
-    example = true;
-    description = ''
-      Whether a `perpd` started by each user's session supervises that user's units. Sets
-      {option}`providers.services.user.backend` to `perp` by default.
-
-      Works with any PID 1, independent of {option}`init.perp.enable`.
-    '';
-  };
-
-  options.init.perp.userSupervisor.users = lib.mkOption {
-    type = with lib.types; listOf str;
-    default = [ ];
-    example = [ "alice" ];
-    description = ''
-      Users whose units a `perpd` started by their session supervises, whatever
-      {option}`providers.services.user.backend` is. Sets their
-      {option}`providers.services.users.<name>.backend`, which gives each a tree.
-    '';
+  options.init.perp.userSupervisor = hlib.backends.userSupervisorOptions "perp" {
+    supervisor = "a `perpd`";
   };
 
   options.providers.services = {
@@ -196,19 +177,9 @@ in
         backend = lib.mkDefault "perp";
       });
 
-      # The user's directory, created as root at boot. The other backends define the same unit
-      # for their users.
-      providers.services.units = lib.mapAttrs' (
-        user: _:
-        lib.nameValuePair "user-services-dir--${user}" {
-          description = "service directory for ${user}";
-          requires = [ "tmpfiles-setup" ];
-          type.oneshot.command = pkgs.writeShellScript "user-services-dir-${user}" ''
-            ${lib.getExe' pkgs.coreutils "mkdir"} -p ${userRoot user}
-            ${lib.getExe' pkgs.coreutils "chown"} ${user} ${userRoot user}
-          '';
-        }
-      ) (cfg.user.usersOf "perp");
+      providers.services.units = hlib.backends.userRootUnits "service directory" (
+        cfg.user.usersOf "perp"
+      );
     }
 
     (lib.mkIf (cfg.backend == "perp") {

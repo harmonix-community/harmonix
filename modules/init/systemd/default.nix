@@ -10,6 +10,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -19,24 +20,17 @@ let
   # the users whose trees systemd supervises
   systemdUsers = cfg.user.usersOf "systemd";
 
-  kindOf = unit: lib.head (lib.attrNames unit.type);
-  variantOf = unit: unit.type.${kindOf unit};
-  readinessOf = unit: lib.head (lib.attrNames (variantOf unit).readiness);
+  inherit (hlib.units)
+    kindOf
+    variantOf
+    readinessOf
+    waitKindOf
+    ;
 
-  waitKindOf =
-    unit:
-    if kindOf unit == "service" && readinessOf unit == "waitFor" then
-      lib.head (lib.attrNames (variantOf unit).readiness.waitFor)
-    else
-      null;
-
-  readinessLib = import ../../providers/services/readiness.nix { inherit pkgs lib; };
-  shutdownLib = import ../../providers/services/shutdown.nix { inherit pkgs lib; };
-
-  bootSide = shutdownLib.bootSideOf cfg.units;
+  bootSide = hlib.shutdown.bootSideOf cfg.units;
 
   # the same shutdown script every backend uses; see providers/services/shutdown.nix
-  shutdownScript = shutdownLib.scriptFor cfg;
+  shutdownScript = hlib.shutdown.scriptFor cfg;
 
   # ---- naming ----
   #
@@ -120,7 +114,7 @@ let
       )
       ++ lib.optional (
         wait != null && wait != "pidfile"
-      ) "ExecStartPost=${readinessLib.scriptFor name v.readiness}"
+      ) "ExecStartPost=${hlib.readiness.scriptFor name v.readiness}"
       ++ [
         "Restart=always"
 
@@ -374,16 +368,11 @@ let
   # Not in /etc, which a switch rewrites before the engine reads it.
   runFingerprints = "/run/harmonix-systemd-fingerprints";
 
-  fingerprintDir = pkgs.runCommandLocal "harmonix-systemd-fingerprints" { } (
-    ''
-      mkdir -p $out
-    ''
-    + lib.concatStrings (
-      lib.mapAttrsToList (
-        name: fp: "printf '%s' ${lib.escapeShellArg fp} > $out/${name}\n"
-      ) cfg.switch.fingerprints
-    )
-  );
+  fingerprintDir = hlib.backends.fingerprintDir {
+    name = "harmonix-systemd-fingerprints";
+    inherit (cfg.switch) fingerprints;
+    local = true;
+  };
 
   # Our units' states in the contract's terms. `--plain` drops the bullet on failed units;
   # `--all` includes stopped ones.
@@ -614,30 +603,15 @@ in
       '';
     };
 
-    userSupervisor.enable = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      example = true;
-      description = ''
-        Whether a `systemd --user`, started by each user's session, supervises that user's
-        units. Sets {option}`providers.services.user.backend` to `systemd` by default.
-
-        Requires {option}`init.systemd.enable` and {option}`services.polkit.enable`.
-      '';
-    };
-
-    userSupervisor.users = lib.mkOption {
-      type = with lib.types; listOf str;
-      default = [ ];
-      example = [ "alice" ];
-      description = ''
-        Users whose units a `systemd --user` started by their session supervises, whatever
-        {option}`providers.services.user.backend` is. Sets their
-        {option}`providers.services.users.<name>.backend`, which gives each a tree.
-
-        Requires {option}`init.systemd.enable` and {option}`services.polkit.enable`.
-      '';
-    };
+    userSupervisor =
+      let
+        requires = "Requires {option}`init.systemd.enable` and {option}`services.polkit.enable`.";
+      in
+      hlib.backends.userSupervisorOptions "systemd" {
+        supervisor = "a `systemd --user`";
+        enableNote = requires;
+        usersNote = requires;
+      };
   };
 
   options.providers.services = {
@@ -699,9 +673,7 @@ in
         "/dev/pts" = null;
         "/dev/shm" = null;
       }
-      // lib.getAttrs [ "/dev/mqueue" ] (
-        import ../../providers/services/init-paths.nix { inherit config; }
-      );
+      // lib.getAttrs [ "/dev/mqueue" ] hlib.backends.initPaths;
 
       # Generators masked, as systemd reads them: a link to /dev/null in /etc. Each duplicates
       # something harmonix does (filesystems, swap, gettys, crypt devices) or waits on `.device`

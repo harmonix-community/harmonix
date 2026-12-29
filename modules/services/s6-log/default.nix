@@ -2,10 +2,10 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
-  s6Pkgs = pkgs.callPackage ../../../pkgs/s6 { };
   cfg = config.services.s6-log;
 
   s6-log = lib.getExe' cfg.package "s6-log";
@@ -46,7 +46,7 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = s6Pkgs.s6;
+      default = hlib.packages.s6.s6;
       defaultText = lib.literalExpression "(pkgs.callPackage ../../../pkgs/s6 { }).s6";
       description = ''
         The package to use for `s6-log`.

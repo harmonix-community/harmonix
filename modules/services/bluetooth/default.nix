@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -23,7 +24,7 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = config.providers.devices.lib.withLibudev pkgs.bluez;
+      default = hlib.devices.withLibudev pkgs.bluez;
       defaultText = lib.literalExpression "pkgs.bluez";
       description = ''
         The package to use for `bluez`.
