@@ -1,0 +1,6 @@
+[package]
+name = "harmonix-wait"
+description = "block until a path, socket or pidfile says its unit is live"
+version.workspace = true
+edition.workspace = true
+license.workspace = true

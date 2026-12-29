@@ -1,10 +1,10 @@
 //! The initrd's PID 1, and the commands its units call.
 //!
 //!   harmonix-initrd              PID 1: start the supervisor, wait for `done`, stop the
-//!                             supervisor, then switch_root to the real system.
+//!                                supervisor, then switch_root to the real system.
 //!   harmonix-initrd done         the system is mounted on /sysroot: switch to it.
 //!   harmonix-initrd rescue WHY   a step failed: PID 1 opens the rescue shell, or reboots, as
-//!                             `boot.initrd.emergencyAccess` says.
+//!                                `boot.initrd.emergencyAccess` says.
 //!
 //! The configuration is `/etc/harmonix-initrd.json`.
 
@@ -14,7 +14,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use harmonix_init::{cmdline_init, ensure_mount, is_mounted, say};
+use harmonix_early::{cmdline_init, ensure_mount, is_mounted, say};
 use nix::mount::MsFlags;
 use serde::Deserialize;
 
@@ -47,7 +47,7 @@ fn read_config() -> Result<Config, String> {
 }
 
 fn main() {
-    let _ = harmonix_init::PROGRAM.set(env!("CARGO_BIN_NAME"));
+    let _ = harmonix_early::PROGRAM.set(env!("CARGO_BIN_NAME"));
 
     let args: Vec<String> = std::env::args().skip(1).collect();
 

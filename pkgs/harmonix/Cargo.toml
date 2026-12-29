@@ -1,0 +1,25 @@
+[workspace]
+members = ["crates/*"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+harmonix-early = { path = "crates/early" }
+libc = "0.2"
+# syscalls rather than commands: the store may not be mounted yet
+nix = { version = "0.32", default-features = false, features = ["fs", "mount"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+# Unwinding out of PID 1 is a kernel panic, and out of harmonix-rc's supervise loop it leaves units
+# unsupervised. Panic hooks still print the message first.
+panic = "abort"
+# `z` measured larger: 652k vs 634k for harmonix-init
+opt-level = "s"
+lto = true
+strip = "symbols"

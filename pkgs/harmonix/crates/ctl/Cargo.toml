@@ -1,0 +1,17 @@
+[package]
+name = "harmonix-ctl"
+description = "inspect and control units across the system and user trees"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# named `initctl`, installed at hiPrio over the init's own
+[[bin]]
+name = "initctl"
+path = "src/main.rs"
+
+[dependencies]
+# `getpwuid`, for the caller's user name
+libc.workspace = true
+serde.workspace = true
+serde_json.workspace = true

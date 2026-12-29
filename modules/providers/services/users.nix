@@ -30,7 +30,7 @@ let
     ) cfg.users
   );
 
-  # The launcher (pkgs/harmonix-session-launch) reads its configuration from
+  # The launcher (pkgs/harmonix/crates/session-launch) reads its configuration from
   # /etc/harmonix/session-launch, one value per file:
   #
   #   kill                      coreutils' kill, used to send a stop signal
@@ -39,7 +39,7 @@ let
   #   users/<name>/stop-signal  signal that stops it; see `supervisor.stopSignal`
   #   users/<name>/stop         `supervisor.stop`, if the implementation has one
   #   users/<name>/variables    the user's `sessionVariables`, one NAME=VALUE per line
-  launcherPackage = pkgs.callPackage ../../../pkgs/harmonix-session-launch { };
+  launcherPackage = (pkgs.callPackage ../../../pkgs/harmonix { }).harmonix-session-launch;
 
   implementationOf = cfg.user.implementationOf;
 
