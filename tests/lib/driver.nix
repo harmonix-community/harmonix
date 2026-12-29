@@ -11,6 +11,19 @@ nixosTestDriver.overrideAttrs (old: {
 
   postPatch = (old.postPatch or "") + ''
     cp ${./finit_machine.py} test_driver/finit_machine.py
+    cp ${./unit_dump.py} test_driver/unit_dump.py
+
+    # a failed test shows what each machine's units were doing (unit_dump.py)
+    substituteInPlace test_driver/driver.py \
+      --replace-fail \
+        '                exec(self.tests, symbols, None)' \
+        '                try:
+                        exec(self.tests, symbols, None)
+                    except BaseException:
+                        from test_driver.unit_dump import dump_units
+
+                        dump_units(self.machines)
+                        raise'
 
     # The serial reader is the only thread the driver creates without `daemon`, and the only
     # place it is joined is `Machine.release()` - which returns early when `self.pid is None`.
