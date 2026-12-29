@@ -13,6 +13,10 @@ let
   rc = import ../../providers/init/hosted.nix { inherit config pkgs lib; };
 
   runitInit = "${pkgs.runit}/bin/runit-init";
+
+  # runit opens the console non-blocking and passes it to the stages. Every service inherits
+  # it, so a write while the console is busy fails with EAGAIN. A fresh open is blocking.
+  consoleOutput = "exec >/dev/console 2>&1";
 in
 {
   imports = [ ../harmonix-rc ];
@@ -77,6 +81,7 @@ in
         # runit gives stage 2 five seconds after TERM, then kills it. So exit at once and leave
         # the service manager running for stage 3 to stop.
         "runit/2".source = pkgs.writeShellScript "runit-init-stage-2" ''
+          ${consoleOutput}
           ${rc.hosted.child} &
           child=$!
           trap 'exit 0' TERM
@@ -87,6 +92,7 @@ in
 
         # `runit-init 6` makes /etc/runit/reboot executable; `runit-init 0` clears it
         "runit/3".source = pkgs.writeShellScript "runit-init-stage-3" ''
+          ${consoleOutput}
           if [ -x /etc/runit/reboot ]; then
             exec ${rc.rcshutdown} reboot
           fi
