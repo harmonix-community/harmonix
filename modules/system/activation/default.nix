@@ -133,11 +133,6 @@ in
         exit $_status
       '';
 
-    system.activation.scripts.specialfs = ''
-      mkdir -p /run /tmp /var
-      ln -sfn /run /var/run
-    '';
-
     system.activation.path = map lib.getBin [
       config.programs.coreutils.package
       pkgs.gnugrep
@@ -193,10 +188,10 @@ in
               ${config.providers.services.initConfig} > $out/harmonix-init.json
           ''
           + ''
-            cp ${../../init/finit/switch-to-configuration.sh} $out/bin/switch-to-configuration
+            cp ${./switch-to-configuration.sh} $out/bin/switch-to-configuration
             substituteInPlace $out/bin/switch-to-configuration \
               --subst-var out \
-              --subst-var-by bash ${pkgs.bash} \
+              --subst-var-by sh ${lib.getExe pkgs.dash} \
               --subst-var-by distroId harmonix \
               --subst-var-by logger ${pkgs.util-linuxMinimal} \
               --subst-var-by coreutils ${config.programs.coreutils.package} \
