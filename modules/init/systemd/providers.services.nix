@@ -32,6 +32,14 @@ let
     renderUnit
     ;
 
+  # A user's manager cannot open root's outputs, such as /dev/kmsg, so its units inherit the
+  # manager's own, which pid 1 opened.
+  renderUserUnit =
+    (import ./tree.nix {
+      inherit pkgs lib hlib;
+      standardOutput = "inherit";
+    }).renderUnit;
+
   bootSide = hlib.shutdown.bootSideOf cfg.units;
 
   # the same shutdown script every backend uses; see providers/services/shutdown.nix
@@ -378,7 +386,7 @@ let
   userUnits =
     user: u:
     lib.mapAttrs' (
-      name: unit: lib.nameValuePair (unitOf name unit) (renderUnit u.units u.log.commands name unit)
+      name: unit: lib.nameValuePair (unitOf name unit) (renderUserUnit u.units u.log.commands name unit)
     ) (lib.filterAttrs (_: unit: unit.enable) u.units)
     // {
       ${rootTarget} = rootText;
