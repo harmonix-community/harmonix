@@ -8,6 +8,9 @@
 let
   cfg = config.programs.vxwm;
 
+  # the session's DesktopNames=, and XDG_CURRENT_DESKTOP
+  desktopNames = [ "vxwm" ];
+
   sessionFile = pkgs.writeTextDir "share/xsessions/vxwm.desktop" ''
     [Desktop Entry]
     Name=vxwm
@@ -15,12 +18,14 @@ let
     Exec=${
       config.providers.services.user.sessionCommand {
         payload = [ "${cfg.package}/bin/vxwm" ];
+        inherit desktopNames;
+        type = "x11";
         log = "vxwm";
       }
     }
     TryExec=${cfg.package}/bin/vxwm
     Type=Application
-    DesktopNames=vxwm
+    DesktopNames=${lib.concatStringsSep ";" desktopNames}
   '';
 in
 {

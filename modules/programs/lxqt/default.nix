@@ -8,6 +8,9 @@
 let
   cfg = config.programs.lxqt;
 
+  # the session's DesktopNames=, and XDG_CURRENT_DESKTOP
+  desktopNames = [ "LXQt" ];
+
   inherit (pkgs) lxqt;
   inherit (pkgs) kdePackages;
 
@@ -18,11 +21,13 @@ let
     Exec=${
       config.providers.services.user.sessionCommand {
         payload = [ "${pkgs.lxqt.lxqt-session}/bin/startlxqt" ];
+        inherit desktopNames;
+        type = "x11";
         log = "lxqt";
       }
     }
     Type=Application
-    DesktopNames=LXQt
+    DesktopNames=${lib.concatStringsSep ";" desktopNames}
   '';
 
   waylandSessionFile = pkgs.writeTextDir "share/wayland-sessions/lxqt-wayland.desktop" ''
@@ -33,11 +38,12 @@ let
       config.providers.services.user.sessionCommand {
         payload = [ "${pkgs.lxqt.lxqt-wayland-session}/bin/startlxqtwayland" ];
         sessionEnv = config.providers.services.user.waylandSessionEnv;
+        inherit desktopNames;
         log = "lxqt";
       }
     }
     Type=Application
-    DesktopNames=LXQt
+    DesktopNames=${lib.concatStringsSep ";" desktopNames}
   '';
 
   # TODO: present in nixpkgs utils module, maybe port to harmonix?

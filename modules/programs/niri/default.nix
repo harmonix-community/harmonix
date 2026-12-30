@@ -7,19 +7,23 @@
 let
   cfg = config.programs.niri;
 
+  # the session's DesktopNames=, and XDG_CURRENT_DESKTOP
+  desktopNames = [ "niri" ];
+
   exec = config.providers.services.user.sessionCommand {
     payload = [
       (lib.getExe cfg.package)
       "--session"
     ];
     sessionEnv = config.providers.services.user.waylandSessionEnv;
+    inherit desktopNames;
     log = "niri";
   };
 
   sessionFile = pkgs.writeTextDir "share/wayland-sessions/niri.desktop" ''
     [Desktop Entry]
     Comment=A scrollable-tiling Wayland compositor
-    DesktopNames=niri
+    DesktopNames=${lib.concatStringsSep ";" desktopNames}
     Exec=${exec}
     Name=Niri
     Type=Application

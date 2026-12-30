@@ -7,16 +7,23 @@
 let
   cfg = config.programs.mango;
 
+  # the session's DesktopNames=, and XDG_CURRENT_DESKTOP
+  desktopNames = [
+    "mango"
+    "wlroots"
+  ];
+
   sessionFile = pkgs.writeTextDir "share/wayland-sessions/mango.desktop" ''
     [Desktop Entry]
     Encoding=UTF-8
     Name=Mango
-    DesktopNames=mango;wlroots
+    DesktopNames=${lib.concatStringsSep ";" desktopNames}
     Comment=mango WM
     Exec=${
       config.providers.services.user.sessionCommand {
         payload = [ (lib.getExe cfg.package) ];
         sessionEnv = config.providers.services.user.waylandSessionEnv;
+        inherit desktopNames;
         log = "mango";
       }
     }

@@ -7,6 +7,9 @@
 let
   cfg = config.programs.hyprland;
 
+  # the session's DesktopNames=, and XDG_CURRENT_DESKTOP
+  desktopNames = [ "Hyprland" ];
+
   sessionFile = pkgs.writeTextDir "share/wayland-sessions/hyprland.desktop" ''
     [Desktop Entry]
     Name=Hyprland
@@ -15,11 +18,12 @@ let
       config.providers.services.user.sessionCommand {
         payload = [ (lib.getExe' cfg.package "start-hyprland") ];
         sessionEnv = config.providers.services.user.waylandSessionEnv;
+        inherit desktopNames;
         log = "hyprland";
       }
     }
     Type=Application
-    DesktopNames=Hyprland
+    DesktopNames=${lib.concatStringsSep ";" desktopNames}
     Keywords=tiling;wayland;compositor;
   '';
 

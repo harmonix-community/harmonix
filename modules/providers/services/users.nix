@@ -125,11 +125,24 @@ let
   sessionCommand =
     {
       payload,
+      desktopNames,
+      type ? "wayland",
       sessionEnv ? null,
       log ? null,
     }:
+    let
+      # Before the launcher, so the payload and the user's supervisor both inherit them.
+      # Unquoted: `Exec=` only knows double quotes, and escapeShellArgs would single-quote
+      # these for their `=`. Safe while the names are plain words, which is checked.
+      plain = s: builtins.match "[A-Za-z0-9_-]+" s != null;
+      env =
+        lib.throwIfNot (desktopNames != [ ] && lib.all plain desktopNames && plain type)
+          "sessionCommand: desktopNames and type must be non-empty words of letters, digits, `-` and `_`"
+          "${pkgs.coreutils}/bin/env XDG_CURRENT_DESKTOP=${lib.concatStringsSep ":" desktopNames} XDG_SESSION_DESKTOP=${lib.head desktopNames} XDG_SESSION_TYPE=${type} ";
+    in
     if cfg.users != { } then
-      lib.escapeShellArgs (
+      env
+      + lib.escapeShellArgs (
         [ "${launcher}" ]
         ++ lib.optionals (log != null) [
           "--log"
@@ -143,7 +156,8 @@ let
         ++ payload
       )
     else
-      lib.escapeShellArgs (
+      env
+      + lib.escapeShellArgs (
         [
           "${pkgs.dbus}/bin/dbus-run-session"
           "--"
@@ -298,13 +312,16 @@ in
         ```nix
         Exec=''${config.providers.services.user.sessionCommand {
           payload = [ (lib.getExe cfg.package) ];
+          desktopNames = [ "sway" "wlroots" ];
           sessionEnv = config.providers.services.user.waylandSessionEnv;
           log = "sway";
         }}
         ```
 
-        `payload` is an argv. `sessionEnv` and `log` map to the launcher's `--session-env` and
-        `--log`, and are omitted when null.
+        `payload` is an argv. `desktopNames` is the entry's `DesktopNames=`, as a list. With
+        `type` (`"wayland"`, the default, or `"x11"`), it sets `XDG_CURRENT_DESKTOP`,
+        `XDG_SESSION_DESKTOP` and `XDG_SESSION_TYPE` for the whole session. `sessionEnv` and
+        `log` map to the launcher's `--session-env` and `--log`, and are omitted when null.
 
         With {option}`providers.services.users` set, the payload runs under the session
         launcher. Otherwise it runs under `dbus-run-session`, and `sessionEnv` and `log` are

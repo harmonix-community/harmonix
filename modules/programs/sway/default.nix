@@ -7,6 +7,12 @@
 let
   cfg = config.programs.sway;
 
+  # the session's DesktopNames=, and XDG_CURRENT_DESKTOP
+  desktopNames = [
+    "sway"
+    "wlroots"
+  ];
+
   sessionFile = pkgs.writeTextDir "share/wayland-sessions/sway.desktop" ''
     [Desktop Entry]
     Name=Sway
@@ -15,11 +21,12 @@ let
       config.providers.services.user.sessionCommand {
         payload = [ (lib.getExe cfg.package) ];
         sessionEnv = config.providers.services.user.waylandSessionEnv;
+        inherit desktopNames;
         log = "sway";
       }
     }
     Type=Application
-    DesktopNames=sway;wlroots
+    DesktopNames=${lib.concatStringsSep ";" desktopNames}
   '';
 
   udevApi = config.providers.devices.libudev;
