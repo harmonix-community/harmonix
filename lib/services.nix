@@ -48,11 +48,11 @@
   # elogind or seatd is on; "" for none.
   pamRundirSession =
 
-    if config.services.sessiond.enable then
+    if config.services.sessiond.enable or false then
       "session optional ${config.services.sessiond.package}/lib/security/pam_sessiond.so"
-    else if config.services.elogind.enable then
+    else if config.services.elogind.enable or false then
       "session optional ${pkgs.elogind}/lib/security/pam_elogind.so"
-    else if config.services.seatd.enable then
+    else if config.services.seatd.enable or false then
       "session optional ${pkgs.pam_rundir}/lib/security/pam_rundir.so"
     else
       "";

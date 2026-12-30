@@ -96,7 +96,7 @@ let
       pkgs.xdg-utils
       pkgs.libnotify
     ]
-    ++ lib.optionals config.services.elogind.enable [
+    ++ lib.optionals (config.services.elogind.enable or false) [
       ### CORE 1
       lxqt.lxqt-policykit
     ]

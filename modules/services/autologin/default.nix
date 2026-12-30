@@ -49,7 +49,7 @@ in
     # a session needs a seat, from seatd or elogind
     assertions = [
       {
-        assertion = config.services.seatd.enable || config.services.elogind.enable;
+        assertion = (config.services.seatd.enable or false) || (config.services.elogind.enable or false);
         message = ''
           services.autologin starts a session, which needs a seat manager. Enable
           services.seatd or services.elogind.

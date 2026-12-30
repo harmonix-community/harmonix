@@ -131,7 +131,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    assertions = lib.optionals config.services.sessiond.enable [
+    assertions = lib.optionals (config.services.sessiond.enable or false) [
       {
         assertion = pkgs.polkit.override.__functionArgs ? useConsoleKit;
         message = "services.polkit.package is trying to use a feature which doesn't yet exist in your version of polkit - sessiond support; please try updating your nixpkgs source";
@@ -139,7 +139,7 @@ in
     ];
 
     services.polkit.package = lib.mkMerge [
-      (lib.mkIf config.services.sessiond.enable (
+      (lib.mkIf (config.services.sessiond.enable or false) (
         pkgs.polkit.override {
           useConsoleKit = true;
           useSystemd = false;
@@ -147,7 +147,7 @@ in
       ))
 
       # NOTE: package override required for `loginctl poweroff` to work with elogind
-      (lib.mkIf config.services.elogind.enable (pkgs.polkit.override { useSystemd = false; }))
+      (lib.mkIf (config.services.elogind.enable or false) (pkgs.polkit.override { useSystemd = false; }))
     ];
 
     environment.systemPackages = [

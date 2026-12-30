@@ -47,9 +47,6 @@ let
 
       # required modules - included by default
       "dbus"
-      "elogind"
-      "seatd"
-      "sessiond"
     ]
   );
 
@@ -63,15 +60,9 @@ in
       ./boot
       ./environment
       ./filesystems
-
-      # out of order on purpose: list options (environment.etc, PATH) keep merge order, so
-      # moving it changes store paths
-      ./init/finit
-
       ./fonts
       ./hardware
       ./i18n
-      ./image
       ./misc
       ./networking
       ./nixos
@@ -84,9 +75,6 @@ in
       ./programs/shadow
       ./security
       ./services/dbus
-      ./services/elogind
-      ./services/seatd
-      ./services/sessiond
       ./system/activation
       ./system/activation/specialisation.nix
       ./system/activation/switchable-system.nix
@@ -106,6 +94,7 @@ in
   # alternative providers.services implementations; each is selected by its own `enable`.
   # sinit, nxinit, runit-init and s6-linux-init are providers.init implementations, and bring
   # harmonix-rc with them.
+  finit = exposed ./init/finit;
   dinit = exposed ./init/dinit;
   s6-rc = exposed ./init/s6-rc;
   runit = exposed ./init/runit;
@@ -128,6 +117,9 @@ in
 
   # the cpu frequency governor
   power-management = exposed ./system/power-management.nix;
+
+  # building iso, qcow2 and raw images
+  image = exposed ./image;
 
   # virtualisation
 

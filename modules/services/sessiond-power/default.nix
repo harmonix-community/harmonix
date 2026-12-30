@@ -12,7 +12,10 @@ let
   configFile = format.generate "sessiond-power.toml" cfg.settings;
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = [
+    ./providers.services.nix
+    ../sessiond
+  ];
 
   options.services.sessiond-power = {
     enable = lib.mkOption {

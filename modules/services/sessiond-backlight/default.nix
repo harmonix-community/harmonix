@@ -11,7 +11,10 @@ let
   cfg = config.services.sessiond-backlight;
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = [
+    ./providers.services.nix
+    ../sessiond
+  ];
 
   options.services.sessiond-backlight = {
     enable = lib.mkOption {

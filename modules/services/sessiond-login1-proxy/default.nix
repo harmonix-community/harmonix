@@ -14,6 +14,7 @@ in
 {
   imports = [
     ./providers.services.nix
+    ../sessiond
     ../sessiond-backlight
   ];
 
@@ -47,7 +48,7 @@ in
   config = lib.mkIf cfg.enable {
     assertions = [
       {
-        assertion = !config.services.elogind.enable;
+        assertion = !(config.services.elogind.enable or false);
         message = "services.sessiond-login1-proxy and services.elogind both claim org.freedesktop.login1.";
       }
     ];
