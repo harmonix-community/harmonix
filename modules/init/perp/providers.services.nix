@@ -1,0 +1,220 @@
+# A providers.services implementation backed by perp (pkgs/perp). It is not PID 1: it runs under
+# a minimal init chosen with providers.init.backend, such as sinit or nxinit.
+#
+# Each unit is a perp service directory under /run/perp, copied there from the store at boot
+# because perp marks a service active with the directory's sticky bit. Its rc.main waits for the
+# units it requires, runs the command, and writes a latch in /run/perp-latch once ready.
+# Oneshots use perp's flag.once. Output goes to the unit's logger through rc.log.
+#
+# A user's tree is the same, under /run/user-services/<user>, with perpd started by the session.
+#
+# No notify/s6 or pidfile readiness, no start/stop timeouts.
+{
+  config,
+  pkgs,
+  lib,
+  hlib,
+  ...
+}:
+let
+  cfg = config.providers.services;
+
+  inherit (import ./tree.nix { inherit pkgs lib hlib; })
+    perp
+    bin
+    coreutilsPath
+    treeFor
+    ;
+
+  # ---- the system tree ----
+
+  base = "/run/perp";
+  control = "/run/perp-control";
+  latchDir = "/run/perp-latch";
+
+  system = treeFor {
+    label = "services";
+    inherit base control latchDir;
+    inherit (cfg) units;
+    logCommands = cfg.log.commands;
+    fingerprintOf = name: cfg.switch.fingerprints.${name};
+  };
+
+  inherit (system) tree;
+
+  child = pkgs.writeShellScript "perp-child" ("${coreutilsPath}\n" + system.startPerpd);
+
+  shutdownScript = hlib.shutdown.scriptFor cfg;
+
+  stop = pkgs.writeShellScript "perp-stop" ''
+    ${coreutilsPath}
+    pid=$(tr -cd '0-9' < ${control}/perpd.pid 2>/dev/null)
+    if [ -n "$pid" ] && kill -TERM "$pid" 2>/dev/null; then
+      # perpd stops every service, then exits. Give up after 10s; the reboot follows anyway.
+      for _ in $(seq 100); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+    fi
+    ${lib.optionalString (shutdownScript != null) shutdownScript}
+  '';
+
+  # ---- a user's tree ----
+
+  inherit (hlib.backends) userRoot;
+
+  userTree =
+    user:
+    let
+      u = cfg.users.${user};
+    in
+    treeFor {
+      label = "user-${user}";
+      base = "${userRoot user}/perp";
+      control = "${userRoot user}/perp-control";
+      latchDir = "${userRoot user}/latch";
+      inherit (u) units;
+      logCommands = u.log.commands;
+      # users' units are not switched
+      fingerprintOf = name: name;
+    };
+
+  # What a session runs. A lock, so a second session for the user starts nothing; then a fresh
+  # copy of the tree and no latches from the last session. perpd stops every service on TERM.
+  userSupervisor =
+    user:
+    let
+      t = userTree user;
+      root = userRoot user;
+    in
+    toString (
+      pkgs.writeShellScript "perp-user-${user}" ''
+        set -e
+        ${coreutilsPath}
+        mkdir -p ${root}
+        exec 9>${root}/lock
+        if ! ${lib.getExe' pkgs.util-linux "flock"} -n 9; then
+          echo "perp: a tree for ${user} is already running" >&2
+          exit 1
+        fi
+        chmod -R u+w ${root}/perp 2>/dev/null || :
+        rm -rf ${root}/perp ${root}/latch
+        cp -rL ${t.tree} ${root}/perp
+        chmod -R u+w ${root}/perp
+        ${t.startPerpd}
+      ''
+    );
+
+  # `<verb> <unit>`, translated to perpctl's up and down
+  userCtl =
+    user:
+    toString (
+      pkgs.writeShellScript "perp-user-ctl-${user}" ''
+        verb="$1"
+        shift
+        ctl() { ${bin "perpctl"} -b ${userRoot user}/perp "$@" > /dev/null; }
+        case "$verb" in
+          start) ctl u "$@" ;;
+          stop) ctl d "$@" ;;
+          restart)
+            ctl d "$@"
+            ctl u "$@"
+            ;;
+          status) exec ${(userTree user).status} ;;
+          *)
+            echo "perp: unknown verb $verb" >&2
+            exit 2
+            ;;
+        esac
+      ''
+    );
+in
+{
+  options.providers.services = {
+    backend = lib.mkOption {
+      type = lib.types.enum [ "perp" ];
+    };
+
+    # it has a per-user mode: `user.implementations.perp` below
+    user.backend = lib.mkOption {
+      type = lib.types.nullOr (lib.types.enum [ "perp" ]);
+    };
+  };
+
+  config = lib.mkMerge [
+    {
+      providers.services.user.implementations.perp = {
+        supervisor.command = user: [ (userSupervisor user) ];
+        ctl = userCtl;
+        status = user: (userTree user).status;
+      };
+
+      providers.services.units = hlib.backends.userRootUnits "service directory" (
+        cfg.user.usersOf "perp"
+      );
+    }
+
+    (lib.mkIf (cfg.backend == "perp") {
+      providers.services.supportedFeatures = {
+        startTimeout = false;
+        stopTimeout = false;
+
+        # no pidfile: perp would restart a forking daemon forever
+        readiness = [
+          "fork"
+          "waitFor.socket"
+          "waitFor.path"
+          "waitFor.check"
+        ];
+
+        user = true;
+        group = true;
+        path = true;
+      };
+
+      providers.services.pid1.hosted = {
+        child = toString child;
+        stop = toString stop;
+      };
+
+      providers.services.initPaths.${base}.copy = {
+        from = tree;
+        writable = true;
+      };
+
+      environment.systemPackages = [ perp ];
+
+      providers.services.switch = {
+        list = pkgs.writeShellScript "perp-list" ''
+          ${coreutilsPath}
+          for d in ${base}/*/; do
+            [ -k "$d" ] || continue
+            name=$(basename "$d")
+            printf '%s\t%s\n' "$name" "$(cat "$d/fingerprint" 2>/dev/null || echo unknown)"
+          done
+        '';
+
+        activate = pkgs.writeShellScript "perp-activate" ''
+          ${coreutilsPath}
+          while read -r name; do
+            [ -d ${tree}/"$name" ] || continue
+            rm -rf ${base}/"$name"
+            cp -rL ${tree}/"$name" ${base}/"$name"
+            chmod -R u+w ${base}/"$name"
+            ${bin "perpctl"} -b ${base} A "$name" > /dev/null || echo "  start $name failed" >&2
+          done
+        '';
+
+        deactivate = pkgs.writeShellScript "perp-deactivate" ''
+          ${coreutilsPath}
+          while read -r name; do
+            ${bin "perpctl"} -b ${base} X "$name" > /dev/null || echo "  stop $name failed" >&2
+            for _ in $(seq 100); do ${bin "perpok"} -b ${base} "$name" 2>/dev/null || break; sleep 0.1; done
+            rm -rf ${base}/"$name"
+            rm -f ${latchDir}/"$name".ready
+          done
+        '';
+      };
+
+      # unit states for initctl
+      providers.services.ctl.status = system.status;
+    })
+  ];
+}

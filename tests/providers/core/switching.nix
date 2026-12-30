@@ -49,7 +49,7 @@ let
   nextSystem = (testLib.evalNode "machine" next).config.system.topLevel;
 
   # not every backend supplies list/activate/deactivate - sinit's first version deliberately
-  # does not (see modules/init/sinit/default.nix) - and the contract has a documented degraded
+  # does not (see modules/init/sinit/providers.init.nix) - and the contract has a documented degraded
   # mode for exactly that: switch-to-configuration warns and leaves the running units alone
   # rather than erroring. That is worth asserting in its own right, not skipping past, since it
   # is the whole reason a backend without reconciliation is still safe to switch against.

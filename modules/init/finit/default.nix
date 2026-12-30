@@ -1,4 +1,5 @@
-{ lib, ... }:
+# finit's options. The backend is in ./providers.services.nix, its initrd in ./initrd.nix.
+{ config, lib, ... }:
 let
   removed =
     path: replacement:
@@ -31,4 +32,18 @@ in
     (removed [ "finit" "settings" ] stanzas)
     (removed [ "boot" "initrd" "finit" ] "providers.services.initrd.units")
   ];
+
+  options.init.finit.enable = lib.mkOption {
+    type = lib.types.bool;
+    default = false;
+    example = true;
+    description = ''
+      Whether to boot finit as PID 1. Sets {option}`providers.services.backend` to `finit` by
+      default.
+    '';
+  };
+
+  config = lib.mkIf config.init.finit.enable {
+    providers.services.backend = lib.mkDefault "finit";
+  };
 }

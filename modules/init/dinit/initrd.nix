@@ -9,7 +9,7 @@
 let
   cfg = config.providers.services.initrd;
   dinit = config.init.dinit.package;
-  dinitLib = import ./services.nix { inherit pkgs lib hlib; };
+  dinitLib = import ./tree.nix { inherit pkgs lib hlib; };
   inherit (dinitLib) kindOf variantOf;
 
   units = lib.filterAttrs (_: u: u.enable) cfg.units;

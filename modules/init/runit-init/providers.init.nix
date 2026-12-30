@@ -1,0 +1,81 @@
+# A providers.init implementation backed by runit's PID 1. Stage 2 runs the service manager;
+# stage 3 stops it, ends what is left and reboots.
+#
+# It runs any service manager that offers providers.services.pid1.hosted. harmonix-rc is imported
+# with it and is the default; the runit backend defaults to this init.
+{
+  config,
+  pkgs,
+  lib,
+  hlib,
+  ...
+}:
+let
+  rc = hlib.hosted;
+
+  runitInit = "${pkgs.runit}/bin/runit-init";
+
+  # runit opens the console non-blocking and passes it to the stages. Every service inherits
+  # it, so a write while the console is busy fails with EAGAIN. A fresh open is blocking.
+  consoleOutput = "exec >/dev/console 2>&1";
+in
+{
+  options.providers.init.backend = lib.mkOption {
+    type = lib.types.enum [ "runit-init" ];
+  };
+
+  config = lib.mkMerge [
+    (lib.mkIf (config.providers.init.backend == "runit-init") {
+      assertions = [ rc.assertion ];
+
+      providers.init.exec = [ runitInit ];
+
+      # runit mounts nothing itself
+      providers.services.initPaths = hlib.backends.bareInitPaths;
+
+      # `runit-init 0|6` writes /etc/runit/stopit and reboot, then signals PID 1. runit cannot
+      # halt without powering off, so halt is poweroff.
+      providers.init.shutdownCommands =
+        let
+          command =
+            arg:
+            toString (
+              pkgs.writeShellScript "runit-init-${arg}" ''
+                exec ${runitInit} ${arg}
+              ''
+            );
+        in
+        {
+          poweroff = command "0";
+          halt = command "0";
+          reboot = command "6";
+        };
+
+      environment.etc = {
+        # harmonix-init has already set the system up
+        "runit/1".source = pkgs.writeShellScript "runit-init-stage-1" "";
+
+        # runit gives stage 2 five seconds after TERM, then kills it. So exit at once and leave
+        # the service manager running for stage 3 to stop.
+        "runit/2".source = pkgs.writeShellScript "runit-init-stage-2" ''
+          ${consoleOutput}
+          ${rc.hosted.child} &
+          child=$!
+          trap 'exit 0' TERM
+          while kill -0 $child 2>/dev/null; do
+            wait $child
+          done
+        '';
+
+        # `runit-init 6` makes /etc/runit/reboot executable; `runit-init 0` clears it
+        "runit/3".source = pkgs.writeShellScript "runit-init-stage-3" ''
+          ${consoleOutput}
+          if [ -x /etc/runit/reboot ]; then
+            exec ${rc.rcshutdown} reboot
+          fi
+          exec ${rc.rcshutdown} poweroff
+        '';
+      };
+    })
+  ];
+}

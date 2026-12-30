@@ -8,7 +8,7 @@
 }:
 let
   cfg = config.providers.services.initrd;
-  rc = import ./manifest.nix { inherit pkgs lib hlib; };
+  rc = import ./tree.nix { inherit pkgs lib hlib; };
 in
 {
   options.providers.services.initrd.backend = lib.mkOption {

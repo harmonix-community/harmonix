@@ -1,4 +1,4 @@
-# s6-linux-init's generated init directory, for ./default.nix.
+# s6-linux-init's generated init directory, for ./providers.init.nix.
 {
   pkgs,
   lib,
