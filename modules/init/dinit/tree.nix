@@ -6,6 +6,9 @@
   hlib,
 }:
 let
+  # an argv as a dinit `command`: dinit quotes with "..." and escapes with a backslash, and has
+  # no single quotes
+  dinitArgs = lib.concatMapStringsSep " " (arg: "\"${lib.escape [ "\\" "\"" ] arg}\"");
 
   # env-file format: unquoted `NAME=value` lines
   envFormat = pkgs.formats.keyValue {
@@ -125,7 +128,7 @@ rec {
       name: argv:
       lib.nameValuePair "${name}-log" {
         type = "process";
-        command = lib.escapeShellArgs argv;
+        command = dinitArgs argv;
         consumer-of = name;
         default = true;
 

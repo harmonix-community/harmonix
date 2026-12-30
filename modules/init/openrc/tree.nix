@@ -117,7 +117,12 @@ let
               }
             ''}
             ${lib.optionalString logged ''
-              output_logger=${lib.escapeShellArg (lib.escapeShellArgs scope.logCommands.${name})}
+              # openrc-run passes it on inside `eval "..."`, so it is escaped for that too
+              output_logger=${
+                lib.escapeShellArg (
+                  lib.escape [ "\\" "\"" "$" "`" ] (lib.escapeShellArgs scope.logCommands.${name})
+                )
+              }
             ''}
             ${waitForBlock name unit}
           ''

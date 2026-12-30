@@ -77,7 +77,19 @@ let
     ];
   };
 
-  keyValue = pkgs.formats.keyValue { };
+  # finit runs each envfile value through wordexp(3) and joins the words with single spaces, so
+  # every character outside a safe set is backslash-escaped and the value stays one word
+  envFile =
+    name: environment:
+    let
+      safe = lib.stringToCharacters "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-./:=+,@%";
+      escape =
+        value:
+        lib.concatMapStrings (c: if lib.elem c safe then c else "\\${c}") (lib.stringToCharacters value);
+    in
+    pkgs.writeText name (
+      lib.concatStrings (lib.mapAttrsToList (k: v: "${k}=${escape v}\n") environment)
+    );
 
   # `environment` and `path` go into an envfile, `path` ahead of `basePath`. `reload-triggers`
   # becomes a comment, so the file changes with them and finit restarts the stanza.
@@ -102,7 +114,7 @@ let
           ]
           // lib.optionalAttrs (stanza ? conditions) { conditions = lib.unique stanza.conditions; }
           // lib.optionalAttrs (environment != { }) {
-            envfile = toString (keyValue.generate "${name}.env" environment);
+            envfile = toString (envFile "${name}.env" environment);
           };
       }
       // lib.optionalAttrs (triggers != [ ]) {
