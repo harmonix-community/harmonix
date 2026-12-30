@@ -5,63 +5,57 @@
   ...
 }:
 let
-  buildEtc =
-    pkgs.runCommandLocal "etc"
-      {
-        # This is needed for the systemd module
-        passthru.targets = map (x: x.target) etc';
-      }
-      /* sh */ ''
-        makeEtcEntry() {
-          src="$1"
-          target="$2"
-          mode="$3"
-          user="$4"
-          group="$5"
+  buildEtc = pkgs.runCommandLocal "etc" { } /* sh */ ''
+    makeEtcEntry() {
+      src="$1"
+      target="$2"
+      mode="$3"
+      user="$4"
+      group="$5"
 
-          if echo "$src" | grep -q "*"; then
-            # If the source name contains '*', perform globbing.
-            mkdir -p "$out/etc/$target"
-            for fn in $src; do
-                ln -s "$fn" "$out/etc/$target/"
-            done
-          else
+      if echo "$src" | grep -q "*"; then
+        # If the source name contains '*', perform globbing.
+        mkdir -p "$out/etc/$target"
+        for fn in $src; do
+            ln -s "$fn" "$out/etc/$target/"
+        done
+      else
 
-            mkdir -p "$out/etc/$(dirname "$target")"
-            if ! [ -e "$out/etc/$target" ]; then
-              ln -s "$src" "$out/etc/$target"
-            else
-              echo "duplicate entry $target -> $src"
-              if [ "$(readlink "$out/etc/$target")" != "$src" ]; then
-                echo "mismatched duplicate entry $(readlink "$out/etc/$target") <-> $src"
-                ret=1
+        mkdir -p "$out/etc/$(dirname "$target")"
+        if ! [ -e "$out/etc/$target" ]; then
+          ln -s "$src" "$out/etc/$target"
+        else
+          echo "duplicate entry $target -> $src"
+          if [ "$(readlink "$out/etc/$target")" != "$src" ]; then
+            echo "mismatched duplicate entry $(readlink "$out/etc/$target") <-> $src"
+            ret=1
 
-                continue
-              fi
-            fi
-
-            if [ "$mode" != "symlink" ]; then
-              echo "$mode" > "$out/etc/$target.mode"
-              echo "$user" > "$out/etc/$target.uid"
-              echo "$group" > "$out/etc/$target.gid"
-            fi
+            continue
           fi
-        }
+        fi
 
-        mkdir -p "$out/etc"
-        ${lib.concatMapStringsSep "\n" (
-          etcEntry:
-          lib.escapeShellArgs [
-            "makeEtcEntry"
-            # Force local source paths to be added to the store
-            "${etcEntry.source}"
-            etcEntry.target
-            etcEntry.mode
-            etcEntry.user
-            etcEntry.group
-          ]
-        ) etc'}
-      '';
+        if [ "$mode" != "symlink" ]; then
+          echo "$mode" > "$out/etc/$target.mode"
+          echo "$user" > "$out/etc/$target.uid"
+          echo "$group" > "$out/etc/$target.gid"
+        fi
+      fi
+    }
+
+    mkdir -p "$out/etc"
+    ${lib.concatMapStringsSep "\n" (
+      etcEntry:
+      lib.escapeShellArgs [
+        "makeEtcEntry"
+        # Force local source paths to be added to the store
+        "${etcEntry.source}"
+        etcEntry.target
+        etcEntry.mode
+        etcEntry.user
+        etcEntry.group
+      ]
+    ) etc'}
+  '';
 
   etc' = lib.filter (f: f.enable) (lib.attrValues config.environment.etc);
 in
@@ -80,19 +74,12 @@ in
             enable = lib.mkOption {
               type = lib.types.bool;
               default = true;
-              description = ''
-                Whether this /etc file should be generated.  This
-                option allows specific /etc files to be disabled.
-              '';
+              description = "Whether to create this file in {file}`/etc`.";
             };
 
             target = lib.mkOption {
               type = lib.types.str;
-              description = ''
-                Name of symlink (relative to
-                {file}`/etc`).  Defaults to the attribute
-                name.
-              '';
+              description = "Path of the file, relative to {file}`/etc`. Defaults to the attribute name.";
             };
 
             text = lib.mkOption {
@@ -111,48 +98,40 @@ in
               default = "symlink";
               example = "0600";
               description = ''
-                If set to something else than `symlink`,
-                the file is copied instead of symlinked, with the given
-                file mode.
+                How the file is placed in {file}`/etc`:
+
+                - `symlink`: a link through {file}`/etc/static`, which follows the current
+                  generation.
+                - `direct-symlink`: a link straight to {option}`source`, not through
+                  {file}`/etc/static`. For programs that read where the link points, such as
+                  {file}`/etc/localtime`, or that watch it, such as finit's stanzas.
+                - an octal mode such as `0600`: a copy with that mode, owned by
+                  {option}`user` and {option}`group`.
               '';
             };
 
             uid = lib.mkOption {
               type = lib.types.int;
               default = 0;
-              description = ''
-                UID of created file. Only takes effect when the file is
-                copied (that is, the mode is not 'symlink').
-              '';
+              description = "Owner of a copied file, by uid. {option}`user` takes precedence.";
             };
 
             gid = lib.mkOption {
               type = lib.types.int;
               default = 0;
-              description = ''
-                GID of created file. Only takes effect when the file is
-                copied (that is, the mode is not 'symlink').
-              '';
+              description = "Group of a copied file, by gid. {option}`group` takes precedence.";
             };
 
             user = lib.mkOption {
               type = lib.types.str;
               default = "+${toString config.uid}";
-              description = ''
-                User name of created file.
-                Only takes effect when the file is copied (that is, the mode is not 'symlink').
-                Changing this option takes precedence over `uid`.
-              '';
+              description = "Owner of a copied file, by name, or `+<uid>`. Ignored for links.";
             };
 
             group = lib.mkOption {
               type = lib.types.str;
               default = "+${toString config.gid}";
-              description = ''
-                Group name of created file.
-                Only takes effect when the file is copied (that is, the mode is not 'symlink').
-                Changing this option takes precedence over `gid`.
-              '';
+              description = "Group of a copied file, by name, or `+<gid>`. Ignored for links.";
             };
 
           };
@@ -178,9 +157,7 @@ in
         "default/useradd".text = "GROUP=100 ...";
       }
     '';
-    description = ''
-      Set of files that have to be linked in {file}`/etc`.
-    '';
+    description = "Files to place in {file}`/etc`.";
   };
 
   config = {
@@ -196,7 +173,7 @@ in
     # TODO: create an alternative implementation with... https://github.com/Gerg-L/linker
     system.activation.scripts.etc = lib.stringAfter [ "users" ] ''
       echo "setting up /etc..."
-      ${lib.getExe config.programs.sh.package} ${./setup-etc.sh} ${buildEtc}/etc
+      ${lib.getExe pkgs.dash} ${./setup-etc.sh} ${buildEtc}/etc
     '';
   };
 }
