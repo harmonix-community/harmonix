@@ -41,21 +41,32 @@ in
     {
       imports = [ (import ./base.nix { inherit backend coreLib; }) ];
 
+      # her own primary group, so the default is told apart from an explicit `group = "users"`
+      users.groups.alice = { };
       users.users.alice = {
         isNormalUser = true;
         uid = 3001;
+        group = "alice";
+        extraGroups = [ "users" ];
       };
 
       providers.services.units = {
+        # no group: her primary group
         as-alice = {
           type.service.command = whoami "as-alice" true;
           user = "alice";
-          group = "users";
           requires = [ "tmpfiles-setup" ];
         };
 
         once-as-alice = {
           type.oneshot.command = whoami "once-as-alice" false;
+          user = "alice";
+          requires = [ "tmpfiles-setup" ];
+        };
+
+        # a group that is not her primary one, checked where the backend supports `group`
+        in-users = {
+          type.service.command = whoami "in-users" true;
           user = "alice";
           group = "users";
           requires = [ "tmpfiles-setup" ];
@@ -70,28 +81,35 @@ in
       };
     };
 
-  testScript = ''
-    ${coreLib.prelude}
+  testScript =
+    { nodes, ... }:
+    ''
+      ${coreLib.prelude}
 
-    machine.start()
-    wait_booted()
+      machine.start()
+      wait_booted()
 
-    with subtest("every unit ran"):
-        for name in ["as-alice", "once-as-alice", "as-root"]:
-            machine.wait_until_succeeds(f"test -e ${coreLib.markerDir}/{name}.user", timeout=120)
+      with subtest("every unit ran"):
+          for name in ["as-alice", "once-as-alice", "in-users", "as-root"]:
+              machine.wait_until_succeeds(f"test -e ${coreLib.markerDir}/{name}.user", timeout=120)
 
-    with subtest("the ones that asked for a user and group run as them"):
-        for name in ["as-alice", "once-as-alice"]:
-            who = marker(f"{name}.user")
-            assert who == "alice:users", (
-                f"{name} asked to run as alice:users and ran as {who} - unhonoured, this is more "
-                "privilege than was asked for, not less"
-            )
+      with subtest("a unit with a user and no group runs as the user, in their primary group"):
+          for name in ["as-alice", "once-as-alice"]:
+              who = marker(f"{name}.user")
+              assert who == "alice:alice", (
+                  f"{name} asked to run as alice and ran as {who} - unhonoured, this is more "
+                  "privilege than was asked for, not less"
+              )
 
-    with subtest("and the one that asked for nothing still runs as root"):
-        who = marker("as-root.user")
-        assert who == "root:root", f"a unit which named no user ran as {who}"
+      if ${if nodes.machine.config.providers.services.supportedFeatures.group then "True" else "False"}:
+          with subtest("a unit with a group runs in it"):
+              who = marker("in-users.user")
+              assert who == "alice:users", f"in-users asked for alice:users and ran as {who}"
 
-    machine.shutdown()
-  '';
+      with subtest("and the one that asked for nothing still runs as root"):
+          who = marker("as-root.user")
+          assert who == "root:root", f"a unit which named no user ran as {who}"
+
+      machine.shutdown()
+    '';
 }
