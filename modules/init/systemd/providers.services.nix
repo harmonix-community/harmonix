@@ -379,7 +379,7 @@ let
     user: u:
     lib.mapAttrs' (
       name: unit: lib.nameValuePair (unitOf name unit) (renderUnit u.units u.log.commands name unit)
-    ) u.units
+    ) (lib.filterAttrs (_: unit: unit.enable) u.units)
     // {
       ${rootTarget} = rootText;
     };
@@ -523,7 +523,7 @@ in
           ${systemctl} list-units --plain --no-legend --state=active 'harmonix-*' 2>/dev/null |
             while read -r unit _rest; do
               case "$unit" in
-                ${rootTarget} | ${latchService}) continue ;;
+                ${rootTarget} | ${latchService} | ${managerUnit}*) continue ;;
               esac
 
               name=''${unit#${prefix}}

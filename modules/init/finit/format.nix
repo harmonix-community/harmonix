@@ -12,7 +12,7 @@ let
         if lib.isBool value then
           lib.boolToString value
         else if lib.isString value then
-          ''"${value}"''
+          ''"${lib.escape [ "\\" ''"'' ] value}"''
         else if lib.isInt value || lib.isFloat value then
           toString value
         else if lib.isList value then
@@ -79,14 +79,16 @@ let
 
   keyValue = pkgs.formats.keyValue { };
 
-  # `environment` and `path` go into an envfile. `reload-triggers` becomes a comment, so the
-  # file changes with them and finit restarts the stanza.
+  # `environment` and `path` go into an envfile, `path` ahead of `basePath`. `reload-triggers`
+  # becomes a comment, so the file changes with them and finit restarts the stanza.
   stanzaFile =
-    section: name: stanza:
+    basePath: section: name: stanza:
     let
       environment =
         stanza.environment or { }
-        // lib.optionalAttrs (stanza.path or [ ] != [ ]) { PATH = lib.makeBinPath stanza.path; };
+        // lib.optionalAttrs (stanza.path or [ ] != [ ]) {
+          PATH = lib.makeBinPath stanza.path + lib.optionalString (basePath != null) ":${basePath}";
+        };
       triggers = stanza.reload-triggers or [ ];
     in
     format.generate "${name}.conf" (
@@ -109,9 +111,9 @@ let
     );
 
   filesOf =
-    section: fileName:
+    basePath: section: fileName:
     lib.mapAttrs' (
-      name: stanza: lib.nameValuePair (fileName name stanza) (stanzaFile section name stanza)
+      name: stanza: lib.nameValuePair (fileName name stanza) (stanzaFile basePath section name stanza)
     );
 in
 {
@@ -124,10 +126,12 @@ in
       services ? { },
       tasks ? { },
       run ? { },
+      # finit.conf's PATH: an envfile's PATH replaces it, so a stanza's `path` goes ahead of it
+      basePath ? null,
     }:
-    filesOf "service" (name: _: "finit.d/${name}.conf") services
-    // filesOf "task" (name: _: "finit.d/${name}.conf") tasks
-    // filesOf "run" (
+    filesOf basePath "service" (name: _: "finit.d/${name}.conf") services
+    // filesOf basePath "task" (name: _: "finit.d/${name}.conf") tasks
+    // filesOf basePath "run" (
       name: stanza: "finit.d/${lib.fixedWidthNumber 4 stanza.priority}-${name}.conf"
     ) run;
 }

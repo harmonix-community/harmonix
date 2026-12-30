@@ -94,6 +94,15 @@ let
         # clear the last session's latches, or units would not wait for their dependencies
         rm -f ${userLatchDir user}/*.ready
 
+        # drop services the user no longer has, unless another session's runsv still runs one
+        for dir in ${userScanDir user}/*/; do
+          [ -d "$dir" ] || continue
+          case " ${lib.concatStringsSep " " (lib.attrNames (userUnits u))} " in
+            *" $(basename "$dir") "*) continue ;;
+          esac
+          sv status "$dir" >/dev/null 2>&1 || rm -rf "$dir"
+        done
+
         ${lib.concatStringsSep "\n" (
           lib.mapAttrsToList (name: _: ''
             ${mkdir} -p ${userScanDir user}/${name}
@@ -242,17 +251,33 @@ in
             fi
 
             if [ -d ${serviceDir}/"$unit" ]; then
-              mkdir -p ${systemScanDir}/"$unit"
+              new=${serviceDir}/"$unit"
+              dir=${systemScanDir}/"$unit"
+              mkdir -p "$dir"
 
-              cp -fL ${serviceDir}/"$unit"/run ${systemScanDir}/"$unit"/run
-              cp -fL ${serviceDir}/"$unit"/fingerprint ${systemScanDir}/"$unit"/fingerprint
-              chmod u+w ${systemScanDir}/"$unit"/run ${systemScanDir}/"$unit"/fingerprint
+              # runsv reads log/ only when it starts, so a changed logger needs a new runsv. The
+              # unit is stopped by now, so `exit` ends it at once.
+              if [ "$(cat "$new/log/run" 2>/dev/null)" != "$(cat "$dir/log/run" 2>/dev/null)" ]; then
+                rm -rf "$dir/log"
+                if [ -e "$new/log/run" ]; then
+                  mkdir -p "$dir/log"
+                  cp -fL "$new/log/run" "$dir/log/run"
+                  chmod u+w "$dir/log/run"
+                fi
+                ${sv} exit "$dir" >/dev/null 2>&1 || :
+                for _ in $(seq 1 100); do
+                  ${sv} status "$dir" >/dev/null 2>&1 || break
+                  sleep 0.1
+                done
+              fi
+
+              cp -fL "$new/run" "$dir/run"
+              cp -fL "$new/fingerprint" "$dir/fingerprint"
+              chmod u+w "$dir/run" "$dir/fingerprint"
 
               # runsvdir rescans every 5s; wait for a runsv before `sv start`
               for _ in $(seq 1 100); do
-                if [ -e ${systemScanDir}/"$unit"/supervise/ok ]; then
-                  break
-                fi
+                ${sv} status "$dir" >/dev/null 2>&1 && break
                 sleep 0.1
               done
             fi

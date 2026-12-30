@@ -148,6 +148,7 @@ in
             }
             // render.files {
               inherit (stanzas) services;
+              basePath = settings.environment.PATH;
               tasks = stanzas.tasks // {
                 ctrl-alt-del = ctrlAltDel;
               };

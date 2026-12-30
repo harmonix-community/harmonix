@@ -83,8 +83,11 @@ let
           ]
         }:$PATH
 
-        # a second session for the same user is refused, leaving the first one's tree intact
-        if [ -p ${userScanDir user}/.s6-svscan/control ]; then
+        # A second session for the same user is refused, leaving the first one's tree intact.
+        # A lock, not s6-svscan's control fifo, which outlives it.
+        mkdir -p ${userRoot user}
+        exec 9>${userRoot user}/lock
+        if ! ${lib.getExe' pkgs.util-linux "flock"} -n 9; then
           echo "s6-rc: a supervision tree for ${user} is already running" >&2
           exit 1
         fi

@@ -79,7 +79,9 @@ let
             toString (
               pkgs.writeScript "${name}-or-rescue" ''
                 #!/bin/sh
-                ${command} || exec ${cfg.failureCommand} ${lib.escapeShellArg "${name} failed"}
+                (
+                ${command}
+                ) || exec ${cfg.failureCommand} ${lib.escapeShellArg "${name} failed"}
               ''
             )
           else
@@ -143,6 +145,17 @@ in
     })
 
     (lib.mkIf (config.boot.initrd.enable && cfg.backend == "finit") {
+      assertions =
+        let
+          services = lib.filter (n: stanzas.services ? ${n}) cfg.console;
+        in
+        [
+          {
+            assertion = services == [ ];
+            message = "providers.services.initrd.console: finit gives only oneshots the console, not ${lib.concatStringsSep ", " services}.";
+          }
+        ];
+
       providers.services.initrd = {
         switchCommand = toString switchRoot;
         failureCommand = toString rescue;

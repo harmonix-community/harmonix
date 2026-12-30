@@ -63,6 +63,13 @@ let
       programArgs =
         (lib.optionalString logged "-c 'exec \"$@\" 2>&1' sh ${lib.head words} ")
         + lib.concatStringsSep " " (lib.tail words);
+
+      # a oneshot runs in start(), as root, so it changes user itself
+      oneshotCommand =
+        if unit.user == null then
+          v.command
+        else
+          "${hlib.shutdown.asUser unit}/bin/sh -c ${lib.escapeShellArg v.command}";
     in
     pkgs.writeScript "openrc-${name}" (
       ''
@@ -83,11 +90,11 @@ let
             start() {
               ${
                 if (scope.logCommands.${name} or null) == null then
-                  v.command
+                  oneshotCommand
                 else
                   ''
                     # through the logger; the exit status comes back on fd 3 (sh has no pipefail)
-                    rc=$( { { ${v.command}; echo $? >&3; } 2>&1 | ${
+                    rc=$( { { ${oneshotCommand}; echo $? >&3; } 2>&1 | ${
                       lib.escapeShellArgs scope.logCommands.${name}
                     } >/dev/null; } 3>&1 )
                     return "$rc"

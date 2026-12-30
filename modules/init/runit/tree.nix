@@ -50,14 +50,17 @@ let
       ''
         exec 2>&1
         ${lib.optionalString (unit.path != [ ]) "export PATH=${lib.makeBinPath unit.path}:\$PATH"}
+        ${lib.concatStrings (
+          lib.mapAttrsToList (k: val: "export ${k}=${lib.escapeShellArg val}\n") unit.environment
+        )}
         ${mkdir} -p ${latchDir}
         ${waitFor latchDir unit}
       ''
       + (
         if kind == "oneshot" then
           ''
-            ${asUser unit}${v.command}
-            ${touch} ${latch latchDir name}
+            # latched on success only, so a failed oneshot holds its dependants
+            ( ${asUser unit}${v.command} ) && ${touch} ${latch latchDir name}
             ${park}
           ''
         else if readinessOf unit == "waitFor" then

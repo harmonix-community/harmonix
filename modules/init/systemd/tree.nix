@@ -105,22 +105,20 @@ let
         "RestartMode=direct"
       ];
 
-  # The command, or a wrapper that pipes stdout and stderr to the unit's logger and then execs it,
-  # so the command stays the main process. `logs`: unit name -> logger argv or null.
+  # A script that runs the command, as the other backends do, so systemd never parses it (`%` and
+  # `$` stay literal). It pipes output to the unit's logger, if any, and execs a service, so the
+  # service is the main process. `logs`: unit name -> logger argv or null.
   execOf =
     logs: name: unit:
     let
       argv = logs.${name} or null;
     in
-    if argv == null then
-      (variantOf unit).command
-    else
-      toString (
-        pkgs.writeShellScript "${name}-logged" ''
-          exec > >(exec ${lib.escapeShellArgs argv}) 2>&1
-          exec ${(variantOf unit).command}
-        ''
-      );
+    toString (
+      pkgs.writeShellScript "${name}-run" ''
+        ${lib.optionalString (argv != null) "exec > >(exec ${lib.escapeShellArgs argv}) 2>&1"}
+        ${lib.optionalString (kindOf unit != "oneshot") "exec "}${(variantOf unit).command}
+      ''
+    );
 
   serviceSection =
     logs: name: unit:
