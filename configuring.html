@@ -41,7 +41,7 @@
 </ul>
 <h2 id="core-system-components">Core system components <a class="header-anchor" href="#core-system-components">#</a></h2>
 <h3 id="init-system-and-service-manager">Init system and service manager <a class="header-anchor" href="#init-system-and-service-manager">#</a></h3>
-<p>Services are declared once, under <code>providers.services.units</code>, and run by the backend you enable, such as <code>init.finit.enable</code>, <code>init.dinit.enable</code>, <code>init.runit.enable</code> or <code>init.s6-rc.enable</code>. The modules under <code>services.*</code> declare their daemons the same way, so they run on any backend.</p>
+<p>Services are declared once, under <code>providers.services.units</code>, and run by the backend you enable, such as <code>init.finit.enable</code>, <code>init.dinit.enable</code>, <code>init.runit.enable</code> or <code>init.s6-rc.enable</code>. Each backend is a module to import first, e.g. <code>imports = [ modules.finit ];</code>. The modules under <code>services.*</code> declare their daemons the same way, so they run on any backend.</p>
 <pre><code class="language-nix">providers<span class="o">.</span>services<span class="o">.</span>units<span class="o">.</span><span class="ss">network-manager</span> <span class="o">=</span> <span class="p">{</span>
   <span class="ss">description</span> <span class="o">=</span> <span class="s2">"network manager service"</span><span class="p">;</span>
   <span class="ss">requires</span> <span class="o">=</span> <span class="p">[</span> <span class="s2">"dbus"</span> <span class="p">];</span>
@@ -457,7 +457,7 @@ networking<span class="o">.</span><span class="ss">hosts</span> <span class="o">
 <p>This section contains information for general user management.</p>
 <h3 id="session-managers">Session managers <a class="header-anchor" href="#session-managers">#</a></h3>
 <p>TODO</p>
-<p><code>sessiond</code>, <code>seatd</code>, <code>elogind</code></p>
+<p><code>sessiond</code>, <code>seatd</code>, <code>elogind</code>. Each is a module to import, e.g. <code>imports = [ modules.seatd ];</code>.</p>
 <h3 id="setting-environment-variables">Setting environment variables <a class="header-anchor" href="#setting-environment-variables">#</a></h3>
 <h4 id="using-securitypamenvironment">Using <code>security.pam.environment</code> <a class="header-anchor" href="#using-securitypamenvironment">#</a></h4>
 <p>The <code>security.pam.environment</code> option uses <code>pam</code>'s <code>pam_env</code> module to set environment variables, which are then available to:</p>
