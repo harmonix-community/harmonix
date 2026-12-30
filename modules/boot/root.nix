@@ -21,7 +21,7 @@ let
   ];
 
   # Flags mount(8) handles but the kernel rejects as `rootflags` data (EINVAL), e.g.
-  # `noatime`. With a tmpfs root, harmonix-init remounts the store with all options anyway.
+  # `noatime`. harmonix-init applies the mount flags once running.
   notData =
     opt:
     lib.elem opt [
@@ -60,9 +60,9 @@ let
   # Only `init=` uses this; harmonix-init reads the real path from harmonix-init.json.
   storeOnDevice =
     if virtualRoot && kernelRoot != null then
-      lib.removePrefix (lib.removeSuffix "/" kernelRoot.mountPoint) builtins.storeDir
+      lib.removePrefix (lib.removeSuffix "/" kernelRoot.mountPoint) "/nix/store"
     else
-      builtins.storeDir;
+      "/nix/store";
 
   # `rootflags`: the mount's options minus those the kernel takes as flags. The kernel's mount
   # is not remounted, so options like `subvol=` must be set from the start.
@@ -244,12 +244,12 @@ in
   # direct boot both read it.
   options.boot.kernelStorePath = lib.mkOption {
     type = lib.types.str;
-    default = builtins.storeDir;
+    default = "/nix/store";
     internal = true;
     description = ''
       The store's path on the filesystem the kernel mounts as `/`; the prefix of `init=`.
 
-      `builtins.storeDir`, except without an initrd and with a tmpfs `/`: then it is relative
+      `/nix/store`, except without an initrd and with a tmpfs `/`: then it is relative
       to the store filesystem's mountpoint, e.g. `/store` for a filesystem at /nix.
     '';
   };
