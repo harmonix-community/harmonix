@@ -176,16 +176,6 @@ in
     boot.initrd.contents = [ { source = pkgs.runtimeShell; } ];
 
     assertions = [
-      (
-        let
-          missing = lib.attrNames (lib.filterAttrs (_: u: u.user != null && u.group == null) enabled);
-        in
-        {
-          assertion = missing == [ ];
-          message = "providers.services.initrd units set `user` without `group`: ${lib.concatStringsSep ", " missing}.";
-        }
-      )
-
       {
         assertion = cfg.backend != null;
         message = ''
