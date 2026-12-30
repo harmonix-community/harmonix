@@ -491,7 +491,7 @@ let
               type = with lib.types; nullOr str;
               default = null;
               description = ''
-                The group this unit runs as.
+                The group this unit runs as. Required when {option}`user` is set.
               '';
             };
 
@@ -1033,6 +1033,18 @@ in
       );
 
     assertions = [
+      (
+        let
+          missing = lib.attrNames (
+            lib.filterAttrs (_: u: u.enable && u.user != null && u.group == null) cfg.units
+          );
+        in
+        {
+          assertion = missing == [ ];
+          message = "providers.services units set `user` without `group`: ${lib.concatStringsSep ", " missing}.";
+        }
+      )
+
       {
         assertion = danglingEdges == [ ];
         message = ''

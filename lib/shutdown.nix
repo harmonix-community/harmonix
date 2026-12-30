@@ -30,9 +30,7 @@ rec {
     if unit.user == null then
       ""
     else
-      "${lib.getExe' pkgs.util-linux "setpriv"} --reuid ${unit.user}"
-      + lib.optionalString (unit.group != null) " --regid ${unit.group}"
-      + " --init-groups -- ";
+      "${lib.getExe' pkgs.util-linux "setpriv"} --reuid ${unit.user} --regid ${unit.group} --init-groups -- ";
 
   stepEnvironment =
     unit:
