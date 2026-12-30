@@ -27,6 +27,7 @@ let
         inherit (cfg) units;
         fingerprintOf = name: cfg.switch.fingerprints.${name};
         logCommands = cfg.log.commands;
+        primaryGroupOf = user: config.users.users.${user}.group or null;
       };
 
   inherit (stanzas)

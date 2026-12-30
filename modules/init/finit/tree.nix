@@ -12,6 +12,8 @@
   # a unit's fingerprint, written into its stanza so a change restarts it; null for none
   fingerprintOf ? null,
   logCommands,
+  # a user's primary group: finit's `@user` alone keeps root's group
+  primaryGroupOf ? _: null,
   # what finit runs for a unit, given its name, kind and command
   commandOf ?
     _: _: command:
@@ -115,7 +117,12 @@ let
     }
     // lib.optionalAttrs (unit.path != [ ]) { inherit (unit) path; }
     // lib.optionalAttrs (unit.user != null) { inherit (unit) user; }
-    // lib.optionalAttrs (unit.group != null) { inherit (unit) group; };
+    // (
+      let
+        group = if unit.group != null then unit.group else primaryGroupOf unit.user;
+      in
+      lib.optionalAttrs (unit.user != null && group != null) { inherit group; }
+    );
 
   notify = {
     fork = "none";
