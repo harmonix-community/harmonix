@@ -34,7 +34,7 @@ struct Config {
     /// The service manager and its arguments. The last thing this process does.
     exec: Vec<String>,
 
-    /// What `/` is declared to be, when the kernel could not mount that itself.
+    /// What `/` is declared to be.
     #[serde(default)]
     root: Option<Root>,
 
@@ -47,8 +47,8 @@ struct Config {
     pre: Vec<PreOp>,
 }
 
-/// What `/` is declared to be, when the kernel could not mount it (a tmpfs root). The kernel
-/// mounts the store's filesystem instead, and this binary pivots.
+/// What `/` is declared to be. For a tmpfs root the kernel mounts the store's filesystem instead,
+/// and this binary pivots. Any other root gets the mount flags the kernel could not apply.
 #[derive(Deserialize)]
 struct Root {
     #[serde(rename = "fsType")]
@@ -75,9 +75,6 @@ fn is_tmpfs(path: &str) -> bool {
 /// with the kernel's flags, is lazily detached; the configuration mounts the store again with
 /// its own options.
 fn pivot_to_declared_root(root: &Root) {
-    if root.fs_type != "tmpfs" {
-        return;
-    }
     if is_tmpfs("/") {
         // a stage already built this, or the kernel did. Nothing to do.
         return;
@@ -117,6 +114,25 @@ fn pivot_to_declared_root(root: &Root) {
         say!("cannot detach the old root: {e}");
     } else if let Err(e) = fs::remove_dir("/.old-root") {
         say!("cannot remove /.old-root: {e}");
+    }
+}
+
+/// Give `/` its mount flags (`noatime`, `nodev`, ...). `rootflags=` only carries filesystem data,
+/// so the kernel mounts without them.
+///
+/// A bind remount changes the mount's flags and leaves the filesystem's data alone; some
+/// filesystems refuse a change of data on remount. With an initrd the flags are already set, and
+/// this changes nothing.
+fn apply_root_flags(root: &Root) {
+    let (flags, _) = split_options(&root.options);
+
+    // the filesystem's flags rather than the mount's, which a bind remount cannot set
+    let flags = flags - (MsFlags::MS_SYNCHRONOUS | MsFlags::MS_DIRSYNC | MsFlags::MS_SILENT);
+
+    let flags = MsFlags::MS_REMOUNT | MsFlags::MS_BIND | flags;
+    if let Err(e) = mount(None::<&str>, "/", None::<&str>, flags, None::<&str>) {
+        // not fatal: wrong flags cost less than a boot
+        say!("cannot apply /'s mount options: {e}");
     }
 }
 
@@ -325,9 +341,13 @@ fn main() {
     // step 2: propagation, before anything tries to pivot on it
     make_root_private();
 
-    // step 3: the declared root, where the kernel could not mount it itself
+    // step 3: the declared root, as the kernel could not mount it
     if let Some(root) = &config.root {
-        pivot_to_declared_root(root);
+        match root.fs_type.as_str() {
+            "tmpfs" => pivot_to_declared_root(root),
+            "ramfs" => {}
+            _ => apply_root_flags(root),
+        }
     }
 
     // for activation and the service manager; after the pivot, which would detach it
