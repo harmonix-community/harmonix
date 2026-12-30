@@ -21,6 +21,7 @@ use std::io::{self, BufRead, BufReader, PipeWriter, Write};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Mutex;
 use std::thread::sleep;
 use std::time::Duration;
@@ -42,6 +43,34 @@ const DRAIN_GRACE: u32 = 10;
 
 /// the writing end of the pipe to the `--log` logger, if any. `warn` writes here too.
 static LOG: Mutex<Option<PipeWriter>> = Mutex::new(None);
+
+/// the last of SIGHUP, SIGINT and SIGTERM this process received and has not yet passed on
+static PENDING: AtomicI32 = AtomicI32::new(0);
+
+// the same numbers on Linux and FreeBSD
+const SIGHUP: i32 = 1;
+const SIGINT: i32 = 2;
+const SIGTERM: i32 = 15;
+
+extern "C" {
+    // libc's, which std links already
+    fn signal(signum: i32, handler: extern "C" fn(i32)) -> usize;
+}
+
+extern "C" fn on_signal(signum: i32) {
+    PENDING.store(signum, Ordering::SeqCst);
+}
+
+/// Catch what ends a session from outside: a hangup, ^C, or the display manager's TERM. Left
+/// alone, they would end this process and leave the user's tree running.
+fn catch_signals() {
+    for signum in [SIGHUP, SIGINT, SIGTERM] {
+        // SAFETY: the handler only stores to an atomic
+        unsafe {
+            signal(signum, on_signal);
+        }
+    }
+}
 
 fn warn(args: std::fmt::Arguments) {
     let line = format!("session-launch: {args}\n");
@@ -350,7 +379,13 @@ fn status_code(status: ExitStatus) -> i32 {
 /// Run `--session-env` until it succeeds, exporting what it printed.
 ///
 /// Err with the payload's status if the payload exits first.
-fn await_session(probe: &Path, payload: &mut Child, payload_argv0: &str) -> Result<(), i32> {
+fn await_session(
+    config: &Config,
+    probe: &Path,
+    payload: &mut Child,
+    payload_argv0: &str,
+) -> Result<(), i32> {
+    let mut asked = None;
     let mut waited = 0u32;
 
     loop {
@@ -373,6 +408,7 @@ fn await_session(probe: &Path, payload: &mut Child, payload_argv0: &str) -> Resu
             return Err(status_code(status));
         }
 
+        forward_signals(config, payload, &mut asked);
         sleep(POLL);
         waited += 1;
 
@@ -382,8 +418,36 @@ fn await_session(probe: &Path, payload: &mut Child, payload_argv0: &str) -> Resu
     }
 }
 
+/// Pass a caught signal on to the payload, so the session ends the usual way: the payload
+/// exits, then the tree and the bus stop. A payload still running a grace period later is
+/// killed. `asked`: polls since the first signal was passed on.
+fn forward_signals(config: &Config, payload: &mut Child, asked: &mut Option<u32>) {
+    let signum = PENDING.swap(0, Ordering::SeqCst);
+    if signum != 0 {
+        let _ = Command::new(&config.kill)
+            .arg(format!("-{signum}"))
+            .arg(payload.id().to_string())
+            .status();
+        asked.get_or_insert(0);
+    }
+
+    if let Some(waited) = asked {
+        *waited += 1;
+        if *waited == STOP_GRACE {
+            warn!("the session did not end on its signal; killing it");
+            let _ = payload.kill();
+        }
+    }
+}
+
 /// Wait for the payload, polling so a failed supervisor is reported when it fails.
-fn await_payload(payload: &mut Child, supervisor: Option<&mut Child>, user: &str) -> i32 {
+fn await_payload(
+    config: &Config,
+    payload: &mut Child,
+    supervisor: Option<&mut Child>,
+    user: &str,
+) -> i32 {
+    let mut asked = None;
     let mut supervisor = supervisor;
     let mut reported = false;
 
@@ -406,6 +470,7 @@ fn await_payload(payload: &mut Child, supervisor: Option<&mut Child>, user: &str
             }
         }
 
+        forward_signals(config, payload, &mut asked);
         sleep(POLL);
     }
 }
@@ -561,6 +626,7 @@ fn finish(
 }
 
 fn main() {
+    catch_signals();
     let args = parse_args();
 
     let config = match Config::load(Path::new(CONFIG_DIR)) {
@@ -620,7 +686,7 @@ fn main() {
     };
 
     if let Some(probe) = &args.session_env {
-        if let Err(status) = await_session(probe, &mut payload, &payload_argv0) {
+        if let Err(status) = await_session(&config, probe, &mut payload, &payload_argv0) {
             finish(&config, bus.as_mut(), logger.as_mut(), status);
         }
     }
@@ -637,7 +703,7 @@ fn main() {
         }
     });
 
-    let status = await_payload(&mut payload, supervisor.as_mut(), &args.user);
+    let status = await_payload(&config, &mut payload, supervisor.as_mut(), &args.user);
 
     // the session is over; stop the tree
     if let (Some(user), Some(child)) = (user, supervisor.as_mut()) {
