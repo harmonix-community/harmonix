@@ -120,6 +120,15 @@
           machine.fail("test -f /run/svc-test/alice-agent.user")
           machine.fail("pgrep -u alice -x runsvdir")
 
+          # a service left by an earlier generation, which her next session must not run
+          machine.succeed(
+              "mkdir -p /run/user-services/alice/service/stale && "
+              "printf '#!/bin/sh\\n/run/current-system/sw/bin/touch /run/user-services/alice/stale.ran\\nexec /run/current-system/sw/bin/sleep infinity\\n' "
+              "> /run/user-services/alice/service/stale/run && "
+              "chmod +x /run/user-services/alice/service/stale/run && "
+              "chown -R alice /run/user-services/alice/service"
+          )
+
       with subtest("a session starts her supervisor"):
           # what greetd does: the launcher, as her, with the session as its payload. No
           # --session-env, there being no compositor here to wait for.
@@ -139,6 +148,10 @@
           machine.wait_until_succeeds("test -f /run/svc-test/alice-helper.user", timeout=90)
           assert machine.succeed("cat /run/svc-test/alice-agent.user").strip() == "alice"
           assert machine.succeed("cat /run/svc-test/alice-helper.user").strip() == "alice"
+
+      with subtest("a service she no longer has was removed, not run"):
+          machine.fail("test -e /run/user-services/alice/service/stale")
+          machine.fail("test -e /run/user-services/alice/stale.ran")
 
       with subtest("her session variables reached the tree, substituted"):
           # read out of a unit's own environment rather than the configuration: inheritance is

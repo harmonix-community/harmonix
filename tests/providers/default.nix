@@ -57,6 +57,8 @@ let
     logging = ./core/logging.nix;
     logging-requires = ./core/logging-requires.nix;
     users = ./core/users.nix;
+    execution = ./core/execution.nix;
+    logger-argv = ./core/logger-argv.nix;
     shutdown = ./core/shutdown.nix;
 
     # the other half of shutdown, and deliberately its own file: `shutdown` asserting poweroff
@@ -86,6 +88,14 @@ let
     # a user's units, each to its own logger. Only implementations with a user supervisor.
     user-logging = {
       file = ./core/user-logging.nix;
+      without = [
+        "finit"
+      ];
+    };
+
+    # ending a session stops the user's tree. Only implementations with a user supervisor.
+    session-logout = {
+      file = ./core/session-logout.nix;
       without = [
         "finit"
       ];

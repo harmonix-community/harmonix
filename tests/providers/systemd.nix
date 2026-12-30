@@ -59,7 +59,21 @@
         type.service.command = userDaemon "agent";
       };
 
+      providers.services.users.alice.units.disabled = {
+        enable = false;
+        type.service.command = userDaemon "disabled";
+      };
+
       providers.services.units = {
+        # no logger: its output goes to init.systemd.standardOutput, kmsg by default
+        talker = {
+          type.oneshot.command = pkgs.writeShellScript "talker" ''
+            echo talker-to-stdout
+            echo talker-to-stderr >&2
+          '';
+          requires = [ ];
+        };
+
         early = {
           type.oneshot.command = pkgs.writeShellScript "early" ''
             export PATH=${pkgs.coreutils}/bin:$PATH
@@ -161,6 +175,10 @@
           machine.succeed("systemctl is-active harmonix-early.service")
           machine.succeed("systemctl show -p SubState --value harmonix-early.service | grep -q exited")
 
+      with subtest("a unit's output reaches the kernel log, with no journald"):
+          machine.wait_until_succeeds("dmesg | grep -q talker-to-stdout", timeout=60)
+          machine.succeed("dmesg | grep -q talker-to-stderr")
+
       with subtest("services are supervised and their dependents released"):
           for svc in ["alpha", "beta", "gamma"]:
               machine.wait_until_succeeds(f"systemctl is-active harmonix-{svc}.service")
@@ -240,6 +258,15 @@
           # just the manager.
           machine.wait_until_succeeds("test -e /run/user/3001/agent.user", timeout=90)
           assert machine.succeed("cat /run/user/3001/agent.user").strip() == "alice"
+
+          # a disabled unit in her tree is not started
+          machine.fail("test -e /run/user/3001/disabled.user")
+
+      with subtest("a switch leaves a logged-in user's manager running"):
+          # the manager is not one of the configuration's units; a switch that listed it would
+          # stop it as one that had gone away
+          machine.succeed("/run/current-system/bin/switch-to-configuration test")
+          machine.succeed("systemctl is-active harmonix-user-manager@alice.service")
 
       # Ending the session is deliberately not asserted here. Stopping a manager is the one
       # part of the user role this backend cannot express through the contract as it stands -

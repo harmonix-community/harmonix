@@ -53,6 +53,17 @@
           requires = [ ];
         };
 
+        # `path` goes ahead of finit.conf's PATH rather than replacing it, so `hello` and
+        # coreutils both resolve by name
+        with-path = {
+          path = [ pkgs.hello ];
+          type.oneshot.command = pkgs.writeShellScript "with-path" ''
+            mkdir -p /run/svc-test
+            hello | tr a-z A-Z > /run/svc-test/with-path.ran
+          '';
+          requires = [ ];
+        };
+
         alpha = {
           type.service.command = daemon "alpha";
           requires = [ "tmpfiles-setup" ];
@@ -154,6 +165,7 @@
 
     with subtest("the units all started"):
         machine.succeed("test -f /run/svc-test/early.ran")
+        machine.wait_until_succeeds("grep -qx 'HELLO, WORLD!' /run/svc-test/with-path.ran", timeout=60)
         for svc in ["alpha", "beta", "gamma", "delta"]:
             assert status(svc) == "running", f"{svc} is {status(svc)}"
 
