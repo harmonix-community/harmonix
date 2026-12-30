@@ -453,23 +453,27 @@ in
       providers.services.initrd.backend = lib.mkDefault "harmonix-rc";
 
       # everything but `s6` readiness
-      providers.services.supportedFeatures = {
+      providers.services.features.native = {
         startTimeout = true;
         stopTimeout = true;
 
         readiness = [
           "notify"
           "fork"
-          "waitFor.socket"
           "waitFor.pidfile"
-          "waitFor.path"
-          "waitFor.check"
         ];
 
         user = true;
         group = true;
         path = true;
       };
+
+      # harmonix's probes, through hlib.readiness.scriptFor
+      providers.services.features.emulated.readiness = [
+        "waitFor.socket"
+        "waitFor.path"
+        "waitFor.check"
+      ];
 
       providers.services.pid1.exec = [ "${scfg.package}/lib/systemd/systemd" ];
 

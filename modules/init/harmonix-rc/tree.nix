@@ -181,7 +181,7 @@ in
         );
     };
 
-  supportedFeatures = {
+  nativeFeatures = {
     # stopping is TERM then KILL on a fixed schedule
     startTimeout = false;
     stopTimeout = false;
@@ -190,13 +190,17 @@ in
     readiness = [
       "fork"
       "s6"
-      "waitFor.socket"
-      "waitFor.path"
-      "waitFor.check"
     ];
 
     user = true;
     group = true;
     path = true;
   };
+
+  # harmonix's probes, through hlib.readiness.scriptFor
+  emulatedReadiness = [
+    "waitFor.socket"
+    "waitFor.path"
+    "waitFor.check"
+  ];
 }

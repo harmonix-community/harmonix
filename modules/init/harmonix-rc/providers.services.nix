@@ -36,7 +36,10 @@ in
     }
 
     (lib.mkIf (cfg.backend == "harmonix-rc") {
-      providers.services.supportedFeatures = rc.supportedFeatures;
+      providers.services.features = {
+        native = rc.nativeFeatures;
+        emulated.readiness = rc.emulatedReadiness;
+      };
 
       providers.services.pid1.hosted = rc.hostedFor cfg;
 

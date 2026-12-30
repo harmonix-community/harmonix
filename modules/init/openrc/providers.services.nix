@@ -247,7 +247,7 @@ in
     }
 
     (lib.mkIf (cfg.backend == "openrc") {
-      providers.services.supportedFeatures = {
+      providers.services.features.native = {
         # supervise-daemon cannot bound a unit's start or stop
         startTimeout = false;
         stopTimeout = false;
@@ -255,9 +255,6 @@ in
         # No notify or s6. No pidfile: supervise-daemon would treat the fork as the daemon dying.
         readiness = [
           "fork"
-          "waitFor.socket"
-          "waitFor.path"
-          "waitFor.check"
         ];
 
         # command_user, which supervise-daemon takes as user:group
@@ -266,6 +263,13 @@ in
 
         path = true;
       };
+
+      # harmonix's probes, through hlib.readiness.scriptFor
+      providers.services.features.emulated.readiness = [
+        "waitFor.socket"
+        "waitFor.path"
+        "waitFor.check"
+      ];
 
       providers.services.pid1.exec = [ "${openrc}/bin/openrc-init" ];
 

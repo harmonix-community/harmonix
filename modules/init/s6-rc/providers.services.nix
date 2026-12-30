@@ -247,7 +247,7 @@ in
     }
 
     (lib.mkIf (cfg.backend == "s6-rc") {
-      providers.services.supportedFeatures = {
+      providers.services.features.native = {
         # `timeout-up` and `timeout-down`, per unit
         startTimeout = true;
         stopTimeout = true;
@@ -256,15 +256,19 @@ in
         readiness = [
           "fork"
           "s6"
-          "waitFor.socket"
-          "waitFor.path"
-          "waitFor.check"
         ];
 
         user = true;
         group = false;
         path = true;
       };
+
+      # harmonix's probes, through hlib.readiness.scriptFor
+      providers.services.features.emulated.readiness = [
+        "waitFor.socket"
+        "waitFor.path"
+        "waitFor.check"
+      ];
 
       # a unit is running if it is in the up set
       providers.services.ctl.status = toString (

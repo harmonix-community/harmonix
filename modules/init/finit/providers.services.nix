@@ -101,7 +101,7 @@ in
         halt = "${finit}/bin/halt";
       };
 
-      providers.services.supportedFeatures = {
+      providers.services.features.native = {
         # finit can bound stopping (`kill`) but not starting
         startTimeout = false;
         stopTimeout = true;
@@ -112,16 +112,20 @@ in
           "fork"
           "notify"
           "s6"
-          "waitFor.socket"
           "waitFor.pidfile"
-          "waitFor.path"
-          "waitFor.check"
         ];
 
         user = true;
         group = true;
         path = true;
       };
+
+      # harmonix's probes, through hlib.readiness.scriptFor
+      providers.services.features.emulated.readiness = [
+        "waitFor.socket"
+        "waitFor.path"
+        "waitFor.check"
+      ];
 
       # No user scope: finit has no per-user mode yet (as non-root, non-PID-1 it exits
       # EX_NOPERM).

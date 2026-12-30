@@ -138,17 +138,14 @@ in
 
   config = lib.mkMerge [
     (lib.mkIf (cfg.backend == "dinit") {
-      providers.services.supportedFeatures = {
+      providers.services.features.native = {
         startTimeout = true;
         stopTimeout = true;
 
         # dinit's `readiness-notification` is not used yet, so no notify or s6
         readiness = [
           "fork"
-          "waitFor.socket"
           "waitFor.pidfile"
-          "waitFor.path"
-          "waitFor.check"
         ];
 
         user = true;
@@ -158,6 +155,13 @@ in
         # via withPath
         path = true;
       };
+
+      # harmonix's probes, through hlib.readiness.scriptFor
+      providers.services.features.emulated.readiness = [
+        "waitFor.socket"
+        "waitFor.path"
+        "waitFor.check"
+      ];
 
       # /etc/dinit.d, not a store path, so a switch can change the services without restarting
       # PID 1. harmonix-init runs activation, which creates it, first.

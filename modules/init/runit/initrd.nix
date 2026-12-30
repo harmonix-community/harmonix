@@ -63,8 +63,12 @@ in
         stop = toString stop;
 
         # as on the system
-        supportedFeatures.readiness = [
+        features.native.readiness = [
           "fork"
+        ];
+
+        # harmonix's probes, through hlib.readiness.scriptFor
+        features.emulated.readiness = [
           "waitFor.socket"
           "waitFor.path"
           "waitFor.check"

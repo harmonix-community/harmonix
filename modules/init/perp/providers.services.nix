@@ -152,22 +152,26 @@ in
     }
 
     (lib.mkIf (cfg.backend == "perp") {
-      providers.services.supportedFeatures = {
+      providers.services.features.native = {
         startTimeout = false;
         stopTimeout = false;
 
         # no pidfile: perp would restart a forking daemon forever
         readiness = [
           "fork"
-          "waitFor.socket"
-          "waitFor.path"
-          "waitFor.check"
         ];
 
         user = true;
         group = true;
         path = true;
       };
+
+      # harmonix's probes, through hlib.readiness.scriptFor
+      providers.services.features.emulated.readiness = [
+        "waitFor.socket"
+        "waitFor.path"
+        "waitFor.check"
+      ];
 
       providers.services.pid1.hosted = {
         child = toString child;

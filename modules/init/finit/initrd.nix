@@ -132,12 +132,16 @@ in
     (lib.mkIf (cfg.backend == "finit") {
       providers.services.initrd = {
         selfHosted = true;
-        supportedFeatures.readiness = [
+        features.native.readiness = [
           "fork"
           "notify"
           "s6"
-          "waitFor.socket"
           "waitFor.pidfile"
+        ];
+
+        # harmonix's probes, through hlib.readiness.scriptFor
+        features.emulated.readiness = [
+          "waitFor.socket"
           "waitFor.path"
           "waitFor.check"
         ];

@@ -168,7 +168,7 @@ in
     }
 
     (lib.mkIf (cfg.backend == "runit") {
-      providers.services.supportedFeatures = {
+      providers.services.features.native = {
         # stopping is TERM then KILL on a fixed schedule
         startTimeout = false;
         stopTimeout = false;
@@ -176,9 +176,6 @@ in
         # No notify or s6. No pidfile: runsv would restart a forking daemon forever.
         readiness = [
           "fork"
-          "waitFor.socket"
-          "waitFor.path"
-          "waitFor.check"
         ];
 
         # via chpst
@@ -188,6 +185,13 @@ in
         # set by the run script
         path = true;
       };
+
+      # harmonix's probes, through hlib.readiness.scriptFor
+      providers.services.features.emulated.readiness = [
+        "waitFor.socket"
+        "waitFor.path"
+        "waitFor.check"
+      ];
 
       # runsvdir runs under an init, runit-init unless another is chosen
       providers.init.backend = lib.mkOverride 1100 "runit-init";
