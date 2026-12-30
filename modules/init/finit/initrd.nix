@@ -13,7 +13,7 @@ let
 
   finit = import ./package.nix { inherit config pkgs lib; };
 
-  render = import ./render.nix { inherit pkgs lib; };
+  render = import ./format.nix { inherit pkgs lib; };
 
   # Says why, then opens a shell on the console in the failed unit itself, or reboots without
   # access. The unit fails once the shell is left, so what requires it does not start.
@@ -63,7 +63,7 @@ let
 
   # the initramfs has no store paths for `path`: its packages are on the initramfs PATH
   stanzas =
-    import ./stanzas.nix
+    import ./tree.nix
       {
         inherit pkgs lib hlib;
         true' = "/bin/true";
@@ -79,7 +79,9 @@ let
             toString (
               pkgs.writeScript "${name}-or-rescue" ''
                 #!/bin/sh
-                ${command} || exec ${cfg.failureCommand} ${lib.escapeShellArg "${name} failed"}
+                (
+                ${command}
+                ) || exec ${cfg.failureCommand} ${lib.escapeShellArg "${name} failed"}
               ''
             )
           else
@@ -143,6 +145,17 @@ in
     })
 
     (lib.mkIf (config.boot.initrd.enable && cfg.backend == "finit") {
+      assertions =
+        let
+          services = lib.filter (n: stanzas.services ? ${n}) cfg.console;
+        in
+        [
+          {
+            assertion = services == [ ];
+            message = "providers.services.initrd.console: finit gives only oneshots the console, not ${lib.concatStringsSep ", " services}.";
+          }
+        ];
+
       providers.services.initrd = {
         switchCommand = toString switchRoot;
         failureCommand = toString rescue;

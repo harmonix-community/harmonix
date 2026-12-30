@@ -129,7 +129,7 @@ in
 
     programs.regreet.settings = {
       commands =
-        lib.optionalAttrs config.services.seatd.enable {
+        lib.optionalAttrs (config.services.seatd.enable or false) {
           reboot = [
             config.providers.privileges.command
             "/run/current-system/sw/bin/reboot"
@@ -139,7 +139,7 @@ in
             "/run/current-system/sw/bin/poweroff"
           ];
         }
-        // lib.optionalAttrs config.services.elogind.enable {
+        // lib.optionalAttrs (config.services.elogind.enable or false) {
           reboot = [
             "loginctl"
             "reboot"
@@ -157,7 +157,7 @@ in
         };
     };
 
-    providers.privileges.rules = lib.mkIf config.services.seatd.enable [
+    providers.privileges.rules = lib.mkIf (config.services.seatd.enable or false) [
       {
         command = "/run/current-system/sw/bin/reboot";
         users = [ "greeter" ];

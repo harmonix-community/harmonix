@@ -8,13 +8,19 @@
 let
   cfg = config.programs.openbox;
 
+  # the session's DesktopNames=, and XDG_CURRENT_DESKTOP
+  desktopNames = [ "Openbox" ];
+
   sessionFile = pkgs.writeTextDir "share/xsessions/openbox.desktop" ''
     [Desktop Entry]
     Name=Openbox
     Comment=Log in using the Openbox window manager (without a session manager)
+    DesktopNames=${lib.concatStringsSep ";" desktopNames}
     Exec=${
       config.providers.services.user.sessionCommand {
         payload = [ "${cfg.package}/bin/openbox-session" ];
+        inherit desktopNames;
+        type = "x11";
         log = "openbox";
       }
     }

@@ -7,6 +7,9 @@
 let
   inherit (lib) types;
   cfg = config.programs.cosmic-comp;
+
+  # the session's DesktopNames=, and XDG_CURRENT_DESKTOP
+  desktopNames = [ "COSMIC" ];
   udevApi = config.providers.devices.libudev;
   sessionFile = pkgs.writeTextDir "share/wayland-sessions/cosmic.desktop" ''
     [Desktop Entry]
@@ -17,11 +20,12 @@ let
       config.providers.services.user.sessionCommand {
         payload = [ (lib.getExe cfg.package) ];
         sessionEnv = config.providers.services.user.waylandSessionEnv;
+        inherit desktopNames;
         log = "cosmic";
       }
     }
     Type=Application
-    DesktopNames=COSMIC
+    DesktopNames=${lib.concatStringsSep ";" desktopNames}
   '';
 in
 {

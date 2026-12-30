@@ -22,6 +22,8 @@
       fileSystems."/" = {
         device = "PARTUUID=8c4b35a2-6f3e-4e6b-9d1a-2b7f0c5e9a11";
         fsType = "btrfs";
+        # a mount flag, which the kernel cannot take and harmonix-init applies
+        options = [ "noatime" ];
       };
 
       virtualisation.qemu.rootImage = import ./lib/gpt-image.nix { inherit pkgs; } {
@@ -57,6 +59,9 @@
     with subtest("the kernel mounted a btrfs root with no initrd"):
         machine.succeed("grep -q 'rootfstype=btrfs' /proc/cmdline")
         machine.succeed("grep -qE '^/dev/root / btrfs rw' /proc/mounts")
+
+    with subtest("/ has the declared mount flags"):
+        machine.succeed("findmnt -n -O noatime /")
 
     with subtest("btrfs is built in rather than loaded"):
         # a module would have had to come from the root it is mounting, which is the thing an

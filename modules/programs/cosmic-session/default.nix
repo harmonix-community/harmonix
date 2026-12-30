@@ -27,7 +27,7 @@ in
     package = lib.mkOption {
       type = types.package;
       default = pkgs.cosmic-session.override (
-        lib.optionalAttrs (!config.services.elogind.enable) {
+        lib.optionalAttrs (!(config.services.elogind.enable or false)) {
           withLogind = false;
           withSystemd = false;
           withAutostart = true;

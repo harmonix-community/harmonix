@@ -7,14 +7,21 @@
 let
   cfg = config.programs.labwc;
 
+  # the session's DesktopNames=, and XDG_CURRENT_DESKTOP
+  desktopNames = [
+    "labwc"
+    "wlroots"
+  ];
+
   sessionFile = pkgs.writeTextDir "share/wayland-sessions/labwc.desktop" ''
     [Desktop Entry]
     Comment=A wayland stacking compositor
-    DesktopNames=labwc;wlroots
+    DesktopNames=${lib.concatStringsSep ";" desktopNames}
     Exec=${
       config.providers.services.user.sessionCommand {
         payload = [ (lib.getExe cfg.package) ] ++ cfg.extraArgs;
         sessionEnv = config.providers.services.user.waylandSessionEnv;
+        inherit desktopNames;
         log = "labwc";
       }
     }

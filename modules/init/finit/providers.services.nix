@@ -15,10 +15,10 @@ let
     fstab = pkgs.writeText "finit-fstab" "";
   };
 
-  render = import ./render.nix { inherit pkgs lib; };
+  render = import ./format.nix { inherit pkgs lib; };
 
   stanzas =
-    import ./stanzas.nix
+    import ./tree.nix
       {
         inherit pkgs lib hlib;
         true' = lib.getExe' config.programs.coreutils.package "true";
@@ -27,6 +27,7 @@ let
         inherit (cfg) units;
         fingerprintOf = name: cfg.switch.fingerprints.${name};
         logCommands = cfg.log.commands;
+        primaryGroupOf = user: config.users.users.${user}.group or null;
       };
 
   inherit (stanzas)
@@ -71,16 +72,6 @@ let
   };
 in
 {
-  options.init.finit.enable = lib.mkOption {
-    type = lib.types.bool;
-    default = false;
-    example = true;
-    description = ''
-      Whether to boot finit as PID 1. Sets {option}`providers.services.backend` to `finit` by
-      default.
-    '';
-  };
-
   options.providers.services = {
     backend = lib.mkOption {
       type = lib.types.enum [ "finit" ];
@@ -88,10 +79,6 @@ in
   };
 
   config = lib.mkMerge [
-    (lib.mkIf config.init.finit.enable {
-      providers.services.backend = lib.mkDefault "finit";
-    })
-
     (lib.mkIf (cfg.backend == "finit") {
       # Activation also runs in finit's harmonix-setup plugin, so it runs twice here. It is
       # idempotent; the plugin is to be removed.
@@ -162,6 +149,7 @@ in
             }
             // render.files {
               inherit (stanzas) services;
+              basePath = settings.environment.PATH;
               tasks = stanzas.tasks // {
                 ctrl-alt-del = ctrlAltDel;
               };

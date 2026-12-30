@@ -491,7 +491,8 @@ let
               type = with lib.types; nullOr str;
               default = null;
               description = ''
-                The group this unit runs as.
+                The group this unit runs as. With {option}`user` set and this null, the user's
+                primary group.
               '';
             };
 
@@ -936,21 +937,13 @@ in
             in
             map op (byDepth (e: e.path) (lib.filter (e: e.kind != "mount") requestedInitPaths));
 
-          # a tmpfs root for harmonix-init to set up, or null (not `{ }`, which fails to parse)
+          # `/`: a tmpfs for harmonix-init to set up, or the flags the kernel could not apply. null,
+          # not `{ }`, when undeclared: `{ }` fails to parse.
           root =
             let
               r = config.fileSystems."/" or null;
             in
-            if
-              r != null
-              && lib.elem r.fsType [
-                "tmpfs"
-                "ramfs"
-              ]
-            then
-              { inherit (r) fsType options; }
-            else
-              null;
+            if r != null then { inherit (r) fsType options; } else null;
 
           # virtual filesystems, then neededForBoot ones (except `/`), each shallowest first
           mounts =

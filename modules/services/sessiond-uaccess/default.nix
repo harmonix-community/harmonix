@@ -13,7 +13,10 @@ let
   udevApi = config.providers.devices.libudev;
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = [
+    ./providers.services.nix
+    ../sessiond
+  ];
 
   options.services.sessiond-uaccess = {
     enable = lib.mkOption {

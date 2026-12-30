@@ -133,6 +133,8 @@ in
         exit $_status
       '';
 
+    # Before the init starts: openrc and finit use /var/run as soon as they run, before
+    # tmpfiles-setup makes the same link.
     system.activation.scripts.specialfs = ''
       mkdir -p /run /tmp /var
       ln -sfn /run /var/run
@@ -193,10 +195,10 @@ in
               ${config.providers.services.initConfig} > $out/harmonix-init.json
           ''
           + ''
-            cp ${../../init/finit/switch-to-configuration.sh} $out/bin/switch-to-configuration
+            cp ${./switch-to-configuration.sh} $out/bin/switch-to-configuration
             substituteInPlace $out/bin/switch-to-configuration \
               --subst-var out \
-              --subst-var-by bash ${pkgs.bash} \
+              --subst-var-by sh ${lib.getExe pkgs.dash} \
               --subst-var-by distroId harmonix \
               --subst-var-by logger ${pkgs.util-linuxMinimal} \
               --subst-var-by coreutils ${config.programs.coreutils.package} \

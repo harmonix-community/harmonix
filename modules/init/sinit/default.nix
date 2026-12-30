@@ -1,25 +1,13 @@
-# A providers.init implementation backed by sinit (suckless.org), which only runs one child,
-# reaps, and answers poweroff and reboot signals.
-#
-# It runs any service manager that offers providers.services.pid1.hosted. harmonix-rc is imported
-# with it and is the default.
+# sinit's options. Its PID 1 is in ./providers.init.nix.
 {
   config,
-  pkgs,
   lib,
-  hlib,
   ...
 }:
-let
-  rc = hlib.hosted;
-
-  sinit' = pkgs.sinit.override {
-    inherit (rc) rcinit rcshutdown;
-  };
-in
 {
   imports = [
     ../harmonix-rc
+    ./providers.init.nix
     (lib.mkRenamedOptionModule [ "sinit" ] [ "init" "sinit" ])
   ];
 
@@ -33,42 +21,9 @@ in
     '';
   };
 
-  options.providers.init.backend = lib.mkOption {
-    type = lib.types.enum [ "sinit" ];
+  config = lib.mkIf config.init.sinit.enable {
+    providers.init.backend = lib.mkDefault "sinit";
+    # below mkDefault, so another service manager's `enable` wins
+    providers.services.backend = lib.mkOverride 1100 "harmonix-rc";
   };
-
-  config = lib.mkMerge [
-    (lib.mkIf config.init.sinit.enable {
-      providers.init.backend = lib.mkDefault "sinit";
-      # below mkDefault, so another service manager's `enable` wins
-      providers.services.backend = lib.mkOverride 1100 "harmonix-rc";
-    })
-
-    (lib.mkIf (config.providers.init.backend == "sinit") {
-      assertions = [ rc.assertion ];
-
-      providers.init.exec = [ (lib.getExe' sinit' "sinit") ];
-
-      # sinit mounts nothing, so harmonix-init mounts these
-      providers.services.initPaths = hlib.backends.bareInitPaths;
-
-      # Shutdown is a signal to pid 1 (USR1 poweroff, INT reboot); sinit then runs rc.shutdown.
-      # INT is also Ctrl-Alt-Del. halt is poweroff.
-      providers.init.shutdownCommands =
-        let
-          signal =
-            sig:
-            toString (
-              pkgs.writeShellScript "sinit-${sig}" ''
-                exec ${lib.getExe' pkgs.coreutils "kill"} -s ${sig} 1
-              ''
-            );
-        in
-        {
-          poweroff = signal "USR1";
-          halt = signal "USR1";
-          reboot = signal "INT";
-        };
-    })
-  ];
 }

@@ -10,7 +10,7 @@
 let
   cfg = config.providers.services.initrd;
   s6rc = hlib.packages.s6.s6-rc;
-  inherit (import ./database.nix { inherit pkgs lib hlib; }) databaseFor;
+  inherit (import ./tree.nix { inherit pkgs lib hlib; }) databaseFor;
 
   units = hlib.backends.initrdUnits {
     inherit (cfg) failureCommand;

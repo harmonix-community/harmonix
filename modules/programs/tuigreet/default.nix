@@ -53,13 +53,13 @@ in
   config = lib.mkIf cfg.enable {
     programs.tuigreet.extraArgs =
       lib.optionals cfg.debug [ "--debug" ]
-      ++ lib.optionals config.services.elogind.enable [
+      ++ lib.optionals (config.services.elogind.enable or false) [
         "--power-shutdown"
         "loginctl poweroff"
         "--power-reboot"
         "loginctl reboot"
       ]
-      ++ lib.optionals config.services.seatd.enable [
+      ++ lib.optionals (config.services.seatd.enable or false) [
         "--power-shutdown"
         "${config.providers.privileges.command} /run/current-system/sw/bin/poweroff"
         "--power-reboot"
@@ -77,7 +77,7 @@ in
       };
     };
 
-    providers.privileges.rules = lib.mkIf config.services.seatd.enable [
+    providers.privileges.rules = lib.mkIf (config.services.seatd.enable or false) [
       {
         command = "/run/current-system/sw/bin/reboot";
         users = [ "greeter" ];

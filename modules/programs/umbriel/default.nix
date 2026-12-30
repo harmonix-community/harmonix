@@ -7,14 +7,18 @@
 let
   cfg = config.programs.umbriel;
 
+  # the session's DesktopNames=, and XDG_CURRENT_DESKTOP
+  desktopNames = [ "umbriel" ];
+
   sessionFile = pkgs.writeTextDir "share/wayland-sessions/umbriel.desktop" ''
     [Desktop Entry]
     Comment=Umbrel, a Wayland compositor built on wlroots and SceneFX
-    DesktopNames=umbriel
+    DesktopNames=${lib.concatStringsSep ";" desktopNames}
     Exec=${
       config.providers.services.user.sessionCommand {
         payload = [ (lib.getExe' cfg.package "start-umbriel") ];
         sessionEnv = config.providers.services.user.waylandSessionEnv;
+        inherit desktopNames;
         log = "umbriel";
       }
     }

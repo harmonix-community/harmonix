@@ -24,14 +24,20 @@ rec {
     in
     sorted.result or (throw "providers.services: the shutdown units form a cycle");
 
-  # Runs a step as its unit's user. `setpriv`, not `su`: no PAM, which may already be stopped.
+  # Runs a step as its unit's user, in a shell script. `setpriv`, not `su`: no PAM, which may
+  # already be stopped. With no group, the user's primary group, as every backend does.
   asUser =
     unit:
     if unit.user == null then
       ""
     else
-      "${lib.getExe' pkgs.util-linux "setpriv"} --reuid ${unit.user}"
-      + lib.optionalString (unit.group != null) " --regid ${unit.group}"
+      "${lib.getExe' pkgs.util-linux "setpriv"} --reuid ${unit.user} --regid "
+      + (
+        if unit.group != null then
+          unit.group
+        else
+          "\"$(${lib.getExe' pkgs.coreutils "id"} -g ${unit.user})\""
+      )
       + " --init-groups -- ";
 
   stepEnvironment =

@@ -33,7 +33,7 @@ in
       type = types.package;
       default = pkgs.cosmic-greeter.override (
         lib.optionalAttrs (udevApi != null) {
-          withLogind = config.services.elogind.enable;
+          withLogind = config.services.elogind.enable or false;
           withSystemd = false;
           udev = udevApi;
           libinput = pkgs.libinput.override {
@@ -68,7 +68,7 @@ in
       home = "/var/lib/cosmic-greeter";
       createHome = true;
       group = "cosmic-greeter";
-      extraGroups = lib.optionals config.services.seatd.enable [ config.services.seatd.group ];
+      extraGroups = lib.optionals (config.services.seatd.enable or false) [ config.services.seatd.group ];
     };
 
     services.dbus.packages = [ cfg.package ];

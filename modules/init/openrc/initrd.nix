@@ -11,7 +11,7 @@ let
   cfg = config.providers.services.initrd;
   openrc = config.init.openrc.package;
   inherit
-    (import ./runscripts.nix {
+    (import ./tree.nix {
       inherit
         pkgs
         lib

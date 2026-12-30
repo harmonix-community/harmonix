@@ -54,10 +54,10 @@ in
         extraGroups = [
           "video"
         ]
-        ++ lib.optionals config.services.elogind.enable [
+        ++ lib.optionals (config.services.elogind.enable or false) [
           "render"
         ]
-        ++ lib.optionals config.services.seatd.enable [
+        ++ lib.optionals (config.services.seatd.enable or false) [
           config.services.seatd.group
         ];
       };

@@ -81,12 +81,12 @@ in
     services.sddm.settings = {
       General = {
         HaltCommand =
-          if config.services.elogind.enable then
+          if config.services.elogind.enable or false then
             "/run/current-system/sw/bin/loginctl poweroff"
           else
             "${config.providers.privileges.command} /run/current-system/sw/bin/poweroff";
         RebootCommand =
-          if config.services.elogind.enable then
+          if config.services.elogind.enable or false then
             "/run/current-system/sw/bin/loginctl reboot"
           else
             "${config.providers.privileges.command} /run/current-system/sw/bin/reboot";
@@ -135,7 +135,7 @@ in
       "/share/sddm"
     ];
 
-    providers.privileges.rules = lib.mkIf config.services.seatd.enable [
+    providers.privileges.rules = lib.mkIf (config.services.seatd.enable or false) [
       {
         command = "/run/current-system/sw/bin/reboot";
         users = [ "sddm" ];

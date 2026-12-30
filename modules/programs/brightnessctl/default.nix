@@ -36,19 +36,19 @@ in
     package = lib.mkOption {
       type = lib.types.package;
       default = package.override {
-        logindSupport = config.services.elogind.enable;
+        logindSupport = config.services.elogind.enable or false;
         udevSupport = config.providers.devices.readsUdevRules;
         inherit (cfg) ledGroup;
 
-        systemdLibs = config.services.elogind.package;
+        systemdLibs = config.services.elogind.package or pkgs.elogind;
       };
       defaultText = lib.literalExpression ''
         pkgs.brightnessctl.override {
-          logindSupport = config.services.elogind.enable;
+          logindSupport = config.services.elogind.enable or false;
           udevSupport = config.providers.devices.readsUdevRules;
           inherit (config.programs.brightnessctl) ledGroup;
 
-          systemdLibs = config.services.elogind.package;
+          systemdLibs = config.services.elogind.package or pkgs.elogind;
         }
       '';
       description = ''

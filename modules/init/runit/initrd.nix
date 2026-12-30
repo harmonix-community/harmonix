@@ -17,7 +17,7 @@ let
 
   units = hlib.backends.initrdUnits {
     inherit (cfg) failureCommand;
-    # the run script latches a oneshot once its command returns, which would start its dependants
+    # the rescue may exit successfully, which would latch the oneshot and start its dependants
     hold = true;
   } (lib.filterAttrs (_: u: u.enable) cfg.units);
 

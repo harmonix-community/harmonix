@@ -1,11 +1,8 @@
 #!/bin/sh
-# POSIX compliant port of https://github.com/murdoa/finix-rk3506/blob/main/modules/setup-etc.sh
+# Links /etc to a configuration's etc tree through /etc/static, as NixOS's setup-etc.pl does,
+# without perl.
 #
-# Drop-in replacement for setup-etc.pl — eliminates perl (~51 MiB) from the
-# system closure. Implements the same /etc/static symlink management logic.
-#
-# Deliberately avoids set -e: individual failures (stale symlinks, permission
-# issues) should not abort the entire /etc setup.
+# No `set -e`: one failed entry (a stale link, a permission error) should not stop the rest.
 
 etc="$1"
 shift
@@ -16,13 +13,13 @@ if [ -z "$etc" ]; then
   exit 1
 fi
 
-# Ensure /tmp exists for mktemp (specialfs activation runs after us).
+# mktemp needs /tmp
 mkdir -p /tmp
 
 # TMPDIR may leak in from outside the chroot (e.g. nixos-install sets it before chrooting into /mnt) pointing mktemp at a path that doesn't exist
 unset TMPDIR
 
-# Atomically update /etc/static to point at current configuration's etc.
+# Point /etc/static at this configuration's etc.
 ln -sfn "$etc" "$static"
 
 # Remove dangling symlinks that point to a previous /etc/static.
@@ -52,8 +49,8 @@ etc_dirs="$(mktemp)"
 
 find "$etc" -mindepth 1 >"$etc_dirs"
 
-# For every file in the etc tree, create a corresponding symlink in /etc.
-# Use process substitution to avoid subshell issues with pipes.
+# For every file in the etc tree, create a corresponding symlink in /etc. Read from a file, not
+# a pipe, so the loop runs in this shell and its writes stay visible.
 while IFS= read -r entry; do
   fn="${entry#"${etc}"/}"
   [ -n "$fn" ] || continue
@@ -109,7 +106,6 @@ while [ "$#" != "0" ]; do
     continue
   fi
 
-  # dry running for testing
   if ! grep -qxF "$1" "$created_tmp" 2>/dev/null; then
     echo "removing obsolete file '/etc/$1'..." >&2
     rm -f "/etc/$1"

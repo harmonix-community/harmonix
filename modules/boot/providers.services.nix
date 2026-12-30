@@ -5,37 +5,29 @@
   lib,
   ...
 }:
+let
+  coreutils = config.programs.coreutils.package;
+  inherit (pkgs) util-linux;
+in
 {
   config = {
     providers.services.units.remount-nix-store = {
       description = "remount the nix store in read only mode";
 
-      # no requires: the initrd already mounted the store
+      # no requires: the store is mounted before any unit runs
 
-      type.oneshot.command = pkgs.writeShellScript "remount-nix-store" ''
-        export PATH=${
-          lib.makeBinPath [
-            config.programs.coreutils.package
+      type.oneshot.command = pkgs.writeScript "remount-nix-store" ''
+        #!${lib.getExe pkgs.dash}
 
-            # for `grep`
-            pkgs.gnugrep
+        # The group is nixbld's gid, as users may not exist yet. Quiet, so a read-only store
+        # such as squashfs is not an error.
+        ${coreutils}/bin/chown -f 0:30000 /nix/store
+        ${coreutils}/bin/chmod -f 1775 /nix/store
 
-            pkgs.util-linux
-          ]
-        }:$PATH
-
-        # Make /nix/store a read-only bind mount to enforce immutability of
-        # the Nix store.  Note that we can't use "chown root:nixbld" here
-        # because users/groups might not exist yet.
-        # Silence chown/chmod to fail gracefully on a readonly filesystem
-        # like squashfs.
-        chown -f 0:30000 /nix/store
-        chmod -f 1775 /nix/store
-
-        # `grep`, not `[[ =~ ]]`: the backend may run this with any POSIX shell
-        if ! findmnt --noheadings --output OPTIONS /nix/store | grep -qE '(^|,)ro(,|$)'; then
-          # not under `set -e`: a store that cannot be made read-only should not stop the boot
-          if ! mount --bind /nix/store /nix/store || ! mount -o remount,ro,bind /nix/store; then
+        if ! ${util-linux}/bin/findmnt -n -O ro /nix/store >/dev/null; then
+          # a store that cannot be made read-only should not stop the boot
+          if ! ${util-linux}/bin/mount --bind /nix/store /nix/store ||
+            ! ${util-linux}/bin/mount -o remount,ro,bind /nix/store; then
             echo "remount-nix-store: could not make /nix/store read-only; continuing" >&2
           fi
         fi

@@ -11,7 +11,7 @@ let
   # the users whose trees dinit supervises
   dinitUsers = cfg.user.usersOf "dinit";
 
-  dinitLib = import ./services.nix { inherit pkgs lib hlib; };
+  dinitLib = import ./tree.nix { inherit pkgs lib hlib; };
   inherit (dinitLib) settingsFormat unitFile;
 
   # The running generation's fingerprints, seeded at boot. Not in /etc, which a switch rewrites
@@ -125,20 +125,6 @@ let
 
 in
 {
-  options.init.dinit.enable = lib.mkOption {
-    type = lib.types.bool;
-    default = false;
-    example = true;
-    description = ''
-      Whether to boot dinit as PID 1. Sets {option}`providers.services.backend` to `dinit` by
-      default.
-    '';
-  };
-
-  options.init.dinit.userSupervisor = hlib.backends.userSupervisorOptions "dinit" {
-    supervisor = "a dinit";
-  };
-
   options.providers.services = {
     backend = lib.mkOption {
       type = lib.types.enum [ "dinit" ];
@@ -151,14 +137,6 @@ in
   };
 
   config = lib.mkMerge [
-    (lib.mkIf config.init.dinit.enable {
-      providers.services.backend = lib.mkDefault "dinit";
-    })
-
-    (lib.mkIf config.init.dinit.userSupervisor.enable {
-      providers.services.user.backend = lib.mkDefault "dinit";
-    })
-
     (lib.mkIf (cfg.backend == "dinit") {
       providers.services.supportedFeatures = {
         startTimeout = true;
@@ -382,10 +360,6 @@ in
           "boot"
         ];
       };
-
-      providers.services.users = lib.genAttrs config.init.dinit.userSupervisor.users (_: {
-        backend = lib.mkDefault "dinit";
-      });
 
       environment.etc = lib.concatMapAttrs userFiles dinitUsers;
 
