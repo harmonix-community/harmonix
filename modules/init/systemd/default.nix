@@ -30,14 +30,14 @@
 
     standardOutput = lib.mkOption {
       type = lib.types.str;
-      default = "kmsg";
+      default = "file:/dev/kmsg";
       example = "null";
       description = ''
-        `StandardOutput=` and `StandardError=` for generated units.
+        `StandardOutput=` and `StandardError=` for generated units, when they have no logger.
 
-        Defaults to `kmsg` (read with `dmesg`), since there is no journald. Output is subject
-        to the kernel's rate limit. Any value {manpage}`systemd.exec(5)` accepts works,
-        e.g. `null` to discard.
+        Defaults to the kernel log (read with `dmesg`), written directly: systemd's own `kmsg`
+        goes through journald, which is not there. Output is subject to the kernel's rate
+        limit. Any value {manpage}`systemd.exec(5)` accepts works, e.g. `null` to discard.
       '';
     };
 
