@@ -133,6 +133,13 @@ in
         exit $_status
       '';
 
+    # Before the init starts: openrc and finit use /var/run as soon as they run, before
+    # tmpfiles-setup makes the same link.
+    system.activation.scripts.specialfs = ''
+      mkdir -p /run /tmp /var
+      ln -sfn /run /var/run
+    '';
+
     system.activation.path = map lib.getBin [
       config.programs.coreutils.package
       pkgs.gnugrep
