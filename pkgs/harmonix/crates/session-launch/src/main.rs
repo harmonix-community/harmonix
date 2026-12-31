@@ -11,7 +11,8 @@
 //   4. run `--session-env` until it succeeds, which is readiness, and export what it prints
 //      (e.g. the wayland socket)
 //   5. start the supervisor, which inherits all of that and passes it to its units
-//   6. wait for the payload, then stop the tree, then the bus
+//   6. wait for the payload, then stop the tree, then the bus, then kill what is left in the
+//      user's cgroups
 
 use std::collections::BTreeMap;
 use std::env;
@@ -43,6 +44,9 @@ const DRAIN_GRACE: u32 = 10;
 
 /// the writing end of the pipe to the `--log` logger, if any. `warn` writes here too.
 static LOG: Mutex<Option<PipeWriter>> = Mutex::new(None);
+
+/// the session's cgroup, cleared when it ends; see `session_cgroup`
+static SESSION: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 /// the last of SIGHUP, SIGINT and SIGTERM this process received and has not yet passed on
 static PENDING: AtomicI32 = AtomicI32::new(0);
@@ -513,6 +517,46 @@ fn stop_supervisor(config: &Config, user: &UserConfig, name: &str, child: &mut C
     reap_within_grace(child, &format!("the supervisor for {name}"));
 }
 
+/// This session's cgroup, if the login put it in `user/<name>/session-<pid>`
+/// (modules/providers/services/users.nix). Its units' cgroups are its siblings.
+fn session_cgroup(user: &str) -> Option<PathBuf> {
+    let own = fs::read_to_string("/proc/self/cgroup").ok()?;
+    let path = own.lines().find_map(|line| line.strip_prefix("0::"))?;
+    path.starts_with(&format!("/user/{user}/session-"))
+        .then(|| PathBuf::from(format!("/sys/fs/cgroup{path}")))
+}
+
+/// Kill whatever the user's units left behind: every cgroup beside the session's that is not a
+/// session itself. A supervisor that exits leaving its services running (runsvdir on TERM)
+/// takes them with it this way.
+fn clear_unit_cgroups(session: &Path) {
+    let Some(entries) = session.parent().and_then(|dir| fs::read_dir(dir).ok()) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let kill = entry.path().join("cgroup.kill");
+        if entry.file_name().to_string_lossy().starts_with("session-") || !kill.exists() {
+            continue;
+        }
+        if let Err(error) = fs::write(&kill, "1") {
+            warn!("could not kill {}: {error}", entry.path().display());
+        }
+    }
+}
+
+/// Kill everything left in the session's own cgroup but this process: what the payload or the
+/// bus started and left running.
+fn clear_session(config: &Config, session: &Path) {
+    let me = std::process::id().to_string();
+    let Ok(procs) = fs::read_to_string(session.join("cgroup.procs")) else {
+        return;
+    };
+    let rest: Vec<&str> = procs.lines().filter(|pid| *pid != me).collect();
+    if !rest.is_empty() {
+        let _ = Command::new(&config.kill).arg("-KILL").args(&rest).status();
+    }
+}
+
 /// stdout and stderr for a child: the logger's pipe with `--log`, otherwise inherited.
 fn output() -> (Stdio, Stdio) {
     let clone = || {
@@ -622,6 +666,11 @@ fn finish(
         }
     }
 
+    // nothing of the session outlives it, the logger included once it has had its time
+    if let Some(session) = SESSION.lock().ok().and_then(|s| s.clone()) {
+        clear_session(config, &session);
+    }
+
     std::process::exit(status);
 }
 
@@ -638,6 +687,10 @@ fn main() {
     };
 
     let user = config.users.get(&args.user);
+
+    if let Ok(mut session) = SESSION.lock() {
+        *session = session_cgroup(&args.user);
+    }
 
     // before anything else starts, so this program's own warnings go to the log too
     let mut logger = match (&args.log, user.and_then(|user| user.log.as_deref())) {
@@ -708,6 +761,10 @@ fn main() {
     // the session is over; stop the tree
     if let (Some(user), Some(child)) = (user, supervisor.as_mut()) {
         stop_supervisor(&config, user, &args.user, child);
+
+        if let Some(session) = SESSION.lock().ok().and_then(|s| s.clone()) {
+            clear_unit_cgroups(&session);
+        }
     }
 
     finish(&config, bus.as_mut(), logger.as_mut(), status);

@@ -173,4 +173,32 @@ in
     fi
   '';
 
+  # Puts a session in user/<name>/session-<pid> and hands user/<name> to the user, so their
+  # supervisor can make its units' cgroups there. Run as root: from PAM (pam_exec, session
+  # phase), which moves the process logging in, or as `<this> <user> <command>...`, which moves
+  # itself and runs the command.
+  sessionCgroup = pkgs.writeScript "harmonix-session-cgroup" ''
+    #!${pkgs.runtimeShell}
+    if [ -n "$PAM_USER" ]; then
+      [ "$PAM_TYPE" = open_session ] || exit 0
+      user=$PAM_USER
+      pid=$PPID
+    else
+      user=$1
+      pid=$$
+      shift
+    fi
+    if [ -w ${root}/user/cgroup.procs ]; then
+      cg=${root}/user/$user
+      ${coreutils "mkdir"} -p "$cg/session-$pid"
+      (cd "$cg" && ${coreutils "chown"} "$user" ${delegated})
+      for c in $(${coreutils "cat"} ${root}/user/cgroup.subtree_control); do
+        echo "+$c" > "$cg/cgroup.subtree_control" 2>/dev/null
+      done
+      ${coreutils "chown"} "$user" "$cg/session-$pid" "$cg/session-$pid/cgroup.procs"
+      echo "$pid" > "$cg/session-$pid/cgroup.procs" ||
+        echo "harmonix: cannot enter $cg/session-$pid" >&2
+    fi
+    [ -n "$PAM_USER" ] || exec "$@"
+  '';
 }

@@ -1075,7 +1075,17 @@ in
 
     # poweroff/reboot/halt for the selected backend. hiPrio wins over other inits' binaries
     # of the same name.
-    environment.systemPackages = [ (lib.hiPrio shutdownPackage) ];
+    environment.systemPackages = [
+      (lib.hiPrio shutdownPackage)
+    ]
+    # what PAM runs at login (hlib.services.pamCgroupSession), for logins that do not go
+    # through PAM: `harmonix-session-cgroup <user> <command>...`, as root
+    ++ lib.optional (cfg.supportedFeatures.cgroups && !cfg.features.native.cgroups) (
+      pkgs.runCommand "harmonix-session-cgroup" { } ''
+        mkdir -p $out/bin
+        ln -s ${hlib.emulation.sessionCgroup} $out/bin/harmonix-session-cgroup
+      ''
+    );
 
     warnings =
       lib.optionals (cfg.units != { } && cfg.backend == "none") [
