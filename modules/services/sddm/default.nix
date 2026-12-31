@@ -182,6 +182,7 @@ in
         session  required       pam_succeed_if.so audit quiet_success user = sddm
         session  required       pam_env.so conffile=/etc/security/pam_env.conf readenv=0
         ${hlib.services.pamRundirSession}
+        ${hlib.services.pamCgroupSession}
         session  optional       pam_keyinit.so force revoke
         session  optional       pam_permit.so
         session  required       pam_limits.so conf=/etc/security/limits.conf

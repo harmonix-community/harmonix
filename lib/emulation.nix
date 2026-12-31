@@ -24,6 +24,9 @@ let
 
   root = "/sys/fs/cgroup";
 
+  # system units' pids, by cgroup path, for `stop` where there is no cgroup
+  pidDir = "/run/harmonix-cgroup";
+
   # what a user must own of a cgroup to manage its subtree (cgroup v2 delegation)
   delegated = ". cgroup.procs cgroup.subtree_control cgroup.threads";
 
@@ -55,10 +58,16 @@ let
 
   # For an init with no hook after its unit exits (dinit's stop-command): asks everything in
   # the cgroup at $1 to stop, gives it $2 seconds, then kills what is left.
+  #
+  # Without the cgroup (no cgroup2), only the main process is asked, by the pid `join` wrote:
+  # what dinit's own stop would have done.
   stop = pkgs.writeScript "harmonix-cgroup-stop" ''
     #!${pkgs.runtimeShell}
     cg=${root}/$1
-    [ -e "$cg/cgroup.procs" ] || exit 0
+    if ! [ -e ${root}/cgroup.controllers ] || ! [ -e "$cg/cgroup.procs" ]; then
+      pid=$(${coreutils "cat"} ${pidDir}/$1.pid 2>/dev/null) && kill -TERM "$pid" 2>/dev/null
+      exit 0
+    fi
     while read -r pid; do
       kill -TERM "$pid" 2>/dev/null
     done < "$cg/cgroup.procs"
@@ -85,14 +94,25 @@ let
       "user/${user}/${name}";
 
   # moves this shell into the cgroup at `path`, made with the unit's settings
+  #
+  # Only where the parent is a cgroup this process may move into: without cgroup2, or in a
+  # session that did not go through PAM, the unit runs where it is, quietly. A system unit's
+  # pid is also written down, for `stop` to fall back on.
   join = path: unit: ''
-    cg=${root}/${path}
-    ${coreutils "mkdir"} -p "$cg"
-    ${writeSettings unit.cgroup.settings}${
-      lib.optionalString (unit.cgroup.delegate && unit.user != null) ''
-        (cd "$cg" && ${coreutils "chown"} ${unit.user} ${delegated})
+    ${
+      lib.optionalString (!lib.hasPrefix "user/" path) ''
+        ${coreutils "mkdir"} -p ${pidDir}/${dirOf path} 2>/dev/null &&
+          echo $$ > ${pidDir}/${path}.pid
       ''
-    }echo $$ > "$cg/cgroup.procs" || echo "harmonix: cannot enter $cg" >&2
+    }if [ -w ${root}/${dirOf path}/cgroup.procs ]; then
+      cg=${root}/${path}
+      ${coreutils "mkdir"} -p "$cg"
+      ${writeSettings unit.cgroup.settings}${
+        lib.optionalString (unit.cgroup.delegate && unit.user != null) ''
+          (cd "$cg" && ${coreutils "chown"} ${unit.user} ${delegated})
+        ''
+      }echo $$ > "$cg/cgroup.procs" || echo "harmonix: cannot enter $cg" >&2
+    fi
   '';
 in
 {

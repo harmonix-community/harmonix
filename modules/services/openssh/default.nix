@@ -337,6 +337,7 @@ in
         session required pam_unix.so debug # unix (order 10200)
 
         ${hlib.services.pamRundirSession}
+        ${hlib.services.pamCgroupSession}
 
         session required pam_loginuid.so debug # loginuid (order 10300)
         session required pam_limits.so conf=/etc/security/limits.conf
