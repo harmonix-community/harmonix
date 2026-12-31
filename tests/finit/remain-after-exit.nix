@@ -48,7 +48,7 @@
           text = ''
             task multi-runlevel {
               command = "${script "multi-rl-start" ''
-                echo "multi-runlevel started in rl $(cat /run/finit/runlevel 2>/dev/null || echo unknown)" > /run/remain-test/multi-rl
+                echo "multi-runlevel started in rl $(${pkgs.coreutils}/bin/cat /run/finit/runlevel 2>/dev/null || echo unknown)" > /run/remain-test/multi-rl
               ''}"
               description = "Multi-runlevel remain task"
               exec-stop-post = "${script "multi-rl-stop" ''
@@ -67,7 +67,7 @@
             service dependent-service {
               command = "${script "dependent-service" ''
                 echo "dependent service started" > /run/remain-test/dependent
-                exec sleep infinity
+                exec ${pkgs.coreutils}/bin/sleep infinity
               ''}"
               conditions = { "task/test-remain/success" }
               description = "Service depending on remain task"

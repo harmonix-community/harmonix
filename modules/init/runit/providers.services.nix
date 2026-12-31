@@ -84,6 +84,7 @@ let
     toString (
       pkgs.writeShellScript "runit-user-supervisor-${user}" ''
         set -e
+        inherited=''${PATH-}
         export PATH=${
           lib.makeBinPath [
             pkgs.coreutils
@@ -125,6 +126,8 @@ let
         )}
 
         # no `-P`: run scripts already use setsid
+        # units inherit this PATH: runit only, which runsvdir needs to exec runsv
+        export PATH=${lib.makeBinPath [ pkgs.runit ]}''${inherited:+:$inherited}
         exec ${pkgs.runit}/bin/runsvdir ${userScanDir user}
       ''
     );
@@ -209,6 +212,7 @@ in
         # which agetty needs for a controlling terminal.
         child = toString (
           pkgs.writeShellScript "runit-child" ''
+            inherited=''${PATH-}
             export PATH=${
               lib.makeBinPath [
                 pkgs.coreutils
@@ -219,6 +223,8 @@ in
             rm -rf ${systemScanDir}
             cp -rL ${serviceDir} ${systemScanDir}
             chmod -R u+w ${systemScanDir}
+            # units inherit this PATH: runit only, which runsvdir needs to exec runsv
+            export PATH=${lib.makeBinPath [ pkgs.runit ]}''${inherited:+:$inherited}
             exec runsvdir -P ${systemScanDir}
           ''
         );

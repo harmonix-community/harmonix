@@ -53,10 +53,12 @@
           requires = [ ];
         };
 
-        # `path` goes ahead of finit.conf's PATH rather than replacing it, so `hello` and
-        # coreutils both resolve by name
+        # `path` is where a unit's tools come from: finit.conf's PATH has only finit's own
         with-path = {
-          path = [ pkgs.hello ];
+          path = [
+            pkgs.hello
+            pkgs.coreutils
+          ];
           type.oneshot.command = pkgs.writeShellScript "with-path" ''
             mkdir -p /run/svc-test
             hello | tr a-z A-Z > /run/svc-test/with-path.ran

@@ -116,6 +116,7 @@ in
           # https://github.com/coastalwhite/lemurs/issues/166
           session optional pam_loginuid.so # loginuid (order 10300)
           ${hlib.services.pamRundirSession}
+          ${hlib.services.pamCgroupSession}
           session required ${pkgs.util-linux.lastlog}/lib/security/pam_lastlog2.so silent # lastlog (order 10700)
           session required pam_limits.so conf=/etc/security/limits.conf
         '';

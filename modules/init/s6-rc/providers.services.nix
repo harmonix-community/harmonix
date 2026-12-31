@@ -90,6 +90,7 @@ let
     toString (
       pkgs.writeShellScript "s6-rc-user-supervisor-${user}" ''
         set -e
+        inherited=''${PATH-}
         export PATH=${
           lib.makeBinPath [
             pkgs.coreutils
@@ -128,6 +129,8 @@ let
           s6-rc -l ${userLive user} -up change everything
         ) &
 
+        # units inherit this PATH: s6 and s6-rc only, which the scanner and oneshot runner exec
+        export PATH=${supervisorPath}''${inherited:+:$inherited}
         exec s6-svscan -d 3 ${userScanDir user} 3>"$ready"
       ''
     );
@@ -187,6 +190,12 @@ let
 
   # ---- under PID 1 ----
 
+  # what units inherit from the scanner
+  supervisorPath = lib.makeBinPath [
+    hlib.packages.s6.s6
+    s6rc
+  ];
+
   path = lib.makeBinPath [
     pkgs.coreutils
     hlib.packages.s6.s6
@@ -198,6 +207,7 @@ let
   # the scanner reports readiness through a fifo.
   child = pkgs.writeShellScript "s6-rc-child" ''
     set -e
+    inherited=''${PATH-}
     export PATH=${path}:$PATH
 
     rm -rf ${live} ${scanDir}
@@ -213,6 +223,8 @@ let
       exec s6-rc -l ${live} -v2 -up change everything
     ) &
 
+    # units inherit this PATH: s6 and s6-rc only, which the scanner and oneshot runner exec
+    export PATH=${supervisorPath}''${inherited:+:$inherited}
     exec s6-svscan -d 3 ${scanDir} 3>"$ready"
   '';
 

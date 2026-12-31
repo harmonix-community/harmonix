@@ -11,8 +11,10 @@ let
 
   inherit (hlib.units) kindOf variantOf;
 
-  # the inherited PATH is not guaranteed
-  coreutilsPath = "export PATH=${lib.makeBinPath [ pkgs.coreutils ]}:\${PATH:-}";
+  # the inherited PATH is not guaranteed. `inherited` keeps it, for perpd's services
+  coreutilsPath = "inherited=\${PATH-}; export PATH=${lib.makeBinPath [ pkgs.coreutils ]}:\${PATH:-}";
+  touch = lib.getExe' pkgs.coreutils "touch";
+  rm = lib.getExe' pkgs.coreutils "rm";
 
   # runs the command as the unit's user and group, through a shell: commands are command lines
   runAs =
@@ -64,11 +66,11 @@ let
               null;
         in
         pkgs.writeShellScript "perp-${name}-rc.main" ''
-          ${coreutilsPath}
+          # absolute paths, not coreutils on PATH: the unit would inherit it
           case "$1" in
           start)
             ${lib.optionalString (logCommands.${name} != null) "exec 2>&1"}
-            rm -f ${latch}
+            ${rm} -f ${latch}
             ${lib.concatMapStrings (dep: hlib.readiness.waitForPath "${latchDir}/${dep}.ready") unit.requires}
             ${lib.optionalString (unit.path != [ ]) "export PATH=${lib.makeBinPath unit.path}:$PATH"}
             ${lib.concatStrings (
@@ -78,24 +80,24 @@ let
               if kind == "oneshot" then
                 ''
                   # latched on success only, so a failed oneshot holds its dependents
-                  ${enter}${commandOf unit} && touch ${latch}
+                  ${enter}${commandOf unit} && ${touch} ${latch}
                 ''
               else if readiness == null then
                 ''
                   # fork readiness: up once started
-                  touch ${latch}
+                  ${touch} ${latch}
                   exec ${enter}${commandOf unit}
                 ''
               else
                 ''
                   # waitFor readiness: wait beside the service, latch on success
-                  ( ${readiness} && touch ${latch} ) &
+                  ( ${readiness} && ${touch} ${latch} ) &
                   exec ${enter}${commandOf unit}
                 ''
             }
             ;;
           reset)
-            ${lib.optionalString (kind == "service") "rm -f ${latch}"}
+            ${lib.optionalString (kind == "service") "${rm} -f ${latch}"}
             ${lib.optionalString (kill != null) "# what the unit left behind dies with it\n${kill}"}
             ;;
           esac
@@ -136,6 +138,8 @@ let
         mkdir -p ${latchDir}
         ln -sfn ${control} ${base}/.control
         for d in ${base}/*/; do chmod +t "$d"; done
+        # services inherit this PATH, and nothing of coreutilsPath
+        if [ -n "$inherited" ]; then export PATH="$inherited"; else unset PATH; fi
         exec ${bin "perpd"} ${base}
       '';
 

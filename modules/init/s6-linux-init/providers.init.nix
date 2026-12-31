@@ -40,8 +40,8 @@ let
 
   tree = initLib.treeFor {
     inherit skeleton;
+    # PID 1's PATH, which every service inherits: s6 only, for s6-svscan to exec s6-supervise
     path = [
-      pkgs.coreutils
       hlib.packages.s6.s6
     ];
   };
