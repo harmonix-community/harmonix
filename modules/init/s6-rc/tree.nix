@@ -4,6 +4,9 @@
   pkgs,
   lib,
   hlib,
+  # the prefix that runs a unit as its user and group (hlib.emulation.group), or null to use
+  # s6-setuidgid, which takes a user only
+  switchUser ? null,
 }:
 let
   inherit (hlib.units) kindOf variantOf readinessOf;
@@ -43,9 +46,15 @@ let
           exec 3>&-
         ''
       }exec ${
-        lib.optionalString (
-          unit.user != null
-        ) "${lib.getExe' hlib.packages.s6.s6 "s6-setuidgid"} ${unit.user} "
+        let
+          prefix = if switchUser == null then null else switchUser unit;
+        in
+        if unit.user == null then
+          ""
+        else if prefix != null then
+          prefix
+        else
+          "${lib.getExe' hlib.packages.s6.s6 "s6-setuidgid"} ${unit.user} "
       }${commandOf unit}${
         # s6 readiness: append the daemon's flag with fd 3 (services only)
         lib.optionalString (

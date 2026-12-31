@@ -115,6 +115,7 @@ let
     dinitLib.servicesFor {
       units = enabled;
       logCommands = cfg.log.commands;
+      switchUser = if cfg.emulate.group then hlib.emulation.group else null;
 
       # units that require nothing depend on the latch
       extra = _: unit: lib.optionalAttrs (unit.requires == [ ]) { depends-on = [ latchName ]; };
@@ -157,6 +158,9 @@ in
       };
 
       # harmonix's probes, through hlib.readiness.scriptFor
+      # setpriv, through hlib.emulation.group
+      providers.services.features.emulated.group = true;
+
       providers.services.features.emulated.readiness = [
         "waitFor.socket"
         "waitFor.path"

@@ -16,6 +16,13 @@ let
 
   inherit (import ./tree.nix { inherit pkgs lib hlib; }) databaseFor;
 
+  # the system's units switch user and group through setpriv, when that emulation is on
+  systemDatabaseFor =
+    (import ./tree.nix {
+      inherit pkgs lib hlib;
+      switchUser = if cfg.emulate.group then hlib.emulation.group else null;
+    }).databaseFor;
+
   # Shutdown units are left out of the database, which is started whole at boot. rc.shutdown
   # runs them.
   bootSide = hlib.shutdown.bootSideOf cfg.units;
@@ -34,7 +41,7 @@ let
     done
   '';
 
-  database = databaseFor "system" bootSide cfg.log.commands;
+  database = systemDatabaseFor "system" bootSide cfg.log.commands;
 
   live = "/run/s6-rc";
 
@@ -264,6 +271,9 @@ in
       };
 
       # harmonix's probes, through hlib.readiness.scriptFor
+      # setpriv, through hlib.emulation.group
+      providers.services.features.emulated.group = true;
+
       providers.services.features.emulated.readiness = [
         "waitFor.socket"
         "waitFor.path"
