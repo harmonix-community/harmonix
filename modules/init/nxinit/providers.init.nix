@@ -29,19 +29,15 @@ in
 
   config = lib.mkMerge [
     (lib.mkIf (config.providers.init.backend == "nxinit") {
-      assertions = [ rc.assertion ];
+      assertions = [
+        rc.assertion
+        rc.childAssertion
+      ];
 
       providers.init.exec = [ (lib.getExe' nxinit' "nxinit") ];
 
-      # /dev/fd: nxinit execs through a file descriptor, so a script interpreter is handed
-      # /dev/fd/N. udev creates /dev/fd only later, so harmonix-init links it before the exec. Not
-      # needed once rc.init is an ELF.
-      #
-      # nxinit mounts nothing, so harmonix-init mounts these.
-      providers.services.initPaths = {
-        "/dev/fd".symlink.target = "/proc/self/fd";
-      }
-      // hlib.backends.bareInitPaths;
+      # nxinit mounts nothing, so harmonix-init mounts these
+      providers.services.initPaths = hlib.backends.bareInitPaths;
 
       # Shutdown is a signal to pid 1; nxinit then runs rc.shutdown.
       providers.init.shutdownCommands =
@@ -49,8 +45,8 @@ in
           signal =
             sig:
             toString (
-              pkgs.writeShellScript "nxinit-${sig}" ''
-                exec ${lib.getExe' pkgs.coreutils "kill"} -s ${sig} 1
+              hlib.shell.write "nxinit-${sig}" ''
+                exec ${lib.getExe' pkgs.busybox "kill"} -s ${sig} 1
               ''
             );
         in

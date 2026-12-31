@@ -67,7 +67,7 @@ in
       ]
       ++ lib.optionals config.programs.xorg.enable or false [
         "--xsession-wrapper"
-        "${lib.getExe' config.programs.xinit "startx"} ${lib.getExe' config.programs.coreutils.package "env"}"
+        "${lib.getExe' config.programs.xinit "startx"} ${lib.getExe' pkgs.busybox "env"}"
       ];
 
     services.greetd.enable = true;

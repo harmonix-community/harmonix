@@ -21,7 +21,7 @@ in
       # the data directory; the server unit requires this one
       requires = [ "tmpfiles-setup" ];
 
-      type.oneshot.command = pkgs.writeShellApplication {
+      type.oneshot.command = hlib.shell.application {
         name = "mariadb-init.sh";
         runtimeInputs = [
           config.programs.coreutils.package

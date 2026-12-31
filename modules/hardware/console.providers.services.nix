@@ -49,7 +49,7 @@ in
       requires = [ ];
 
       # not fatal: a keymap the console rejects is reported, not a reason to stop booting
-      type.oneshot.command = pkgs.writeShellScript "loadkmap" ''
+      type.oneshot.command = hlib.shell.write "loadkmap" ''
         ${pkgs.busybox}/bin/loadkmap < ${cfg.binaryKeyMap} ||
           echo "loadkmap: could not load the console keymap; continuing" >&2
       '';
@@ -66,7 +66,7 @@ in
         requires = hlib.units.present [ "syslogd" ];
 
         # not fatal: many consoles have no VESA blanking
-        type.oneshot.command = pkgs.writeShellScript "setvesablank" ''
+        type.oneshot.command = hlib.shell.write "setvesablank" ''
           ${pkgs.kbd}/bin/setvesablank ${value} ||
             echo "setvesablank: this console does not support blanking; continuing" >&2
         '';
@@ -79,7 +79,7 @@ in
       requires = hlib.units.present [ "syslogd" ];
 
       # not fatal: a font the console rejects is reported, not a reason to stop booting
-      type.oneshot.command = pkgs.writeShellScript "console-setup" ''
+      type.oneshot.command = hlib.shell.write "console-setup" ''
         ${lib.optionalString (cfg.font != null) setfontCmd}
         ${colorsScript}
         exit 0

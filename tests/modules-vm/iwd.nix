@@ -16,6 +16,7 @@
   ...
 }:
 let
+  shell = import ../lib/shell.nix { inherit pkgs lib; };
   coreLib = import ../providers/core/lib.nix { inherit pkgs lib; };
 
   ssid = "harmonix-test";
@@ -55,7 +56,7 @@ in
       # so the generated main.conf, the resolvconf on its path and its place in the graph are
       # still the module's.
       providers.services.units.iwd.type.service.command = lib.mkForce (
-        pkgs.writeShellScript "iwd" ''
+        shell.write "iwd" ''
           # restart trigger: ${config.services.iwd.configFile}
           exec ${config.services.iwd.package}/libexec/iwd --nointerfaces=wlan1
         ''
@@ -72,11 +73,11 @@ in
         description = "an access point on the second radio";
         requires = [ "tmpfiles-setup" ];
 
-        type.service.command = pkgs.writeShellScript "access-point" ''
+        type.service.command = shell.write "access-point" ''
           export PATH=${
             lib.makeBinPath [
               pkgs.iproute2
-              pkgs.coreutils
+              pkgs.busybox
             ]
           }:$PATH
 
@@ -103,11 +104,11 @@ in
         requires = [ "access-point" ];
 
         type.service = {
-          command = pkgs.writeShellScript "ap-address" ''
+          command = shell.write "ap-address" ''
             export PATH=${
               lib.makeBinPath [
                 pkgs.iproute2
-                pkgs.coreutils
+                pkgs.busybox
               ]
             }:$PATH
 
@@ -121,9 +122,9 @@ in
 
           readiness = [
             {
-              waitFor.check.command = pkgs.writeShellScript "ap-address-ready" ''
+              waitFor.check.command = shell.write "ap-address-ready" ''
                 # an explicit PATH, because a readiness check runs with whatever environment the
-                # implementation gives it and that is not required to include coreutils. Without
+                # implementation gives it and that is not required to include sleep. Without
                 # this, `sleep` was simply not found: every iteration failed instantly, the
                 # bound below was spent in milliseconds, and the check reported "not ready"
                 # before the unit it is checking had assigned anything. dinit failed here while
@@ -132,8 +133,7 @@ in
                 export PATH=${
                   lib.makeBinPath [
                     pkgs.iproute2
-                    pkgs.coreutils
-                    pkgs.gnugrep
+                    pkgs.busybox
                   ]
                 }:$PATH
 
@@ -159,13 +159,15 @@ in
         # nothing in the tree creates that directory: dnsmasq died on "cannot open or create
         # lease file" on three of the four backends, and a machine whose access point cannot
         # write a lease has nothing to hand the station.
-        type.service.command = pkgs.writeShellScript "ap-dhcp" ''
-          exec ${lib.getExe pkgs.dnsmasq} --keep-in-foreground \
-            --interface=wlan1 --bind-interfaces \
-            --dhcp-leasefile=/run/dnsmasq.leases \
-            --dhcp-range=10.9.9.100,10.9.9.200,12h \
-            --dhcp-option=option:dns-server,10.9.9.1
-        '';
+        type.service.command = shell.wrap "ap-dhcp" [
+          (lib.getExe pkgs.dnsmasq)
+          "--keep-in-foreground"
+          "--interface=wlan1"
+          "--bind-interfaces"
+          "--dhcp-leasefile=/run/dnsmasq.leases"
+          "--dhcp-range=10.9.9.100,10.9.9.200,12h"
+          "--dhcp-option=option:dns-server,10.9.9.1"
+        ];
       };
 
       providers.services.units.booted = coreLib.bootedUnit config.providers.services.units;

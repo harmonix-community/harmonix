@@ -22,7 +22,7 @@ in
       type.service = hlib.s6Emulation {
         supported = config.providers.services.supportedFeatures.readiness;
         file = "/run/gardendevd.ready";
-        bin = "${pkgs.coreutils}/bin/";
+        bin = "${pkgs.busybox}/bin/";
         command = "${cfg.package}/bin/gardendevd " + lib.escapeShellArgs cfg.extraArgs;
       };
     };

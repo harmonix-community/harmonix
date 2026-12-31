@@ -43,7 +43,7 @@ in
         inherit command;
 
         # rereads the config of interfaces it manages; ones added over D-Bus are untouched
-        reload = "${lib.getExe' pkgs.procps "pkill"} -HUP -x wpa_supplicant";
+        reload = "${lib.getExe' pkgs.busybox "pkill"} -HUP -x wpa_supplicant";
 
         # up once it owns its bus name, so a network manager can use it
         readiness = lib.mkIf cfg.dbus {

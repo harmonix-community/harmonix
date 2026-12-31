@@ -13,13 +13,13 @@ let
   inherit (hlib.units) kindOf variantOf readinessOf;
 
   # run scripts get a bare environment, so commands are absolute paths
-  mkdir = lib.getExe' pkgs.coreutils "mkdir";
-  sleep = lib.getExe' pkgs.coreutils "sleep";
-  touch = lib.getExe' pkgs.coreutils "touch";
+  mkdir = lib.getExe' pkgs.busybox "mkdir";
+  sleep = lib.getExe' pkgs.busybox "sleep";
+  touch = lib.getExe' pkgs.busybox "touch";
 
   # runsv does not give a service its own session, which e.g. agetty needs for a controlling
   # terminal. `setsid` here does not fork.
-  setsid = "${pkgs.util-linux}/bin/setsid";
+  setsid = lib.getExe' pkgs.busybox "setsid";
 
   latch = latchDir: name: "${latchDir}/${name}.ready";
 
@@ -49,7 +49,7 @@ let
       v = variantOf unit;
       enter = lib.optionalString (cgroups != null) (hlib.emulation.cgroupEnter cgroups name unit);
     in
-    pkgs.writeShellScript "${name}-run" (
+    hlib.shell.write "${name}-run" (
       ''
         exec 2>&1
         ${lib.optionalString (unit.path != [ ]) "export PATH=${lib.makeBinPath unit.path}:\$PATH"}
@@ -107,14 +107,14 @@ let
             in
             lib.optionalString (kill != null) ''
               # what the unit leaves behind dies with it
-              ln -s ${pkgs.writeShellScript "${name}-finish" "exec ${kill}"} $out/${name}/finish
+              ln -s ${hlib.shell.write "${name}-finish" "exec ${kill}"} $out/${name}/finish
             ''
           }
           ${lib.optionalString ((logCommands.${name} or null) != null) ''
             mkdir -p $out/${name}/log
             # after the unit's requires, as its run script waits: one of them may mount where the
             # logger writes
-            ln -s ${pkgs.writeShellScript "${name}-log" ''
+            ln -s ${hlib.shell.write "${name}-log" ''
               ${mkdir} -p ${latchDir}
               ${waitFor latchDir unit}
               exec ${lib.escapeShellArgs logCommands.${name}}

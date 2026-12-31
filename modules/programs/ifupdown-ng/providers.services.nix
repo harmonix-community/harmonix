@@ -25,13 +25,13 @@ in
       ]
       ++ hlib.devices.upTo "settled";
 
-      type.oneshot.command = pkgs.writeShellScript "ifup" ''
+      type.oneshot.command = hlib.shell.write "ifup" ''
         ${lib.concatMapStrings (iface: ''
           # Wait for the interface's sysfs directory, bounded so a missing NIC does not stall
           # the boot.
-          for _ in $(${lib.getExe' pkgs.coreutils "seq"} 1 100); do
+          for _ in $(${lib.getExe' pkgs.busybox "seq"} 1 100); do
             [ -d /sys/class/net/${iface} ] && break
-            ${lib.getExe' pkgs.coreutils "sleep"} 0.1
+            ${lib.getExe' pkgs.busybox "sleep"} 0.1
           done
         '') cfg.auto}
         exec ${cfg.package}/bin/ifup -E ${cfg.package}/libexec/ifupdown-ng ${lib.escapeShellArgs cfg.extraArgs}
@@ -40,7 +40,7 @@ in
 
     providers.services.units.ifupdown-ng-down = {
       description = "bring down network interfaces";
-      type.shutdown.command = pkgs.writeShellScript "ifdown" ''
+      type.shutdown.command = hlib.shell.write "ifdown" ''
         ${cfg.package}/bin/ifdown -E ${cfg.package}/libexec/ifupdown-ng ${lib.escapeShellArgs cfg.extraArgs}
       '';
     };

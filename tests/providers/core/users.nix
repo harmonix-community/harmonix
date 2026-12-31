@@ -15,21 +15,22 @@
   ...
 }:
 let
+  shell = import ../../lib/shell.nix { inherit pkgs lib; };
   coreLib = import ./lib.nix { inherit pkgs lib; };
 
-  id = lib.getExe' pkgs.coreutils "id";
+  id = lib.getExe' pkgs.busybox "id";
 
   # writes down the user and group it is really running under, as `user:group`. `id` rather
   # than $USER, which is whatever the supervisor happened to export. A service then stays up.
   whoami =
     name: stay:
-    pkgs.writeShellScript "whoami-${name}" (
+    shell.write "whoami-${name}" (
       ''
         ${coreLib.preamble}
         echo "$(${id} -un):$(${id} -gn)" > ${coreLib.markerDir}/${name}.user
       ''
       + lib.optionalString stay ''
-        exec ${lib.getExe' pkgs.coreutils "sleep"} infinity
+        exec ${lib.getExe' pkgs.busybox "sleep"} infinity
       ''
     );
 in

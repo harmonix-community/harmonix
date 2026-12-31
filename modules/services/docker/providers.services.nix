@@ -31,7 +31,7 @@ in
         command = "${cfg.package}/bin/dockerd " + lib.escapeShellArgs cfg.extraArgs;
 
         # dockerd reloads on SIGHUP
-        reload = "${pkgs.procps}/bin/pkill -HUP -x dockerd";
+        reload = "${pkgs.busybox}/bin/pkill -HUP -x dockerd";
 
         # sd_notify where observable, otherwise ready once spawned
         readiness = [

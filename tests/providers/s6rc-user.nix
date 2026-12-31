@@ -19,6 +19,7 @@
     {
       pkgs,
       lib,
+      hlib,
       ...
     }:
     let
@@ -28,8 +29,8 @@
       # signals that shell, so the trap is what runs.
       daemon =
         name: marker:
-        pkgs.writeShellScript name ''
-          export PATH=${lib.makeBinPath [ pkgs.coreutils ]}:$PATH
+        hlib.shell.write name ''
+          export PATH=${lib.makeBinPath [ pkgs.busybox ]}:$PATH
           mkdir -p /run/svc-test
           id -un > /run/svc-test/${name}.user
 
@@ -62,9 +63,9 @@
       };
 
       providers.services.units.shared = {
-        type.oneshot.command = pkgs.writeShellScript "shared" ''
-          ${pkgs.coreutils}/bin/mkdir -p /run/svc-test
-          ${pkgs.coreutils}/bin/chmod 1777 /run/svc-test
+        type.oneshot.command = hlib.shell.write "shared" ''
+          ${pkgs.busybox}/bin/mkdir -p /run/svc-test
+          ${pkgs.busybox}/bin/chmod 1777 /run/svc-test
         '';
         requires = [ "tmpfiles-setup" ];
       };

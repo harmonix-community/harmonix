@@ -16,6 +16,7 @@
       pkgs,
       config,
       lib,
+      hlib,
       ...
     }:
     {
@@ -30,8 +31,8 @@
         marker = {
           description = "record that the graph ran";
           requires = [ "tmpfiles-setup" ];
-          path = [ config.programs.coreutils.package ];
-          type.oneshot.command = pkgs.writeShellScript "marker" ''
+          path = [ pkgs.busybox ];
+          type.oneshot.command = hlib.shell.write "marker" ''
             mkdir -p /run/svc-test
             touch /run/svc-test/marker.ran
           '';

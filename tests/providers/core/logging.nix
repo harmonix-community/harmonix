@@ -8,11 +8,12 @@
   ...
 }:
 let
+  shell = import ../../lib/shell.nix { inherit pkgs lib; };
   coreLib = import ./lib.nix { inherit pkgs lib; };
 
   talker =
     tag:
-    pkgs.writeShellScript "talker-${tag}" ''
+    shell.write "talker-${tag}" ''
       echo "${tag}-to-stdout"
       echo "${tag}-to-stderr" >&2
     '';
@@ -30,9 +31,9 @@ let
     providers.services.units = {
       # talks once it starts, then stays up
       chatty-service = {
-        type.service.command = pkgs.writeShellScript "chatty-service" ''
+        type.service.command = shell.write "chatty-service" ''
           ${talker "service"}
-          exec ${pkgs.coreutils}/bin/sleep infinity
+          exec ${pkgs.busybox}/bin/sleep infinity
         '';
         requires = [ "syslogd" ];
       };
@@ -49,9 +50,9 @@ let
     imports = [ base ];
 
     providers.services.units.chatty-newcomer = {
-      type.service.command = pkgs.writeShellScript "chatty-newcomer" ''
+      type.service.command = shell.write "chatty-newcomer" ''
         ${talker "newcomer"}
-        exec ${pkgs.coreutils}/bin/sleep infinity
+        exec ${pkgs.busybox}/bin/sleep infinity
       '';
       requires = [ "syslogd" ];
     };

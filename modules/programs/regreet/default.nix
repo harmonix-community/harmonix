@@ -152,7 +152,7 @@ in
         // lib.optionalAttrs config.programs.xorg.enable or false {
           x11_prefix = [
             (lib.getExe' config.programs.xinit.package "startx")
-            (lib.getExe' config.programs.coreutils.package "env")
+            (lib.getExe' pkgs.busybox "env")
           ];
         };
     };

@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -141,13 +142,12 @@ in
     '';
 
     system.activation.path = map lib.getBin [
-      config.programs.coreutils.package
-      pkgs.gnugrep
-      pkgs.findutils
       pkgs.getent
       pkgs.shadow
       pkgs.nettools # needed for hostname
       pkgs.util-linux # needed for mount and mountpoint
+      # last, so its mount and friends do not shadow the tools above
+      pkgs.busybox
     ];
 
     system.topLevel = checkAssertWarn (
@@ -198,10 +198,10 @@ in
             cp ${./switch-to-configuration.sh} $out/bin/switch-to-configuration
             substituteInPlace $out/bin/switch-to-configuration \
               --subst-var out \
-              --subst-var-by sh ${lib.getExe pkgs.dash} \
+              --subst-var-by sh ${hlib.shell.sh} \
               --subst-var-by distroId harmonix \
               --subst-var-by logger ${pkgs.util-linuxMinimal} \
-              --subst-var-by coreutils ${config.programs.coreutils.package} \
+              --subst-var-by busybox ${pkgs.busybox} \
               --subst-var-by installHook ${config.providers.bootloader.installHook} \
               --subst-var-by inhibitCheck ${config.system.build.checkSwitchInhibitors} \
               --subst-var-by servicesSwitch "${config.system.build.servicesSwitch}"

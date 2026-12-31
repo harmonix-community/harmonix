@@ -32,7 +32,7 @@ in
       ];
 
       # no timeout: `ntpd -q` retries until the clock is set. The rtc is written only on success.
-      type.oneshot.command = pkgs.writeShellScript "ntpdate" ''
+      type.oneshot.command = hlib.shell.write "ntpdate" ''
         ${bb "ntpd"} -n -q ${peers} || exit
         ${lib.optionalString cfg.writeRtc ''
           if [ -e /dev/rtc0 ] || [ -e /dev/rtc ]; then

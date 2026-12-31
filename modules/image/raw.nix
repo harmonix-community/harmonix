@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  hlib,
   pkgs,
   ...
 }:
@@ -103,12 +104,12 @@ let
         limine bios-install $img 1
       '';
 
-  growRootFs = pkgs.writeShellApplication {
+  growRootFs = hlib.shell.application {
     name = "grow-root-fs";
     runtimeInputs = [
-      config.programs.coreutils.package
       pkgs.util-linuxMinimal
       pkgs.e2fsprogs
+      pkgs.busybox
     ];
     text = ''
       rootLink=$(readlink -f /dev/disk/by-label/harmonix-root)
@@ -179,14 +180,14 @@ in
 
       providers.services.units.register-nix-store = {
         description = "register the Nix store and set the system profile";
-        type.oneshot.command = pkgs.writeShellScript "register-nix-store" ''
+        type.oneshot.command = hlib.shell.write "register-nix-store" ''
           # The manifest is removed after the first successful registration
           [ -e /nix-path-registration ] || exit 0
           ${lib.getExe' (config.services.nix-daemon.package or pkgs.nix) "nix-store"} \
             --load-db < /nix-path-registration \
-            && ${lib.getExe' config.programs.coreutils.package "rm"} -f /nix-path-registration
+            && ${lib.getExe' pkgs.busybox "rm"} -f /nix-path-registration
           ${lib.getExe' (config.services.nix-daemon.package or pkgs.nix) "nix-env"} \
-            -p /nix/var/nix/profiles/system --set "$(${lib.getExe' config.programs.coreutils.package "readlink"} -f /run/current-system)"
+            -p /nix/var/nix/profiles/system --set "$(${lib.getExe' pkgs.busybox "readlink"} -f /run/current-system)"
         '';
       };
 

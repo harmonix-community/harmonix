@@ -176,7 +176,7 @@ in
 
       providers.services.units.register-nix-store = {
         description = "register the Nix store from the iso image";
-        type.oneshot.command = pkgs.writeShellScript "register-nix-store" ''
+        type.oneshot.command = hlib.shell.write "register-nix-store" ''
           ${lib.getExe' (config.services.nix-daemon.package or pkgs.nix) "nix-store"} \
             --load-db < /nix/store/nix-path-registration
         '';

@@ -33,7 +33,7 @@ let
     ;
   inherit (hlib.units) kindOf;
   inherit (hlib.backends) userRoot;
-  rm = lib.getExe' pkgs.coreutils "rm";
+  rm = lib.getExe' pkgs.busybox "rm";
 
   # The running generation's runscripts. During a switch /etc/init.d already holds the new
   # generation, and lacks the scripts of removed units, which are needed to stop them.
@@ -139,13 +139,12 @@ let
   userSupervisor =
     user: u:
     toString (
-      pkgs.writeShellScript "openrc-user-supervisor-${user}" ''
+      hlib.shell.write "openrc-user-supervisor-${user}" ''
         inherited=''${PATH-}
         export PATH=${
           lib.makeBinPath [
-            pkgs.coreutils
-            pkgs.util-linux
             openrc
+            pkgs.busybox
           ]
         }:$PATH
 
@@ -160,8 +159,10 @@ let
         # the user's own home, not whatever HOME the session was started with
         export HOME=${lib.escapeShellArg config.users.users.${user}.home}
         export XDG_CONFIG_HOME=''${XDG_CONFIG_HOME:-$HOME/.config}
-        printf 'export XDG_RUNTIME_DIR=%q XDG_CONFIG_HOME=%q\n' \
-          "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME" > ${userEnv user}
+        # each value single-quoted, its own quotes escaped
+        quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\'''/g")"; }
+        printf 'export XDG_RUNTIME_DIR=%s XDG_CONFIG_HOME=%s\n' \
+          "$(quote "$XDG_RUNTIME_DIR")" "$(quote "$XDG_CONFIG_HOME")" > ${userEnv user}
 
         mkdir -p "$XDG_CONFIG_HOME"
         rm -rf "$XDG_CONFIG_HOME/rc"
@@ -179,7 +180,7 @@ let
 
         # openrc exits once the units are up; supervise-daemon keeps them running
         while :; do
-          ${lib.getExe' pkgs.coreutils "sleep"} infinity &
+          ${lib.getExe' pkgs.busybox "sleep"} infinity &
           wait $!
         done
       ''
@@ -189,8 +190,8 @@ let
   userCtl =
     user:
     toString (
-      pkgs.writeShellScript "openrc-user-ctl-${user}" ''
-        if [ "$(${lib.getExe' pkgs.coreutils "id"} -u)" = 0 ]; then
+      hlib.shell.write "openrc-user-ctl-${user}" ''
+        if [ "$(${lib.getExe' pkgs.busybox "id"} -u)" = 0 ]; then
           exec ${lib.getExe' pkgs.util-linux "runuser"} -u ${user} -- "$0" "$@"
         fi
         if [ ! -e ${userEnv user} ]; then
@@ -206,7 +207,7 @@ let
   userStatus =
     user: u:
     toString (
-      pkgs.writeShellScript "openrc-user-status-${user}" (
+      hlib.shell.write "openrc-user-status-${user}" (
         ''
           started=/nonexistent
           if [ -e ${userEnv user} ]; then
@@ -218,7 +219,7 @@ let
           lib.mapAttrsToList (name: unit: ''
             if [ -e "$started"/${name} ]; then
               printf '%s\t%s\n' ${lib.escapeShellArg name} ${
-                if kindOf unit == "oneshot" then "done" else "running"
+                if kindOf unit == "oneshot" then "'done'" else "running"
               }
             else
               printf '%s\tstopped\n' ${lib.escapeShellArg name}
@@ -289,11 +290,11 @@ in
       # supervise-daemon keeps the services running.
       providers.services.pid1.hosted = {
         child = toString (
-          pkgs.writeShellScript "openrc-child" ''
+          hlib.shell.write "openrc-child" ''
             for level in sysinit boot default; do
               ${openrc}/bin/openrc "$level" || echo "openrc: runlevel $level failed" >&2
             done
-            exec ${lib.getExe' pkgs.coreutils "sleep"} infinity
+            exec ${lib.getExe' pkgs.busybox "sleep"} infinity
           ''
         );
 
@@ -349,12 +350,12 @@ in
 
       # A unit is running if it is in /run/openrc/started. Units not started report `stopped`.
       providers.services.ctl.status = toString (
-        pkgs.writeShellScript "openrc-status" (
+        hlib.shell.write "openrc-status" (
           lib.concatStrings (
             lib.mapAttrsToList (name: unit: ''
               if [ -e /run/openrc/started/${name} ]; then
                 printf '%s\t%s\n' ${lib.escapeShellArg name} ${
-                  if kindOf unit == "oneshot" then "done" else "running"
+                  if kindOf unit == "oneshot" then "'done'" else "running"
                 }
               else
                 printf '%s\tstopped\n' ${lib.escapeShellArg name}
@@ -367,11 +368,10 @@ in
       providers.services.switch = {
         # Read /run/openrc/started directly. rc-status skips services whose script is gone, which
         # are the units a switch removes.
-        list = pkgs.writeShellScript "openrc-list" ''
+        list = hlib.shell.write "openrc-list" ''
           export PATH=${
             lib.makeBinPath [
-              pkgs.coreutils
-              pkgs.gnused
+              pkgs.busybox
             ]
           }:$PATH
 
@@ -393,7 +393,7 @@ in
         '';
 
         # units started here inherit this PATH, so openrc only
-        activate = pkgs.writeShellScript "openrc-activate" ''
+        activate = hlib.shell.write "openrc-activate" ''
           export PATH=${lib.makeBinPath [ openrc ]}:$PATH
 
           while read -r unit; do
@@ -401,17 +401,17 @@ in
 
             # record the fingerprint after starting, so a failed start is not recorded
             if [ -e /etc/init.d/"$unit" ]; then
-              ${lib.getExe' pkgs.coreutils "mkdir"} -p ${runUnits}
-              ${lib.getExe' pkgs.coreutils "install"} -m 0755 /etc/init.d/"$unit" ${runUnits}/"$unit"
+              ${lib.getExe' pkgs.busybox "mkdir"} -p ${runUnits}
+              ${lib.getExe' pkgs.busybox "install"} -m 0755 /etc/init.d/"$unit" ${runUnits}/"$unit"
             fi
           done
         '';
 
-        deactivate = pkgs.writeShellScript "openrc-deactivate" ''
+        deactivate = hlib.shell.write "openrc-deactivate" ''
           export PATH=${
             lib.makeBinPath [
-              pkgs.coreutils
               openrc
+              pkgs.busybox
             ]
           }:$PATH
 

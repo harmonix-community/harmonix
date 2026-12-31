@@ -9,14 +9,15 @@
   ...
 }:
 let
+  shell = import ../../lib/shell.nix { inherit pkgs lib; };
   coreLib = import ./lib.nix { inherit pkgs lib; };
 
   chatty =
     name:
-    pkgs.writeShellScript name ''
+    shell.write name ''
       echo ${name}-says-hello
-      ${lib.getExe' pkgs.coreutils "touch"} ${coreLib.markerDir}/${name}.ran
-      exec ${lib.getExe' pkgs.coreutils "sleep"} infinity
+      ${lib.getExe' pkgs.busybox "touch"} ${coreLib.markerDir}/${name}.ran
+      exec ${lib.getExe' pkgs.busybox "sleep"} infinity
     '';
 in
 {
@@ -44,9 +45,9 @@ in
       providers.services.users.alice = {
         # writes into alice's home, which only alice can
         log.command = [
-          "${pkgs.writeShellScript "alice-log" ''
-            ${lib.getExe' pkgs.coreutils "mkdir"} -p /home/alice/log
-            exec ${lib.getExe' pkgs.coreutils "cat"} >> /home/alice/log/"$1"
+          "${shell.write "alice-log" ''
+            ${lib.getExe' pkgs.busybox "mkdir"} -p /home/alice/log
+            exec ${lib.getExe' pkgs.busybox "cat"} >> /home/alice/log/"$1"
           ''}"
           "%n"
         ];

@@ -11,14 +11,15 @@
     {
       pkgs,
       lib,
+      hlib,
       ...
     }:
     let
       # identifiable by its argv once it has exec'd, unlike the session payload's sleep
       daemon =
         name: marker:
-        pkgs.writeShellScript name ''
-          export PATH=${lib.makeBinPath [ pkgs.coreutils ]}:$PATH
+        hlib.shell.write name ''
+          export PATH=${lib.makeBinPath [ pkgs.busybox ]}:$PATH
           mkdir -p /run/svc-test
           id -un > /run/svc-test/${name}.user
           exec sleep ${marker}
@@ -47,9 +48,9 @@
       };
 
       providers.services.units.svc-test-dir = {
-        type.oneshot.command = pkgs.writeShellScript "svc-test-dir" ''
-          ${pkgs.coreutils}/bin/mkdir -p /run/svc-test
-          ${pkgs.coreutils}/bin/chmod 1777 /run/svc-test
+        type.oneshot.command = hlib.shell.write "svc-test-dir" ''
+          ${pkgs.busybox}/bin/mkdir -p /run/svc-test
+          ${pkgs.busybox}/bin/chmod 1777 /run/svc-test
         '';
         requires = [ "tmpfiles-setup" ];
       };

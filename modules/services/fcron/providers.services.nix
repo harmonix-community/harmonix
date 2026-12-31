@@ -27,7 +27,7 @@ in
 
       # still a script, for the redirection: a command is exec'd, not run through a shell
       # https://github.com/NixOS/nixpkgs/issues/25072
-      type.oneshot.command = pkgs.writeShellScript "fcrontab-reload" ''
+      type.oneshot.command = hlib.shell.write "fcrontab-reload" ''
         exec ${cfg.package}/bin/fcrontab -u systab - < ${systab}
       '';
     };

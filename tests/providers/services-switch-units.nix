@@ -11,6 +11,7 @@
 let
   pkgs = import (import ../../lon.nix).nixpkgs { };
   inherit (pkgs) lib;
+  shell = import ../lib/shell.nix { inherit pkgs lib; };
 
   testLib = import ../lib {
     inherit pkgs;
@@ -21,12 +22,12 @@ let
   # compared across the switch
   daemon =
     name:
-    # not `exec -a`: coreutils here is a multi-call binary which dispatches on argv[0], so
+    # not `exec -a`: busybox is a multi-call binary which dispatches on argv[0], so
     # renaming the process makes it answer "unknown program" instead of sleeping. Backgrounding
     # and waiting keeps the script.s own path - which carries the name - as this process.s
     # command line, which is what pgrep -f then matches.
-    pkgs.writeShellScript "harmonix-daemon-${name}" ''
-      ${lib.getExe' pkgs.coreutils "sleep"} infinity &
+    shell.write "harmonix-daemon-${name}" ''
+      ${lib.getExe' pkgs.busybox "sleep"} infinity &
       wait
     '';
 

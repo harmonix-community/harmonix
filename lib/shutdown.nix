@@ -6,6 +6,7 @@
 {
   pkgs,
   lib,
+  hlib,
   ...
 }:
 rec {
@@ -33,10 +34,7 @@ rec {
     else
       "${lib.getExe' pkgs.util-linux "setpriv"} --reuid ${unit.user} --regid "
       + (
-        if unit.group != null then
-          unit.group
-        else
-          "\"$(${lib.getExe' pkgs.coreutils "id"} -g ${unit.user})\""
+        if unit.group != null then unit.group else "\"$(${lib.getExe' pkgs.busybox "id"} -g ${unit.user})\""
       )
       + " --init-groups -- ";
 
@@ -54,7 +52,7 @@ rec {
     if steps == [ ] then
       null
     else
-      pkgs.writeShellScript "providers-services-shutdown" (
+      hlib.shell.write "providers-services-shutdown" (
         lib.concatMapStringsSep "\n" (unit: ''
           echo "shutdown: ${unit.name}" > /dev/kmsg 2>/dev/null || true
           ${stepEnvironment unit}${asUser unit}${unit.type.shutdown.command}

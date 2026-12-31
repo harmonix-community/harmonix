@@ -194,8 +194,12 @@ in
 
     boot.initrd.path = lib.concatMap (u: u.path) (lib.attrValues enabled);
 
-    # writeShellScript's interpreter, which make-initrd-ng does not follow
-    boot.initrd.contents = [ { source = pkgs.runtimeShell; } ];
+    # the interpreters of writeShellScript and hlib.shell scripts, which make-initrd-ng does not
+    # follow
+    boot.initrd.contents = [
+      { source = pkgs.runtimeShell; }
+      { source = hlib.shell.sh; }
+    ];
 
     assertions = [
       {

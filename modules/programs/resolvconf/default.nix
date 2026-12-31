@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -13,7 +14,7 @@ let
     _: unit: unit.type ? service && unit.type.service.reload != null
   ) config.providers.services.units;
 
-  restartCmd = pkgs.writeShellScript "resolvconf-reload" ''
+  restartCmd = hlib.shell.write "resolvconf-reload" ''
     case "$1" in
       ${lib.concatStringsSep "\n  " (
         lib.mapAttrsToList (name: unit: "${name}) exec ${unit.type.service.reload} ;;") reloadable

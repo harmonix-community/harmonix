@@ -12,10 +12,11 @@
   ...
 }:
 let
+  shell = import ../../lib/shell.nix { inherit pkgs lib; };
   coreLib = import ./lib.nix { inherit pkgs lib; };
   inherit (coreLib) markerDir preamble;
 
-  sleep = lib.getExe' pkgs.coreutils "sleep";
+  sleep = lib.getExe' pkgs.busybox "sleep";
   value = "two words, 'single' and \"double\" quotes";
 in
 {
@@ -30,7 +31,7 @@ in
         environment = {
           requires = [ "tmpfiles-setup" ];
           environment.PROBE = value;
-          type.service.command = pkgs.writeShellScript "harmonix-daemon-environment" ''
+          type.service.command = shell.write "harmonix-daemon-environment" ''
             ${preamble}
             printf '%s' "$PROBE" > ${markerDir}/environment
             exec ${sleep} infinity
@@ -41,7 +42,7 @@ in
         path = {
           requires = [ "tmpfiles-setup" ];
           path = [ pkgs.hello ];
-          type.service.command = pkgs.writeShellScript "harmonix-daemon-path" ''
+          type.service.command = shell.write "harmonix-daemon-path" ''
             ${preamble}
             hello > ${markerDir}/path
             exec ${sleep} infinity
@@ -50,18 +51,18 @@ in
 
         fails = {
           requires = [ "tmpfiles-setup" ];
-          type.oneshot.command = pkgs.writeShellScript "fails" ''
+          type.oneshot.command = shell.write "fails" ''
             ${preamble}
-            ${lib.getExe' pkgs.coreutils "touch"} ${markerDir}/fails.ran
+            ${lib.getExe' pkgs.busybox "touch"} ${markerDir}/fails.ran
             exit 1
           '';
         };
 
         after-fails = {
           requires = [ "fails" ];
-          type.service.command = pkgs.writeShellScript "harmonix-daemon-after-fails" ''
+          type.service.command = shell.write "harmonix-daemon-after-fails" ''
             ${preamble}
-            ${lib.getExe' pkgs.coreutils "touch"} ${markerDir}/after-fails.ran
+            ${lib.getExe' pkgs.busybox "touch"} ${markerDir}/after-fails.ran
             exec ${sleep} infinity
           '';
         };

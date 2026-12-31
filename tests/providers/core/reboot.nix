@@ -25,6 +25,7 @@
   ...
 }:
 let
+  shell = import ../../lib/shell.nix { inherit pkgs lib; };
   coreLib = import ./lib.nix { inherit pkgs lib; };
 in
 {
@@ -48,7 +49,7 @@ in
         # the final syscall differing, and a backend which skipped it on one path and not the
         # other would still pass the poweroff test next door.
         on-the-way-down = {
-          type.shutdown.command = pkgs.writeShellScript "reboot-down" ''
+          type.shutdown.command = shell.write "reboot-down" ''
             echo "CORE-REBOOT-DOWN" > /dev/console
           '';
         };

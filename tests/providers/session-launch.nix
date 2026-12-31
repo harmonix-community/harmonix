@@ -21,6 +21,7 @@
     {
       pkgs,
       lib,
+      hlib,
       ...
     }:
     {
@@ -42,19 +43,19 @@
       };
 
       providers.services.user.implementations.dinit.supervisor.command = lib.mkForce (_user: [
-        "${pkgs.coreutils}/bin/false"
+        "${pkgs.busybox}/bin/false"
       ]);
 
       providers.services.users.alice.units.agent = {
-        type.service.command = "${pkgs.coreutils}/bin/true";
+        type.service.command = "${pkgs.busybox}/bin/true";
         requires = [ ];
       };
 
       # writes into alice's home, which only alice can: the logger runs as the session's user
       providers.services.users.alice.log.command = [
-        "${pkgs.writeShellScript "alice-log" ''
-          ${pkgs.coreutils}/bin/mkdir -p "$HOME/log"
-          exec ${pkgs.coreutils}/bin/cat >> "$HOME/log/$1"
+        "${hlib.shell.write "alice-log" ''
+          ${pkgs.busybox}/bin/mkdir -p "$HOME/log"
+          exec ${pkgs.busybox}/bin/cat >> "$HOME/log/$1"
         ''}"
         "%n"
       ];

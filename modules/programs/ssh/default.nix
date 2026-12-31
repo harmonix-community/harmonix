@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -47,19 +48,19 @@ let
   # A script: dinit does not run commands through a shell, so `$XDG_RUNTIME_DIR` would not
   # expand. `-D` keeps the agent in the foreground for supervision. `rm` clears a socket left by
   # a previous session, which would make `bind()` fail.
-  agentCommand = pkgs.writeShellScript "ssh-agent-start" ''
+  agentCommand = hlib.shell.write "ssh-agent-start" ''
     socket="${agentSocket}"
-    ${lib.getExe' pkgs.coreutils "rm"} -f "$socket"
+    ${lib.getExe' pkgs.busybox "rm"} -f "$socket"
     exec ${lib.getExe' cfg.package "ssh-agent"} -D ${agentFlags}-a "$socket"
   '';
 
   # ready when the socket exists. A check rather than `waitFor.socket`, which cannot expand
   # `$XDG_RUNTIME_DIR`.
-  agentReady = pkgs.writeShellScript "ssh-agent-ready" ''
+  agentReady = hlib.shell.write "ssh-agent-ready" ''
     socket="${agentSocket}"
-    for _ in $(${lib.getExe' pkgs.coreutils "seq"} 1 100); do
+    for _ in $(${lib.getExe' pkgs.busybox "seq"} 1 100); do
       [ -S "$socket" ] && exit 0
-      ${lib.getExe' pkgs.coreutils "sleep"} 0.05
+      ${lib.getExe' pkgs.busybox "sleep"} 0.05
     done
     exit 1
   '';

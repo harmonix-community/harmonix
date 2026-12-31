@@ -19,19 +19,20 @@
   ...
 }:
 let
+  shell = import ../../lib/shell.nix { inherit pkgs lib; };
   coreLib = import ./lib.nix { inherit pkgs lib; };
 
   # reports twice: to the console, which is the only thing still listening once /run is going
   # away, and to a marker, which is what can be checked while the system is still up.
   step =
     name: text:
-    pkgs.writeShellScript "shutdown-${name}" ''
+    shell.write "shutdown-${name}" ''
       # the console write comes first, and deliberately: by this point /run is going away and
       # the marker is the part most likely to fail, so doing it first would let it take the
       # evidence with it.
       echo "${text}" > /dev/console
       ${coreLib.preamble}
-      ${lib.getExe' pkgs.coreutils "touch"} ${coreLib.markerDir}/${name}.ran
+      ${lib.getExe' pkgs.busybox "touch"} ${coreLib.markerDir}/${name}.ran
     '';
 in
 {
@@ -63,14 +64,14 @@ in
         # in the other order the edge could be ignored entirely and this would still pass.
         after-first-down = {
           requires = [ "first-down" ];
-          type.shutdown.command = pkgs.writeShellScript "shutdown-then-down" ''
+          type.shutdown.command = shell.write "shutdown-then-down" ''
             if [ -e ${coreLib.markerDir}/first-down.ran ]; then
               echo "CORE-SHUTDOWN-TWO after-one" > /dev/console
             else
               echo "CORE-SHUTDOWN-TWO alone" > /dev/console
             fi
             ${coreLib.preamble}
-            ${lib.getExe' pkgs.coreutils "touch"} ${coreLib.markerDir}/then-down.ran
+            ${lib.getExe' pkgs.busybox "touch"} ${coreLib.markerDir}/then-down.ran
           '';
         };
       };

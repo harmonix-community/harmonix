@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -20,7 +21,7 @@ in
 
       # The config path is in the script, so a changed tlp.conf changes the unit and a switch
       # re-runs it.
-      type.oneshot.command = pkgs.writeShellScript "tlp-start" ''
+      type.oneshot.command = hlib.shell.write "tlp-start" ''
         # applied again whenever this changes: ${cfg.configFile}
         exec ${tlpExe} init start
       '';

@@ -11,10 +11,12 @@ let
 
   inherit (hlib.units) kindOf variantOf;
 
-  # the inherited PATH is not guaranteed. `inherited` keeps it, for perpd's services
-  coreutilsPath = "inherited=\${PATH-}; export PATH=${lib.makeBinPath [ pkgs.coreutils ]}:\${PATH:-}";
-  touch = lib.getExe' pkgs.coreutils "touch";
-  rm = lib.getExe' pkgs.coreutils "rm";
+  # busybox for harmonix's own scripts: the inherited PATH is not guaranteed
+  toolsPath = "export PATH=${lib.makeBinPath [ pkgs.busybox ]}:\${PATH:-}";
+  # the PATH perpd passes on to its services, kept before toolsPath (see startPerpd)
+  keepPath = "inherited=\${PATH-}";
+  touch = lib.getExe' pkgs.busybox "touch";
+  rm = lib.getExe' pkgs.busybox "rm";
 
   # runs the command as the unit's user and group, through a shell: commands are command lines
   runAs =
@@ -25,8 +27,7 @@ let
       + " ${lib.escapeShellArg (if unit.user != null then unit.user else "root")} "
     );
 
-  commandOf =
-    unit: "${runAs unit}${lib.getExe pkgs.bash} -c ${lib.escapeShellArg (variantOf unit).command}";
+  commandOf = unit: "${runAs unit}${hlib.shell.sh} -c ${lib.escapeShellArg (variantOf unit).command}";
 
   # One tree: its service directories, how perpd runs over them, and its unit states.
   # `base`: where the service directories are, `control`: perpd's control directory, `latchDir`:
@@ -65,7 +66,7 @@ let
             else
               null;
         in
-        pkgs.writeShellScript "perp-${name}-rc.main" ''
+        hlib.shell.write "perp-${name}-rc.main" ''
           # absolute paths, not coreutils on PATH: the unit would inherit it
           case "$1" in
           start)
@@ -107,7 +108,7 @@ let
       # unit's requires first, as rc.main does: one of them may mount where the logger writes.
       rcLog =
         name: unit: argv:
-        pkgs.writeShellScript "perp-${name}-rc.log" ''
+        hlib.shell.write "perp-${name}-rc.log" ''
           ${lib.concatMapStrings (dep: hlib.readiness.waitForPath "${latchDir}/${dep}.ready") unit.requires}
           exec ${lib.escapeShellArgs argv}
         '';
@@ -138,13 +139,13 @@ let
         mkdir -p ${latchDir}
         ln -sfn ${control} ${base}/.control
         for d in ${base}/*/; do chmod +t "$d"; done
-        # services inherit this PATH, and nothing of coreutilsPath
+        # services inherit this PATH, and nothing of toolsPath
         if [ -n "$inherited" ]; then export PATH="$inherited"; else unset PATH; fi
         exec ${bin "perpd"} ${base}
       '';
 
       status = toString (
-        pkgs.writeShellScript "perp-status" (
+        hlib.shell.write "perp-status" (
           lib.concatStrings (
             lib.mapAttrsToList (name: _: ''
               if ${bin "perpok"} -b ${base} -u 0 ${name} 2>/dev/null; then
@@ -164,7 +165,8 @@ in
   inherit
     perp
     bin
-    coreutilsPath
+    toolsPath
+    keepPath
     treeFor
     ;
 }

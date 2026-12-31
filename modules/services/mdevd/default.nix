@@ -54,13 +54,14 @@ let
   #
   # Note: The by-id symlinks just use the device name as a placeholder.
   # Real unique IDs would require querying device serial numbers, etc.
-  # mdevd runs this with its own environment, so the script sets its own PATH
+  # mdevd runs this with its own environment, so the script sets its own PATH: util-linux
+  # first, for its blkid. #!/bin/sh: the initramfs runs it too.
   devDiskScript = pkgs.writeScript "mdevd-disk.sh" ''
     #!/bin/sh
     PATH=${
       lib.makeBinPath [
-        pkgs.coreutils
         pkgs.util-linux
+        pkgs.busybox
       ]
     }:$PATH
     export PATH
@@ -176,8 +177,8 @@ let
   carryOn =
     lib.concatLists (
       lib.mapAttrsToList (_: a: [
-        "-${mdevMatch a.match} root:root 0600 ! @${lib.getExe' pkgs.coreutils "chgrp"} ${a.group} /sys$DEVPATH/${a.attribute}"
-        "-${mdevMatch a.match} root:root 0600 ! @${lib.getExe' pkgs.coreutils "chmod"} ${a.mode} /sys$DEVPATH/${a.attribute}"
+        "-${mdevMatch a.match} root:root 0600 ! @${lib.getExe' pkgs.busybox "chgrp"} ${a.group} /sys$DEVPATH/${a.attribute}"
+        "-${mdevMatch a.match} root:root 0600 ! @${lib.getExe' pkgs.busybox "chmod"} ${a.mode} /sys$DEVPATH/${a.attribute}"
       ]) devices.rules.attributes
     )
     ++ lib.mapAttrsToList (

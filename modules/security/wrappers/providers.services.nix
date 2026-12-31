@@ -92,7 +92,7 @@ let
     opts: if opts.capabilities != "" then mkSetcapProgram opts else mkSetuidProgram opts
   ) (lib.attrValues (lib.filterAttrs (_: wrapper: wrapper.enable) wrappers));
 
-  wrappersScript = pkgs.writeShellScript "suid-sgid-wrappers.sh" ''
+  wrappersScript = hlib.shell.write "suid-sgid-wrappers.sh" ''
     set -e
 
     chmod 755 "${parentWrapperDir}"
@@ -125,8 +125,8 @@ in
       description = "create suid/sgid wrappers";
 
       # PATH set in the script: dinit has no per-unit PATH
-      type.oneshot.command = pkgs.writeShellScript "suid-sgid-wrappers" ''
-        export PATH=${lib.makeBinPath [ config.programs.coreutils.package ]}:$PATH
+      type.oneshot.command = hlib.shell.write "suid-sgid-wrappers" ''
+        export PATH=${lib.makeBinPath [ pkgs.busybox ]}:$PATH
         exec ${wrappersScript}
       '';
 

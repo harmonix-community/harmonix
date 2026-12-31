@@ -62,7 +62,7 @@ let
     [Service]
     Type=oneshot
     RemainAfterExit=yes
-    ExecStart=${lib.getExe' pkgs.coreutils "true"}
+    ExecStart=${lib.getExe' pkgs.busybox "true"}
     ExecStop=${shutdownScript}
   '';
 
@@ -267,7 +267,7 @@ let
   # `--all` includes stopped ones.
   stateScript =
     name: scopeArgs:
-    pkgs.writeShellScript name ''
+    hlib.shell.write name ''
       ${systemctl} ${scopeArgs} list-units --all --plain --no-legend 'harmonix-*' 2>/dev/null |
         while read -r unit _load active sub _rest; do
           # skip this backend's internal units
@@ -283,7 +283,7 @@ let
             active)
               # `active (exited)` is a finished oneshot
               case "$sub" in
-                exited) state=done ;;
+                exited) state='done' ;;
                 *) state=running ;;
               esac
               ;;
@@ -300,7 +300,7 @@ let
   # configuration name to unit name, for units in this generation
   lookup = ''
     unit_file() {
-      ${lib.getExe' pkgs.gawk "awk"} -F'\t' -v n="$1" \
+      ${lib.getExe' pkgs.busybox "awk"} -F'\t' -v n="$1" \
         '$1 == n { print $2; found = 1 } END { exit !found }' ${nameMap}
     }
   '';
@@ -310,7 +310,7 @@ let
     loaded_file() {
       ${systemctl} ${scopeArgs} list-units --all --plain --no-legend \
         "${prefix}$1.service" "${prefix}$1.target" 2>/dev/null |
-        ${lib.getExe' pkgs.gawk "awk"} '{ print $1; exit }'
+        ${lib.getExe' pkgs.busybox "awk"} '{ print $1; exit }'
     }
   '';
 
@@ -336,8 +336,8 @@ let
   # Sets $XDG_RUNTIME_DIR, which `systemd --user` requires. The uid is not known at evaluation
   # time and `%U` is 0 in a system unit, so it is looked up at runtime (already as the user).
   # `exec`, so `READY=1` comes from the main pid; a child's is ignored.
-  managerExec = pkgs.writeShellScript "systemd-user-manager" ''
-    XDG_RUNTIME_DIR=/run/user/$(${lib.getExe' pkgs.coreutils "id"} -u)
+  managerExec = hlib.shell.write "systemd-user-manager" ''
+    XDG_RUNTIME_DIR=/run/user/$(${lib.getExe' pkgs.busybox "id"} -u)
     export XDG_RUNTIME_DIR
     exec ${scfg.package}/lib/systemd/systemd --user
   '';
@@ -443,8 +443,8 @@ let
   # allocated on activation.
   userScript =
     name: user: body:
-    pkgs.writeShellScript "${name}-${user}" ''
-      uid=$(${lib.getExe' pkgs.coreutils "id"} -u ${lib.escapeShellArg user}) || exit 1
+    hlib.shell.write "${name}-${user}" ''
+      uid=$(${lib.getExe' pkgs.busybox "id"} -u ${lib.escapeShellArg user}) || exit 1
       export XDG_RUNTIME_DIR=/run/user/$uid
       ${body}
     '';
@@ -548,8 +548,16 @@ in
       };
 
       providers.services.switch = {
-        list = pkgs.writeShellScript "systemd-list" ''
-          ${systemctl} list-units --plain --no-legend --state=active 'harmonix-*' 2>/dev/null |
+        list = hlib.shell.write "systemd-list" ''
+          # not running, as when switching in from another backend: nothing of it runs
+          [ -d /run/systemd/system ] || exit 0
+
+          # a failed query must fail the switch, not read as "nothing runs"
+          listed=$(${systemctl} list-units --plain --no-legend --state=active 'harmonix-*') || {
+            echo "systemd-list: systemctl list-units failed" >&2
+            exit 1
+          }
+          printf '%s\n' "$listed" |
             while read -r unit _rest; do
               case "$unit" in
                 ${rootTarget} | ${latchService} | ${managerUnit}*) continue ;;
@@ -563,15 +571,15 @@ in
               # `unknown`, so the engine reconciles it.
               fp=${runFingerprints}/"$name"
               if [ -e "$fp" ]; then
-                printf '%s\t%s\n' "$name" "$(${lib.getExe' pkgs.coreutils "cat"} "$fp")"
+                printf '%s\t%s\n' "$name" "$(${lib.getExe' pkgs.busybox "cat"} "$fp")"
               else
                 printf '%s\tunknown\n' "$name"
               fi
             done
         '';
 
-        activate = pkgs.writeShellScript "systemd-activate" ''
-          export PATH=${lib.makeBinPath [ pkgs.coreutils ]}:$PATH
+        activate = hlib.shell.write "systemd-activate" ''
+          export PATH=${lib.makeBinPath [ pkgs.busybox ]}:$PATH
           ${lookup}
 
           # activation has just replaced the unit files
@@ -595,8 +603,8 @@ in
 
         # `--job-mode=ignore-requirements`: an explicit stop would otherwise also stop every
         # unit that `Requires=` it. Ordering dependencies are kept.
-        deactivate = pkgs.writeShellScript "systemd-deactivate" ''
-          export PATH=${lib.makeBinPath [ pkgs.coreutils ]}:$PATH
+        deactivate = hlib.shell.write "systemd-deactivate" ''
+          export PATH=${lib.makeBinPath [ pkgs.busybox ]}:$PATH
           ${loaded ""}
 
           while read -r name; do
@@ -686,11 +694,11 @@ in
         lib.nameValuePair (runtimeDirUnit user) {
           description = "runtime directory for ${user}";
           requires = [ "tmpfiles-setup" ];
-          type.oneshot.command = pkgs.writeShellScript "user-runtime-dir-${user}" ''
-            uid=$(${lib.getExe' pkgs.coreutils "id"} -u ${lib.escapeShellArg user}) || exit 1
-            ${lib.getExe' pkgs.coreutils "mkdir"} -p /run/user/"$uid"
-            ${lib.getExe' pkgs.coreutils "chown"} ${lib.escapeShellArg user} /run/user/"$uid"
-            ${lib.getExe' pkgs.coreutils "chmod"} 0700 /run/user/"$uid"
+          type.oneshot.command = hlib.shell.write "user-runtime-dir-${user}" ''
+            uid=$(${lib.getExe' pkgs.busybox "id"} -u ${lib.escapeShellArg user}) || exit 1
+            ${lib.getExe' pkgs.busybox "mkdir"} -p /run/user/"$uid"
+            ${lib.getExe' pkgs.busybox "chown"} ${lib.escapeShellArg user} /run/user/"$uid"
+            ${lib.getExe' pkgs.busybox "chmod"} 0700 /run/user/"$uid"
           '';
         }
       ) systemdUsers;

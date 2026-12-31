@@ -102,7 +102,7 @@ let
     + lib.concatStrings (
       lib.mapAttrsToList (name: unit: ''
         printf '#!%s\nexec %s\n' \
-          ${lib.escapeShellArg pkgs.runtimeShell} ${lib.escapeShellArg unit.type.service.reload} > $out/${name}
+          ${lib.escapeShellArg hlib.shell.sh} ${lib.escapeShellArg unit.type.service.reload} > $out/${name}
         chmod +x $out/${name}
       '') reloadable
     )
@@ -110,10 +110,12 @@ let
 
   sw = cfg.switch;
 
-  engine = pkgs.writeShellApplication {
+  engine = hlib.shell.application {
     name = "providers-services-switch";
-    runtimeInputs = [ pkgs.coreutils ];
+    runtimeInputs = [ pkgs.busybox ];
     text = ''
+      set -o pipefail
+
       # Reconcile the running units with the new ones, using the backend's `list`, `activate`
       # and `deactivate`.
 
@@ -145,7 +147,12 @@ let
       # Filter `incoming` to keep dependency order. Via a file: grep closing a pipe early
       # raises SIGPIPE under pipefail.
       cut -f1 "$incoming" > "$work/ordered"
-      grep -xF -f "$work/start-set" "$work/ordered" > "$work/start" || true
+      # busybox grep -f with no patterns matches every line, so nothing to start is checked first
+      if [ -s "$work/start-set" ]; then
+        grep -xF -f "$work/start-set" "$work/ordered" > "$work/start" || true
+      else
+        : > "$work/start"
+      fi
 
       if [ -s "$work/stop" ]; then
         echo "stopping: $(tr '\n' ' ' < "$work/stop")"

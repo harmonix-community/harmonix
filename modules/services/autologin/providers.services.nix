@@ -30,7 +30,7 @@ in
         terminal = true;
 
         # unlike a getty, autologin does not open the device, so the script redirects to it
-        command = pkgs.writeShellScript "autologin-tty1" ''
+        command = hlib.shell.write "autologin-tty1" ''
           exec </dev/tty1 >/dev/tty1 2>&1
           exec ${lib.getExe pkgs.autologin} ${cfg.user} ${cfg.command}
         '';

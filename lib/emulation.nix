@@ -3,14 +3,15 @@
   lib,
   pkgs,
   config,
+  hlib,
   ...
 }:
 let
   cfg = config.providers.services;
 
   setpriv = lib.getExe' pkgs.util-linux "setpriv";
-  coreutils = lib.getExe' pkgs.coreutils;
-  grep = lib.getExe pkgs.gnugrep;
+  busybox = lib.getExe' pkgs.busybox;
+  grep = busybox "grep";
 
   # a unit's group, or its user's primary group, or null if neither is known here
   groupOf =
@@ -42,17 +43,16 @@ let
 
   # Kills everything in the cgroup at $1, relative to /sys/fs/cgroup, then removes it and its
   # children. cgroup.kill takes the whole subtree.
-  kill = pkgs.writeScript "harmonix-cgroup-kill" ''
-    #!${pkgs.runtimeShell}
+  kill = hlib.shell.write "harmonix-cgroup-kill" ''
     cg=${root}/$1
     [ -e "$cg/cgroup.kill" ] || exit 0
     echo 1 > "$cg/cgroup.kill"
     i=0
     while ${grep} -q '^populated 1' "$cg/cgroup.events" 2>/dev/null && [ "$i" -lt 50 ]; do
-      ${coreutils "sleep"} 0.1
+      ${busybox "sleep"} 0.1
       i=$((i + 1))
     done
-    ${lib.getExe' pkgs.findutils "find"} "$cg" -depth -type d -exec ${coreutils "rmdir"} {} + 2>/dev/null
+    ${busybox "find"} "$cg" -depth -type d -exec ${busybox "rmdir"} {} + 2>/dev/null
     exit 0
   '';
 
@@ -61,11 +61,10 @@ let
   #
   # Without the cgroup (no cgroup2), only the main process is asked, by the pid `join` wrote:
   # what dinit's own stop would have done.
-  stop = pkgs.writeScript "harmonix-cgroup-stop" ''
-    #!${pkgs.runtimeShell}
+  stop = hlib.shell.write "harmonix-cgroup-stop" ''
     cg=${root}/$1
     if ! [ -e ${root}/cgroup.controllers ] || ! [ -e "$cg/cgroup.procs" ]; then
-      pid=$(${coreutils "cat"} ${pidDir}/$1.pid 2>/dev/null) && kill -TERM "$pid" 2>/dev/null
+      pid=$(${busybox "cat"} ${pidDir}/$1.pid 2>/dev/null) && kill -TERM "$pid" 2>/dev/null
       exit 0
     fi
     while read -r pid; do
@@ -73,7 +72,7 @@ let
     done < "$cg/cgroup.procs"
     i=0
     while ${grep} -q '^populated 1' "$cg/cgroup.events" 2>/dev/null && [ "$i" -lt "$(($2 * 10))" ]; do
-      ${coreutils "sleep"} 0.1
+      ${busybox "sleep"} 0.1
       i=$((i + 1))
     done
     exec ${kill} "$1"
@@ -101,15 +100,15 @@ let
   join = path: unit: ''
     ${
       lib.optionalString (!lib.hasPrefix "user/" path) ''
-        ${coreutils "mkdir"} -p ${pidDir}/${dirOf path} 2>/dev/null &&
+        ${busybox "mkdir"} -p ${pidDir}/${dirOf path} 2>/dev/null &&
           echo $$ > ${pidDir}/${path}.pid
       ''
     }if [ -w ${root}/${dirOf path}/cgroup.procs ]; then
       cg=${root}/${path}
-      ${coreutils "mkdir"} -p "$cg"
+      ${busybox "mkdir"} -p "$cg"
       ${writeSettings unit.cgroup.settings}${
         lib.optionalString (unit.cgroup.delegate && unit.user != null) ''
-          (cd "$cg" && ${coreutils "chown"} ${unit.user} ${delegated})
+          (cd "$cg" && ${busybox "chown"} ${unit.user} ${delegated})
         ''
       }echo $$ > "$cg/cgroup.procs" || echo "harmonix: cannot enter $cg" >&2
     fi
@@ -150,8 +149,7 @@ in
     if path == null then
       ""
     else
-      "${pkgs.writeScript "cgroup-enter-${name}" ''
-        #!${pkgs.runtimeShell}
+      "${hlib.shell.write "cgroup-enter-${name}" ''
         ${join path unit}
         exec "$@"
       ''} ";
@@ -176,14 +174,14 @@ in
   # Makes the top-level groups, with every controller enabled below them. For activation.
   cgroupSetup = ''
     if [ -w ${root}/cgroup.subtree_control ]; then
-      controllers=$(${coreutils "cat"} ${root}/cgroup.controllers)
+      controllers=$(${busybox "cat"} ${root}/cgroup.controllers)
       for c in $controllers; do
         echo "+$c" > ${root}/cgroup.subtree_control 2>/dev/null
       done
       ${lib.concatStrings (
         lib.mapAttrsToList (group: settings: ''
           cg=${root}/${group}
-          ${coreutils "mkdir"} -p "$cg"
+          ${busybox "mkdir"} -p "$cg"
           for c in $controllers; do
             echo "+$c" > "$cg/cgroup.subtree_control" 2>/dev/null
           done
@@ -202,8 +200,7 @@ in
   # supervisor can make its units' cgroups there. Run as root: from PAM (pam_exec, session
   # phase), which moves the process logging in, or as `<this> <user> <command>...`, which moves
   # itself and runs the command.
-  sessionCgroup = pkgs.writeScript "harmonix-session-cgroup" ''
-    #!${pkgs.runtimeShell}
+  sessionCgroup = hlib.shell.write "harmonix-session-cgroup" ''
     if [ -n "$PAM_USER" ]; then
       [ "$PAM_TYPE" = open_session ] || exit 0
       user=$PAM_USER
@@ -215,12 +212,12 @@ in
     fi
     if [ -w ${root}/user/cgroup.procs ]; then
       cg=${root}/user/$user
-      ${coreutils "mkdir"} -p "$cg/session-$pid"
-      (cd "$cg" && ${coreutils "chown"} "$user" ${delegated})
-      for c in $(${coreutils "cat"} ${root}/user/cgroup.subtree_control); do
+      ${busybox "mkdir"} -p "$cg/session-$pid"
+      (cd "$cg" && ${busybox "chown"} "$user" ${delegated})
+      for c in $(${busybox "cat"} ${root}/user/cgroup.subtree_control); do
         echo "+$c" > "$cg/cgroup.subtree_control" 2>/dev/null
       done
-      ${coreutils "chown"} "$user" "$cg/session-$pid" "$cg/session-$pid/cgroup.procs"
+      ${busybox "chown"} "$user" "$cg/session-$pid" "$cg/session-$pid/cgroup.procs"
       echo "$pid" > "$cg/session-$pid/cgroup.procs" ||
         echo "harmonix: cannot enter $cg/session-$pid" >&2
     fi

@@ -6,6 +6,7 @@
   ...
 }:
 let
+  shell = import ../lib/shell.nix { inherit pkgs lib; };
   coreLib = import ../providers/core/lib.nix { inherit pkgs lib; };
 in
 {
@@ -21,9 +22,9 @@ in
       providers.services.units = {
         greeter = {
           requires = [ "tmpfiles-setup" ];
-          type.service.command = pkgs.writeShellScript "greeter" ''
+          type.service.command = shell.write "greeter" ''
             echo greeter-says-hello
-            exec ${lib.getExe' pkgs.coreutils "sleep"} infinity
+            exec ${lib.getExe' pkgs.busybox "sleep"} infinity
           '';
         };
 

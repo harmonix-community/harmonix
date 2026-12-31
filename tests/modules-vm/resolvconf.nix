@@ -20,7 +20,7 @@
   name = "modules.resolvconf-${backend}";
 
   nodes.server =
-    { ... }:
+    { hlib, ... }:
     {
       imports = [ (import ./base.nix { inherit backend; }) ];
 
@@ -28,12 +28,14 @@
         description = "dhcp and dns for the test network";
         requires = [ "tmpfiles-setup" ];
 
-        type.service.command = pkgs.writeShellScript "dnsmasq" ''
-          exec ${lib.getExe pkgs.dnsmasq} --keep-in-foreground \
-            --interface=eth0 --bind-interfaces \
-            --dhcp-range=192.168.1.100,192.168.1.200,12h \
-            --dhcp-option=option:dns-server,192.168.1.2
-        '';
+        type.service.command = hlib.shell.wrap "dnsmasq" [
+          (lib.getExe pkgs.dnsmasq)
+          "--keep-in-foreground"
+          "--interface=eth0"
+          "--bind-interfaces"
+          "--dhcp-range=192.168.1.100,192.168.1.200,12h"
+          "--dhcp-option=option:dns-server,192.168.1.2"
+        ];
       };
 
       # dnsmasq's own default lease file lives here, and nothing creates it: finit's package

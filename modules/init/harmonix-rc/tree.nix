@@ -23,7 +23,7 @@ let
       fingerprintOf ? name: name,
       shutdownCommand ? null,
       # runs unit commands, which are command lines
-      shell ? lib.getExe pkgs.bash,
+      shell ? hlib.shell.sh,
       # drops privileges for `user`/`group`, including supplementary groups
       chpst ? lib.getExe' pkgs.runit "chpst",
       pathOf ? unit: map (p: "${lib.getBin p}/bin") unit.path,
@@ -128,9 +128,11 @@ in
     cfg:
     lib.genAttrs [ "list" "activate" "deactivate" ] (
       verb:
-      pkgs.writeShellScript "harmonix-rc-${verb}" ''
-        exec ${harmonixRc} ${verb} ${manifestFor cfg}
-      ''
+      hlib.shell.wrap "harmonix-rc-${verb}" [
+        harmonixRc
+        verb
+        "${manifestFor cfg}"
+      ]
     );
 
   statusFor = cfg: "${harmonixRc} status ${manifestFor cfg}";
@@ -148,15 +150,15 @@ in
       # its dependants early.
       supervisor.command = user: [
         (toString (
-          pkgs.writeShellScript "harmonix-rc-user-${user}" ''
+          hlib.shell.write "harmonix-rc-user-${user}" ''
             set -e
-            ${lib.getExe' pkgs.coreutils "mkdir"} -p ${userLatchDir user}
+            ${lib.getExe' pkgs.busybox "mkdir"} -p ${userLatchDir user}
             exec 9>${userRoot user}/lock
-            if ! ${lib.getExe' pkgs.util-linux "flock"} -n 9; then
+            if ! ${lib.getExe' pkgs.busybox "flock"} -n 9; then
               echo "harmonix-rc: a tree for ${user} is already running" >&2
               exit 1
             fi
-            ${lib.getExe' pkgs.coreutils "rm"} -f ${userLatchDir user}/*.ready ${userLatchDir user}/*.stop ${userLatchDir user}/*.pid
+            ${lib.getExe' pkgs.busybox "rm"} -f ${userLatchDir user}/*.ready ${userLatchDir user}/*.stop ${userLatchDir user}/*.pid
             exec ${harmonixRc} init ${manifest user}
           ''
         ))
@@ -175,7 +177,7 @@ in
       ctl =
         user:
         toString (
-          pkgs.writeShellScript "harmonix-rc-user-ctl-${user}" ''
+          hlib.shell.write "harmonix-rc-user-ctl-${user}" ''
             rc() {
               cmd="$1"
               shift

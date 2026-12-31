@@ -40,7 +40,7 @@ in
           command =
             arg:
             toString (
-              pkgs.writeShellScript "runit-init-${arg}" ''
+              hlib.shell.write "runit-init-${arg}" ''
                 exec ${runitInit} ${arg}
               ''
             );
@@ -53,11 +53,11 @@ in
 
       environment.etc = {
         # harmonix-init has already set the system up
-        "runit/1".source = pkgs.writeShellScript "runit-init-stage-1" "";
+        "runit/1".source = hlib.shell.write "runit-init-stage-1" "";
 
         # runit gives stage 2 five seconds after TERM, then kills it. So exit at once and leave
         # the service manager running for stage 3 to stop.
-        "runit/2".source = pkgs.writeShellScript "runit-init-stage-2" ''
+        "runit/2".source = hlib.shell.write "runit-init-stage-2" ''
           ${consoleOutput}
           ${rc.hosted.child} &
           child=$!
@@ -68,7 +68,7 @@ in
         '';
 
         # `runit-init 6` makes /etc/runit/reboot executable; `runit-init 0` clears it
-        "runit/3".source = pkgs.writeShellScript "runit-init-stage-3" ''
+        "runit/3".source = hlib.shell.write "runit-init-stage-3" ''
           ${consoleOutput}
           if [ -x /etc/runit/reboot ]; then
             exec ${rc.rcshutdown} reboot

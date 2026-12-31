@@ -29,7 +29,7 @@ in
             fi
           '') config.services.dropbear.hostKeys;
         in
-        pkgs.writeShellScript "ssh-keygen.sh" script;
+        hlib.shell.write "ssh-keygen.sh" script;
     };
 
     providers.services.units.dropbear = {

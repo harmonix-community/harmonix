@@ -16,8 +16,11 @@ in
   config = lib.mkIf cfg.enable {
     providers.services.units.nzbget =
       let
-        configOpts = lib.concatStringsSep " " (
-          lib.mapAttrsToList (name: value: "-o ${name}=${lib.escapeShellArg (toStr value)}") cfg.settings
+        configOpts = lib.concatLists (
+          lib.mapAttrsToList (name: value: [
+            "-o"
+            "${name}=${toStr value}"
+          ]) cfg.settings
         );
         toStr =
           v:
@@ -30,9 +33,14 @@ in
           else
             v;
 
-        script = pkgs.writeShellScript "nzbget.sh" ''
-          exec ${lib.getExe cfg.package} --configfile ${configFile} ${configOpts} "$@"
-        '';
+        script = hlib.shell.wrap "nzbget.sh" (
+          [
+            (lib.getExe cfg.package)
+            "--configfile"
+            "${configFile}"
+          ]
+          ++ configOpts
+        );
       in
       {
         inherit (cfg) user group;
@@ -47,9 +55,9 @@ in
         ];
 
         # seeds the config file on first start
-        type.service.command = pkgs.writeShellScript "nzbget-server" ''
+        type.service.command = hlib.shell.write "nzbget-server" ''
           if [ ! -f ${configFile} ]; then
-            ${lib.getExe' config.programs.coreutils.package "install"} -o ${cfg.user} -g ${cfg.group} -m 0700 ${cfg.package}/share/nzbget/nzbget.conf ${configFile}
+            ${lib.getExe' pkgs.busybox "install"} -o ${cfg.user} -g ${cfg.group} -m 0700 ${cfg.package}/share/nzbget/nzbget.conf ${configFile}
           fi
 
           exec ${script} --server

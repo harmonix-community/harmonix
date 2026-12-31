@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -78,15 +79,15 @@ let
 
   # `nft -f` applies a whole file as a single netlink transaction, so the old
   # tables are replaced by the new ones without ever leaving the host unfiltered
-  startScript = pkgs.writeShellScript "nftables-start" ''
+  startScript = hlib.shell.write "nftables-start" ''
     set -e
     ${lib.getExe cfg.package} -f ${rulesScript}
-    ${lib.getExe' config.programs.coreutils.package "cp"} ${deletionsFile} ${stateFile}
+    ${lib.getExe' pkgs.busybox "cp"} ${deletionsFile} ${stateFile}
   '';
 
   # the state file is truncated rather than removed, so that a subsequent start
   # can `include` it again
-  stopScript = pkgs.writeShellScript "nftables-stop" ''
+  stopScript = hlib.shell.write "nftables-stop" ''
     set -e
     ${lib.getExe cfg.package} -f ${stateFile}
     : > ${stateFile}

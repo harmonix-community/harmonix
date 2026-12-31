@@ -116,8 +116,8 @@ let
       argv = logs.${name} or null;
     in
     toString (
-      pkgs.writeShellScript "${name}-run" ''
-        ${lib.optionalString (argv != null) "exec > >(exec ${lib.escapeShellArgs argv}) 2>&1"}
+      hlib.shell.write "${name}-run" ''
+        ${lib.optionalString (argv != null) (hlib.shell.logTo argv)}
         ${lib.optionalString (kindOf unit != "oneshot") "exec "}${(variantOf unit).command}
       ''
     );

@@ -24,7 +24,10 @@ in
 
   config = lib.mkMerge [
     (lib.mkIf (config.providers.init.backend == "sinit") {
-      assertions = [ rc.assertion ];
+      assertions = [
+        rc.assertion
+        rc.childAssertion
+      ];
 
       providers.init.exec = [ (lib.getExe' sinit' "sinit") ];
 
@@ -38,8 +41,8 @@ in
           signal =
             sig:
             toString (
-              pkgs.writeShellScript "sinit-${sig}" ''
-                exec ${lib.getExe' pkgs.coreutils "kill"} -s ${sig} 1
+              hlib.shell.write "sinit-${sig}" ''
+                exec ${lib.getExe' pkgs.busybox "kill"} -s ${sig} 1
               ''
             );
         in

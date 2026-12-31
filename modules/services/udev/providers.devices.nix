@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -21,10 +22,10 @@ in
       daemon = "udevd";
 
       # trigger only queues events; settle waits for them
-      coldplug = pkgs.writeShellScript "udev-coldplug" ''
+      coldplug = hlib.shell.write "udev-coldplug" ''
         # udevd forks before its control socket exists; wait for it
         until ${cfg.package}/bin/udevadm control --reload 2>/dev/null; do
-          ${lib.getExe' pkgs.coreutils "sleep"} 0.1
+          ${lib.getExe' pkgs.busybox "sleep"} 0.1
         done
 
         ${cfg.package}/bin/udevadm trigger -c add -t devices

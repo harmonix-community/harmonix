@@ -24,8 +24,17 @@ in
       });
     '';
     description = ''
-      Default shell linked system-wide to `/bin/sh`. Ensure any
-      modifications to this shell are POSIX-compliant.
+      The POSIX shell linked to `/bin/sh`, and the one harmonix's own scripts run with. It must
+      be POSIX-compliant.
+    '';
+  };
+
+  options.programs.sh.check = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = ''
+      Whether to check harmonix's scripts with shellcheck when they are built, as POSIX sh.
+      Building shellcheck needs GHC where no binary cache has it.
     '';
   };
 

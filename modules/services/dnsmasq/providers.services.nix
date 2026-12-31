@@ -34,11 +34,11 @@ in
         # Started as root: dnsmasq drops to `user` and `group` itself, keeping the capabilities
         # DHCP needs. It first waits for each named interface to be up, as `bind-interfaces`
         # needs them.
-        command = pkgs.writeShellScript "dnsmasq" ''
+        command = hlib.shell.write "dnsmasq" ''
           for interface in ${lib.escapeShellArgs interfaces}; do
             until [ -e "/sys/class/net/$interface/flags" ] &&
-              [ $(( $(${lib.getExe' pkgs.coreutils "cat"} "/sys/class/net/$interface/flags") & 1 )) -eq 1 ]; do
-              ${lib.getExe' pkgs.coreutils "sleep"} 0.1
+              [ $(( $(${lib.getExe' pkgs.busybox "cat"} "/sys/class/net/$interface/flags") & 1 )) -eq 1 ]; do
+              ${lib.getExe' pkgs.busybox "sleep"} 0.1
             done
           done
 
@@ -49,7 +49,7 @@ in
 
         # re-reads /etc/hosts on SIGHUP
         reloadTriggers = [ config.environment.etc.hosts.source ];
-        reload = "${lib.getExe' pkgs.procps "pkill"} -HUP -x dnsmasq";
+        reload = "${lib.getExe' pkgs.busybox "pkill"} -HUP -x dnsmasq";
       };
     };
 

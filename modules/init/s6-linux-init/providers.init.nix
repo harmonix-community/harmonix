@@ -20,20 +20,20 @@ let
 
     # s6-linux-init runs this once s6-svscan is up, and waits for nothing
     cat > $out/rc.init <<'EOF'
-    #!${pkgs.runtimeShell}
+    #!${hlib.shell.sh}
     exec ${cfg.rcInit}
     EOF
 
     # there are no runlevels
-    printf '#!%s\n' ${pkgs.runtimeShell} > $out/runlevel
+    printf '#!%s\n' ${hlib.shell.sh} > $out/runlevel
 
     # The maker's -1 puts this on the console as well as in the catch-all log.
     cat > $out/rc.shutdown <<'EOF'
-    #!${pkgs.runtimeShell}
+    #!${hlib.shell.sh}
     ${cfg.rcShutdown}
     EOF
 
-    printf '#!%s\n' ${pkgs.runtimeShell} > $out/rc.shutdown.final
+    printf '#!%s\n' ${hlib.shell.sh} > $out/rc.shutdown.final
 
     chmod +x $out/*
   '';

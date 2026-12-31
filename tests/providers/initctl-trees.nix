@@ -18,14 +18,16 @@
     {
       pkgs,
       lib,
+      hlib,
       ...
     }:
     let
       daemon =
         name:
-        pkgs.writeShellScript name ''
-          exec ${lib.getExe' pkgs.coreutils "sleep"} infinity
-        '';
+        hlib.shell.wrap name [
+          (lib.getExe' pkgs.busybox "sleep")
+          "infinity"
+        ];
     in
     {
       imports = [ ../lib/contract-base.nix ];

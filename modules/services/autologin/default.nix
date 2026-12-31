@@ -38,9 +38,11 @@ in
         Command to execute once {option}`user` is logged in on `tty1`.
       '';
       example = lib.literalExpression ''
-        pkgs.writeShellScript "autologin.sh" '''
-          exec ''${pkgs.dbus}/bin/dbus-run-session -- ''${lib.getExe pkgs.labwc}
-        '''
+        hlib.shell.wrap "autologin.sh" [
+          "''${pkgs.dbus}/bin/dbus-run-session"
+          "--"
+          (lib.getExe pkgs.labwc)
+        ]
       '';
     };
   };

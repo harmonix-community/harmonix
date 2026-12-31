@@ -2,17 +2,18 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
   cfg = config.programs.virtualbox;
 
   # USB passthrough nodes under /dev/vboxusb
-  usbNode = pkgs.writeShellScript "vbox-usb-node" ''
+  usbNode = hlib.shell.write "vbox-usb-node" ''
     create=${cfg.package}/libexec/virtualbox/VBoxCreateUSBNode.sh
 
     case "$ACTION" in
-      add) exec "$create" "$MAJOR" "$MINOR" "$(${pkgs.coreutils}/bin/cat "/sys$DEVPATH/bDeviceClass")" ;;
+      add) exec "$create" "$MAJOR" "$MINOR" "$(${pkgs.busybox}/bin/cat "/sys$DEVPATH/bDeviceClass")" ;;
       remove) exec "$create" --remove "$MAJOR" "$MINOR" ;;
     esac
   '';

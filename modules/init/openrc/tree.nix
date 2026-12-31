@@ -64,7 +64,7 @@ let
       # supervise-daemon pipes stdout and stderr to separate logger processes, and two loggers
       # on one directory race for its lock. So a logged service has its stderr joined to stdout
       # and one logger. `exec` keeps the pid supervise-daemon watches. command_args is eval'd.
-      program = if logged then lib.getExe pkgs.dash else lib.head words;
+      program = if logged then hlib.shell.sh else lib.head words;
       programArgs =
         (lib.optionalString logged "-c 'exec \"$@\" 2>&1' sh ${lib.head words} ")
         + lib.concatStringsSep " " (lib.tail words);

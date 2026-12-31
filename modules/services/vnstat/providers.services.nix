@@ -24,7 +24,7 @@ in
         command = "${cfg.package}/bin/vnstatd ${lib.escapeShellArgs cfg.extraArgs}";
 
         # vnstatd rereads its configuration on SIGHUP; a restart loses unwritten data
-        reload = "${lib.getExe' pkgs.procps "pkill"} -HUP -x vnstatd";
+        reload = "${lib.getExe' pkgs.busybox "pkill"} -HUP -x vnstatd";
       };
     };
 
