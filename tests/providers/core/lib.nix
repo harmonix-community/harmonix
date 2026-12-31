@@ -14,11 +14,12 @@
 # switch-to-configuration reports. That is enough, and it is the same everywhere.
 { pkgs, lib }:
 let
-  coreutil = name: lib.getExe' pkgs.coreutils name;
+  busybox = name: lib.getExe' pkgs.busybox name;
+  shell = import ../../lib/shell.nix { inherit pkgs lib; };
 
-  mkdir = coreutil "mkdir";
-  sleep = coreutil "sleep";
-  touch = coreutil "touch";
+  mkdir = busybox "mkdir";
+  sleep = busybox "sleep";
+  touch = busybox "touch";
 in
 rec {
   # not /tmp: the tests inspect this from the driver's shell, and a unit running as somebody
@@ -45,7 +46,7 @@ rec {
 
   recorder =
     name:
-    pkgs.writeShellScript "record-${name}" ''
+    shell.write "record-${name}" ''
       ${preamble}
       echo ${name} >> ${markerDir}/order
       ${touch} ${recorded name}
@@ -55,13 +56,13 @@ rec {
   # a long-running process identifiable by name, so `pgrep -f` can find it and its pid can be
   # compared across a switch.
   #
-  # not `exec -a`: coreutils here is a multi-call binary which dispatches on argv[0], so
+  # not `exec -a`: busybox is a multi-call binary which dispatches on argv[0], so
   # renaming the process makes it answer "unknown program" instead of sleeping. Backgrounding
   # and waiting keeps this script's own path - which carries the name - as the process's
   # command line, which is what `pgrep -f` then matches.
   daemon =
     name:
-    pkgs.writeShellScript "harmonix-daemon-${name}" ''
+    shell.write "harmonix-daemon-${name}" ''
       ${preamble}
       ${sleep} infinity &
       wait
@@ -71,7 +72,7 @@ rec {
   # readiness assertion: a unit which required something is entitled to find it live.
   observer =
     name: marker:
-    pkgs.writeShellScript "observe-${name}" ''
+    shell.write "observe-${name}" ''
       ${preamble}
       if [ -e ${marker} ]; then
         echo yes > ${markerDir}/${name}.saw
@@ -85,7 +86,7 @@ rec {
   # be caught doing it
   slowDaemon =
     name: delay:
-    pkgs.writeShellScript "slow-${name}" ''
+    shell.write "slow-${name}" ''
       ${preamble}
       ${sleep} ${toString delay}
       ${touch} ${markerDir}/${name}.live
@@ -102,7 +103,7 @@ rec {
     requires = lib.attrNames (
       lib.filterAttrs (name: unit: name != "booted" && unit.enable && !(unit.type ? shutdown)) units
     );
-    type.oneshot.command = pkgs.writeShellScript "booted" ''
+    type.oneshot.command = shell.write "booted" ''
       ${preamble}
       ${touch} ${bootedMarker}
     '';

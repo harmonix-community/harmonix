@@ -15,14 +15,14 @@
   name = "providers.services";
 
   nodes.machine =
-    { pkgs, ... }:
+    { pkgs, hlib, ... }:
     let
       # a daemon which leaves a file behind for as long as it is running, so another unit
       # can tell whether it is still up without needing to ask finit during shutdown
       daemon =
         name:
-        pkgs.writeShellScript "${name}-daemon" ''
-          export PATH=${pkgs.coreutils}/bin:$PATH
+        hlib.shell.write "${name}-daemon" ''
+          export PATH=${pkgs.busybox}/bin:$PATH
           mkdir -p /run/svc-test
           trap 'rm -f /run/svc-test/${name}.running; exit 0' TERM
           touch /run/svc-test/${name}.running
@@ -33,8 +33,8 @@
 
       marker =
         name:
-        pkgs.writeShellScript "${name}-marker" ''
-          export PATH=${pkgs.coreutils}/bin:$PATH
+        hlib.shell.write "${name}-marker" ''
+          export PATH=${pkgs.busybox}/bin:$PATH
           mkdir -p /run/svc-test
           echo "${name} ran" > /run/svc-test/${name}.ran
         '';
@@ -57,9 +57,9 @@
         with-path = {
           path = [
             pkgs.hello
-            pkgs.coreutils
+            pkgs.busybox
           ];
-          type.oneshot.command = pkgs.writeShellScript "with-path" ''
+          type.oneshot.command = hlib.shell.write "with-path" ''
             mkdir -p /run/svc-test
             hello | tr a-z A-Z > /run/svc-test/with-path.ran
           '';
@@ -92,7 +92,7 @@
         # a shutdown unit, which reports both that it ran at all and whether the boot-side
         # services were gone by the time it did
         late = {
-          type.shutdown.command = pkgs.writeShellScript "late" ''
+          type.shutdown.command = hlib.shell.write "late" ''
             if [ -e /run/svc-test/delta.running ]; then
               echo "SHUTDOWN-STEP late RACE delta still running" > /dev/console
             else
@@ -105,7 +105,7 @@
         # than being cut off partway by the power going down
         later = {
           requires = [ "late" ];
-          type.shutdown.command = pkgs.writeShellScript "later" ''
+          type.shutdown.command = hlib.shell.write "later" ''
             echo "SHUTDOWN-STEP later" > /dev/console
           '';
         };

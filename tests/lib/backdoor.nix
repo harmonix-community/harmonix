@@ -6,6 +6,7 @@
   config,
   lib,
   pkgs,
+  hlib,
   ...
 }:
 
@@ -15,8 +16,8 @@ let
   serialDevice = config.virtualisation.qemu.serialDevice;
 
   # backdoor script based on NixOS test-instrumentation.nix
-  # runs a non-interactive bash that reads commands from /dev/hvc0
-  backdoorScript = pkgs.writeShellScript "backdoor" ''
+  # ends in a non-interactive bash that reads commands from /dev/hvc0: the driver sends bash
+  backdoorScript = hlib.shell.write "backdoor" ''
     export USER=root
     export HOME=/root
     # through the symlink rather than the generation's own store path. Naming the store path
@@ -27,17 +28,17 @@ let
     export PATH=/run/wrappers/bin:/run/current-system/sw/bin
 
     # source profile if it exists
-    if [[ -e /etc/profile ]]; then
-      source /etc/profile 2>/dev/null || true
+    if [ -e /etc/profile ]; then
+      . /etc/profile 2>/dev/null || true
     fi
 
     # don't use a pager - commands are non-interactive
     export PAGER=
 
-    cd /tmp
+    cd /tmp || exit 1
 
     # wait for hvc0 to be available
-    while [[ ! -e /dev/hvc0 ]]; do
+    while [ ! -e /dev/hvc0 ]; do
       sleep 0.1
     done
 
@@ -47,9 +48,11 @@ let
     # wait for the serial console to be available, then redirect stderr to it
     # this matches NixOS behavior and avoids escape sequences from programs
     # like initctl being sent back through the backdoor
-    while ! exec 2> /dev/${serialDevice}; do
+    # tried in a subshell: a failed redirection on `exec` ends a POSIX shell
+    until (exec 2> /dev/${serialDevice}) 2>/dev/null; do
       sleep 0.1
     done
+    exec 2> /dev/${serialDevice}
     echo "connecting to host..." >&2
 
     # set raw mode to prevent CR/LF conversion

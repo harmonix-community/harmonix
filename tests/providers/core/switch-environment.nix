@@ -11,16 +11,17 @@
   ...
 }:
 let
+  shell = import ../../lib/shell.nix { inherit pkgs lib; };
   coreLib = import ./lib.nix { inherit pkgs lib; };
 
   # writes its environment down, then stays up. `generation` changes the command, so the switch
   # restarts it.
   probe =
     generation:
-    pkgs.writeShellScript "harmonix-daemon-probe-${generation}" ''
+    shell.write "harmonix-daemon-probe-${generation}" ''
       ${coreLib.preamble}
-      ${lib.getExe' pkgs.coreutils "env"} > ${coreLib.markerDir}/probe-${generation}.env
-      exec ${lib.getExe' pkgs.coreutils "sleep"} infinity
+      ${lib.getExe' pkgs.busybox "env"} > ${coreLib.markerDir}/probe-${generation}.env
+      exec ${lib.getExe' pkgs.busybox "sleep"} infinity
     '';
 
   base = generation: {

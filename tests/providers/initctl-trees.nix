@@ -18,13 +18,14 @@
     {
       pkgs,
       lib,
+      hlib,
       ...
     }:
     let
       daemon =
         name:
-        pkgs.writeShellScript name ''
-          exec ${lib.getExe' pkgs.coreutils "sleep"} infinity
+        hlib.shell.write name ''
+          exec ${lib.getExe' pkgs.busybox "sleep"} infinity
         '';
     in
     {

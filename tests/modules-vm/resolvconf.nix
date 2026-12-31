@@ -20,7 +20,7 @@
   name = "modules.resolvconf-${backend}";
 
   nodes.server =
-    { ... }:
+    { hlib, ... }:
     {
       imports = [ (import ./base.nix { inherit backend; }) ];
 
@@ -28,7 +28,7 @@
         description = "dhcp and dns for the test network";
         requires = [ "tmpfiles-setup" ];
 
-        type.service.command = pkgs.writeShellScript "dnsmasq" ''
+        type.service.command = hlib.shell.write "dnsmasq" ''
           exec ${lib.getExe pkgs.dnsmasq} --keep-in-foreground \
             --interface=eth0 --bind-interfaces \
             --dhcp-range=192.168.1.100,192.168.1.200,12h \

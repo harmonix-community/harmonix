@@ -23,13 +23,14 @@
       pkgs,
       config,
       lib,
+      hlib,
       ...
     }:
     let
       whoami =
         name:
-        pkgs.writeShellScript name ''
-          export PATH=${lib.makeBinPath [ pkgs.coreutils ]}:$PATH
+        hlib.shell.write name ''
+          export PATH=${lib.makeBinPath [ pkgs.busybox ]}:$PATH
           mkdir -p /run/svc-test
           id -un > /run/svc-test/${name}.user
           exec sleep infinity
@@ -49,10 +50,10 @@
       };
 
       providers.services.units.shared = {
-        type.oneshot.command = pkgs.writeShellScript "shared" ''
-          ${pkgs.coreutils}/bin/mkdir -p /run/svc-test
-          ${pkgs.coreutils}/bin/chmod 1777 /run/svc-test
-          ${pkgs.coreutils}/bin/touch /run/svc-test/shared.ran
+        type.oneshot.command = hlib.shell.write "shared" ''
+          ${pkgs.busybox}/bin/mkdir -p /run/svc-test
+          ${pkgs.busybox}/bin/chmod 1777 /run/svc-test
+          ${pkgs.busybox}/bin/touch /run/svc-test/shared.ran
         '';
         requires = [ "tmpfiles-setup" ];
       };

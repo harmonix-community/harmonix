@@ -10,13 +10,14 @@
   ...
 }:
 let
+  shell = import ../../lib/shell.nix { inherit pkgs lib; };
   coreLib = import ./lib.nix { inherit pkgs lib; };
   inherit (coreLib) markerDir;
 
   # writes what it reads to the file its one argument names
-  logger = pkgs.writeShellScript "argv-logger" ''
+  logger = shell.write "argv-logger" ''
     ${coreLib.preamble}
-    exec ${lib.getExe' pkgs.coreutils "cat"} >> "$1"
+    exec ${lib.getExe' pkgs.busybox "cat"} >> "$1"
   '';
 in
 {
@@ -33,9 +34,9 @@ in
 
     providers.services.units.talker = {
       requires = [ "tmpfiles-setup" ];
-      type.service.command = pkgs.writeShellScript "talker" ''
+      type.service.command = shell.write "talker" ''
         echo talker-says-hello
-        exec ${lib.getExe' pkgs.coreutils "sleep"} infinity
+        exec ${lib.getExe' pkgs.busybox "sleep"} infinity
       '';
     };
   };

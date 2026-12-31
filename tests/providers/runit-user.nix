@@ -20,6 +20,7 @@
     {
       pkgs,
       lib,
+      hlib,
       ...
     }:
     let
@@ -28,11 +29,10 @@
       # session payload, which is also a sleep.
       daemon =
         name: marker:
-        pkgs.writeShellScript name ''
+        hlib.shell.write name ''
           export PATH=${
             lib.makeBinPath [
-              pkgs.coreutils
-              pkgs.gnugrep
+              pkgs.busybox
             ]
           }:$PATH
           mkdir -p /run/svc-test
@@ -64,9 +64,9 @@
       };
 
       providers.services.units.shared = {
-        type.oneshot.command = pkgs.writeShellScript "shared" ''
-          ${pkgs.coreutils}/bin/mkdir -p /run/svc-test
-          ${pkgs.coreutils}/bin/chmod 1777 /run/svc-test
+        type.oneshot.command = hlib.shell.write "shared" ''
+          ${pkgs.busybox}/bin/mkdir -p /run/svc-test
+          ${pkgs.busybox}/bin/chmod 1777 /run/svc-test
         '';
         requires = [ "tmpfiles-setup" ];
       };

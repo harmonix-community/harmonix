@@ -10,8 +10,9 @@
   ...
 }:
 let
+  shell = import ../../lib/shell.nix { inherit pkgs lib; };
   coreLib = import ./lib.nix { inherit pkgs lib; };
-  coreutils = lib.getExe' pkgs.coreutils;
+  busybox = lib.getExe' pkgs.busybox;
 in
 {
   name = "providers.cgroups-${backend}";
@@ -24,9 +25,9 @@ in
       providers.services.cgroups.maint = { };
 
       providers.services.units = {
-        escapee.type.service.command = pkgs.writeShellScript "harmonix-daemon-escapee" ''
-          ${lib.getExe' pkgs.util-linux "setsid"} ${coreutils "sleep"} 7777 &
-          ${coreutils "sleep"} infinity &
+        escapee.type.service.command = shell.write "harmonix-daemon-escapee" ''
+          ${busybox "setsid"} ${busybox "sleep"} 7777 &
+          ${busybox "sleep"} infinity &
           wait
         '';
 

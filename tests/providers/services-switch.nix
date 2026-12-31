@@ -18,14 +18,19 @@
   name = "providers.services-switch";
 
   nodes.machine =
-    { pkgs, lib, ... }:
+    {
+      pkgs,
+      lib,
+      hlib,
+      ...
+    }:
     let
       # a daemon which records every start, so a restart is visible as a second line rather
       # than having to be caught in the act
       daemon =
         name: tag:
-        pkgs.writeShellScript "${name}-daemon" ''
-          export PATH=${pkgs.coreutils}/bin:$PATH
+        hlib.shell.write "${name}-daemon" ''
+          export PATH=${pkgs.busybox}/bin:$PATH
           mkdir -p /run/svc-test
           echo "${tag}" >> /run/svc-test/${name}.starts
           exec sleep infinity

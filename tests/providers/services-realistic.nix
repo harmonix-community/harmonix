@@ -12,6 +12,7 @@
       pkgs,
       config,
       lib,
+      hlib,
       ...
     }:
     let
@@ -23,10 +24,10 @@
       # real programs from real packages, so say where they are.
       script =
         name: body:
-        pkgs.writeShellScript name ''
+        hlib.shell.write name ''
           export PATH=${
             lib.makeBinPath [
-              pkgs.coreutils
+              pkgs.busybox
               pg
             ]
           }:$PATH

@@ -10,6 +10,7 @@
   ...
 }:
 let
+  shell = import ../lib/shell.nix { inherit pkgs lib; };
   coreLib = import ../providers/core/lib.nix { inherit pkgs lib; };
 in
 {
@@ -32,11 +33,11 @@ in
         description = "leave the kind of mess a previous install leaves";
         requires = config.providers.services.lib.present [ "mount-filesystems" ];
 
-        type.oneshot.command = pkgs.writeShellScript "hostile-state" ''
+        type.oneshot.command = shell.write "hostile-state" ''
           export PATH=${
             lib.makeBinPath [
-              pkgs.coreutils
               pkgs.e2fsprogs
+              pkgs.busybox
             ]
           }:$PATH
 

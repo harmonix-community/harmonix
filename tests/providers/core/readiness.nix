@@ -24,6 +24,7 @@
   ...
 }:
 let
+  shell = import ../../lib/shell.nix { inherit pkgs lib; };
   coreLib = import ./lib.nix { inherit pkgs lib; };
 
   delay = 3;
@@ -58,9 +59,9 @@ in
         by-check = {
           type.service = {
             command = coreLib.slowDaemon "by-check" delay;
-            readiness.waitFor.check.command = pkgs.writeShellScript "await-by-check" ''
+            readiness.waitFor.check.command = shell.write "await-by-check" ''
               until [ -e ${liveFile "by-check"} ]; do
-                ${lib.getExe' pkgs.coreutils "sleep"} 0.1
+                ${lib.getExe' pkgs.busybox "sleep"} 0.1
               done
             '';
           };

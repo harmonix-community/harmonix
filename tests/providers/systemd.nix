@@ -16,15 +16,15 @@
   name = "providers.services-systemd";
 
   nodes.machine =
-    { pkgs, ... }:
+    { pkgs, hlib, ... }:
     let
       daemon =
         name:
-        pkgs.writeShellScript "${name}-daemon" ''
-          export PATH=${pkgs.coreutils}/bin:$PATH
+        hlib.shell.write "${name}-daemon" ''
+          export PATH=${pkgs.busybox}/bin:$PATH
           mkdir -p /run/svc-test
           touch /run/svc-test/${name}.running
-          exec ${pkgs.coreutils}/bin/sleep infinity
+          exec ${pkgs.busybox}/bin/sleep infinity
         '';
 
       # writes into $XDG_RUNTIME_DIR rather than a world-writable directory, which makes it
@@ -32,10 +32,10 @@
       # tree, and `id -un` says who it really was.
       userDaemon =
         name:
-        pkgs.writeShellScript "${name}-user-daemon" ''
-          export PATH=${pkgs.coreutils}/bin:$PATH
+        hlib.shell.write "${name}-user-daemon" ''
+          export PATH=${pkgs.busybox}/bin:$PATH
           id -un > "$XDG_RUNTIME_DIR"/${name}.user
-          exec ${pkgs.coreutils}/bin/sleep infinity
+          exec ${pkgs.busybox}/bin/sleep infinity
         '';
     in
     {
@@ -67,7 +67,7 @@
       providers.services.units = {
         # no logger: its output goes to init.systemd.standardOutput, kmsg by default
         talker = {
-          type.oneshot.command = pkgs.writeShellScript "talker" ''
+          type.oneshot.command = hlib.shell.write "talker" ''
             echo talker-to-stdout
             echo talker-to-stderr >&2
           '';
@@ -75,8 +75,8 @@
         };
 
         early = {
-          type.oneshot.command = pkgs.writeShellScript "early" ''
-            export PATH=${pkgs.coreutils}/bin:$PATH
+          type.oneshot.command = hlib.shell.write "early" ''
+            export PATH=${pkgs.busybox}/bin:$PATH
             mkdir -p /run/svc-test
             touch /run/svc-test/early.ran
           '';
@@ -111,8 +111,8 @@
         slow = {
           requires = [ "tmpfiles-setup" ];
           type.service = {
-            command = pkgs.writeShellScript "slow" ''
-              export PATH=${pkgs.coreutils}/bin:$PATH
+            command = hlib.shell.write "slow" ''
+              export PATH=${pkgs.busybox}/bin:$PATH
               mkdir -p /run/svc-test
               ( sleep 3; touch /run/svc-test/slow.listening ) &
               exec sleep infinity
@@ -123,8 +123,8 @@
 
         after-slow = {
           requires = [ "slow" ];
-          type.oneshot.command = pkgs.writeShellScript "after-slow" ''
-            export PATH=${pkgs.coreutils}/bin:$PATH
+          type.oneshot.command = hlib.shell.write "after-slow" ''
+            export PATH=${pkgs.busybox}/bin:$PATH
             mkdir -p /run/svc-test
             if [ -e /run/svc-test/slow.listening ]; then
               touch /run/svc-test/after-slow.gated
@@ -136,14 +136,14 @@
 
         # two shutdown units, the second requiring the first so their order is unambiguous.
         late = {
-          type.shutdown.command = pkgs.writeShellScript "late" ''
+          type.shutdown.command = hlib.shell.write "late" ''
             echo "SYSTEMD-SHUTDOWN-1-late" > /dev/console
           '';
         };
 
         later = {
           requires = [ "late" ];
-          type.shutdown.command = pkgs.writeShellScript "later" ''
+          type.shutdown.command = hlib.shell.write "later" ''
             echo "SYSTEMD-SHUTDOWN-2-later" > /dev/console
           '';
         };

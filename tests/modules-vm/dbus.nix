@@ -5,6 +5,7 @@
   ...
 }:
 let
+  shell = import ../lib/shell.nix { inherit pkgs lib; };
   coreLib = import ../providers/core/lib.nix { inherit pkgs lib; };
 in
 {
@@ -29,7 +30,7 @@ in
       # being overridden here is a definition in terms of itself. If they drift, this wrapper
       # runs a bus the module would not have.
       providers.services.units.dbus.type.service.command = lib.mkForce (
-        pkgs.writeShellScript "dbus-counted" ''
+        shell.write "dbus-counted" ''
           echo start >> /run/dbus-starts
           ${config.services.dbus.package}/bin/dbus-uuidgen --ensure
           exec ${config.services.dbus.package}/bin/dbus-daemon --nofork --system --syslog-only

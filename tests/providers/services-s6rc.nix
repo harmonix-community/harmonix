@@ -29,12 +29,13 @@
       pkgs,
       config,
       lib,
+      hlib,
       ...
     }:
     let
       note = text: ''
-        ${pkgs.coreutils}/bin/mkdir -p /run/svc-test
-        ${pkgs.coreutils}/bin/printf '%s\n' ${text} >> /run/svc-test/order
+        ${pkgs.busybox}/bin/mkdir -p /run/svc-test
+        ${pkgs.busybox}/bin/printf '%s\n' ${text} >> /run/svc-test/order
       '';
     in
     {
@@ -59,10 +60,10 @@
 
       providers.services.units = {
         alpha = {
-          type.service.command = pkgs.writeShellScript "alpha" ''
+          type.service.command = hlib.shell.write "alpha" ''
             echo "alpha-to-syslog"
             ${note "alpha"}
-            exec ${pkgs.coreutils}/bin/sleep infinity
+            exec ${pkgs.busybox}/bin/sleep infinity
           '';
           # after the logger, which is the point: its output is to go there
           requires = [
@@ -76,20 +77,20 @@
         beta = {
           type.service = {
             readiness = "s6";
-            command = pkgs.writeShellScript "beta" ''
-              ${pkgs.coreutils}/bin/sleep 3
+            command = hlib.shell.write "beta" ''
+              ${pkgs.busybox}/bin/sleep 3
               ${note "beta-ready"}
               printf '\n' >&3
-              exec ${pkgs.coreutils}/bin/sleep infinity
+              exec ${pkgs.busybox}/bin/sleep infinity
             '';
           };
           requires = [ "alpha" ];
         };
 
         gamma = {
-          type.service.command = pkgs.writeShellScript "gamma" ''
+          type.service.command = hlib.shell.write "gamma" ''
             ${note "gamma"}
-            exec ${pkgs.coreutils}/bin/sleep infinity
+            exec ${pkgs.busybox}/bin/sleep infinity
           '';
           requires = [ "beta" ];
         };
@@ -97,7 +98,7 @@
         # a oneshot runs through s6-rc's runner rather than under a supervisor, so its output
         # takes a different road to the same place
         delta = {
-          type.oneshot.command = pkgs.writeShellScript "delta" ''
+          type.oneshot.command = hlib.shell.write "delta" ''
             echo "delta-to-syslog" >&2
           '';
           requires = [

@@ -21,15 +21,15 @@
   name = "providers.services-nxinit";
 
   nodes.machine =
-    { pkgs, ... }:
+    { pkgs, hlib, ... }:
     let
       daemon =
         name:
-        pkgs.writeShellScript "${name}-daemon" ''
-          export PATH=${pkgs.coreutils}/bin:$PATH
+        hlib.shell.write "${name}-daemon" ''
+          export PATH=${pkgs.busybox}/bin:$PATH
           mkdir -p /run/svc-test
           touch /run/svc-test/${name}.running
-          exec ${pkgs.coreutils}/bin/sleep infinity
+          exec ${pkgs.busybox}/bin/sleep infinity
         '';
     in
     {
@@ -39,8 +39,8 @@
 
       providers.services.units = {
         early = {
-          type.oneshot.command = pkgs.writeShellScript "early" ''
-            export PATH=${pkgs.coreutils}/bin:$PATH
+          type.oneshot.command = hlib.shell.write "early" ''
+            export PATH=${pkgs.busybox}/bin:$PATH
             mkdir -p /run/svc-test
             touch /run/svc-test/early.ran
           '';
@@ -68,14 +68,14 @@
         # Reaching these at all means rcshutdown was spawned rather than reboot(2) called
         # directly.
         late = {
-          type.shutdown.command = pkgs.writeShellScript "late" ''
+          type.shutdown.command = hlib.shell.write "late" ''
             echo "NXINIT-SHUTDOWN-1-late" > /dev/console
           '';
         };
 
         later = {
           requires = [ "late" ];
-          type.shutdown.command = pkgs.writeShellScript "later" ''
+          type.shutdown.command = hlib.shell.write "later" ''
             echo "NXINIT-SHUTDOWN-2-later" > /dev/console
           '';
         };

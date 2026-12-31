@@ -6,6 +6,7 @@
   ...
 }:
 let
+  shell = import ../lib/shell.nix { inherit pkgs lib; };
   coreLib = import ../providers/core/lib.nix { inherit pkgs lib; };
 in
 {
@@ -22,9 +23,9 @@ in
 
       providers.services.units = {
         talker = {
-          type.service.command = pkgs.writeShellScript "talker" ''
+          type.service.command = shell.write "talker" ''
             echo talker-says-hello
-            exec ${lib.getExe' pkgs.coreutils "sleep"} infinity
+            exec ${lib.getExe' pkgs.busybox "sleep"} infinity
           '';
           requires = [ "syslogd" ];
         };

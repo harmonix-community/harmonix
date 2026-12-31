@@ -10,6 +10,7 @@
   ...
 }:
 let
+  shell = import ../../lib/shell.nix { inherit pkgs lib; };
   coreLib = import ./lib.nix { inherit pkgs lib; };
 in
 {
@@ -20,8 +21,8 @@ in
 
     # each unit's output to /var/log/<unit>/current
     providers.services.log.command = [
-      "${pkgs.writeShellScript "s6-log-unit" ''
-        ${lib.getExe' pkgs.coreutils "mkdir"} -p /var/log
+      "${shell.write "s6-log-unit" ''
+        ${lib.getExe' pkgs.busybox "mkdir"} -p /var/log
         exec ${pkgs.s6}/bin/s6-log /var/log/"$1"
       ''}"
       "%n"
@@ -35,9 +36,9 @@ in
 
       behind-mount = {
         requires = [ "mount-log" ];
-        type.service.command = pkgs.writeShellScript "behind-mount" ''
+        type.service.command = shell.write "behind-mount" ''
           echo behind-mount-says-hello
-          exec ${lib.getExe' pkgs.coreutils "sleep"} infinity
+          exec ${lib.getExe' pkgs.busybox "sleep"} infinity
         '';
       };
     };

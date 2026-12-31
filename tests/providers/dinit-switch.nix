@@ -15,12 +15,17 @@
   name = "providers.services-dinit-switch";
 
   nodes.machine =
-    { pkgs, config, ... }:
+    {
+      pkgs,
+      config,
+      hlib,
+      ...
+    }:
     let
       daemon =
         name:
-        pkgs.writeShellScript "${name}-daemon" ''
-          export PATH=${pkgs.coreutils}/bin:$PATH
+        hlib.shell.write "${name}-daemon" ''
+          export PATH=${pkgs.busybox}/bin:$PATH
           mkdir -p /run/svc-test
           echo up >> /run/svc-test/${name}.starts
           exec sleep infinity

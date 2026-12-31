@@ -20,6 +20,7 @@
       pkgs,
       lib,
       modules,
+      hlib,
       ...
     }:
     {
@@ -47,9 +48,9 @@
         stamp-multi-user = {
           description = "stamp when the filesystems and volatile files are in place";
           requires = [ "tmpfiles-setup" ];
-          type.oneshot.command = pkgs.writeShellScript "stamp-mu" ''
-            ${pkgs.coreutils}/bin/mkdir -p /run/timing
-            ${pkgs.coreutils}/bin/cut -d' ' -f1 /proc/uptime > /run/timing/multi-user
+          type.oneshot.command = hlib.shell.write "stamp-mu" ''
+            ${pkgs.busybox}/bin/mkdir -p /run/timing
+            ${pkgs.busybox}/bin/cut -d' ' -f1 /proc/uptime > /run/timing/multi-user
           '';
         };
 
@@ -60,9 +61,9 @@
               name: unit: name != "stamp-running" && unit.enable && !(unit.type ? shutdown)
             ) config.providers.services.units
           );
-          type.oneshot.command = pkgs.writeShellScript "stamp-running" ''
-            ${pkgs.coreutils}/bin/mkdir -p /run/timing
-            ${pkgs.coreutils}/bin/cut -d' ' -f1 /proc/uptime > /run/timing/running
+          type.oneshot.command = hlib.shell.write "stamp-running" ''
+            ${pkgs.busybox}/bin/mkdir -p /run/timing
+            ${pkgs.busybox}/bin/cut -d' ' -f1 /proc/uptime > /run/timing/running
           '';
         };
       };

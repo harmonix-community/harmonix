@@ -21,17 +21,18 @@
   ...
 }:
 let
+  shell = import ../../lib/shell.nix { inherit pkgs lib; };
   coreLib = import ./lib.nix { inherit pkgs lib; };
 
-  sleep = lib.getExe' pkgs.coreutils "sleep";
-  touch = lib.getExe' pkgs.coreutils "touch";
+  sleep = lib.getExe' pkgs.busybox "sleep";
+  touch = lib.getExe' pkgs.busybox "touch";
 
   # records the moment it starts, then takes its time becoming ready. Dependants are gated on
   # the live file, not on the process existing, so a backend which treats spawning as readiness
   # starts them too early and the recorded order shows it.
   slow = name: delay: {
     type.service = {
-      command = pkgs.writeShellScript "stress-${name}" ''
+      command = shell.write "stress-${name}" ''
         ${coreLib.preamble}
         echo ${name} >> ${coreLib.markerDir}/order
         ${sleep} ${toString delay}
@@ -45,7 +46,7 @@ let
   # a shutdown step which is slow enough to be cut short by an init that does not wait for it
   downStep =
     name: delay:
-    pkgs.writeShellScript "stress-down-${name}" ''
+    shell.write "stress-down-${name}" ''
       ${sleep} ${toString delay}
       ${coreLib.preamble}
       ${touch} ${coreLib.markerDir}/${name}.down
@@ -148,7 +149,7 @@ in
             "down-a1"
             "down-a2"
           ];
-          type.shutdown.command = pkgs.writeShellScript "stress-down-last" ''
+          type.shutdown.command = shell.write "stress-down-last" ''
             ${sleep} 1
             seen=0
             for m in down-a1 down-a2; do

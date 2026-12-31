@@ -17,6 +17,7 @@
       config,
       pkgs,
       lib,
+      hlib,
       ...
     }:
     {
@@ -40,10 +41,10 @@
           # append alone leaves the file missing and the order unobservable.
           recorder =
             name:
-            pkgs.writeShellScript name ''
-              ${lib.getExe' pkgs.coreutils "mkdir"} -p /run/svc-test
+            hlib.shell.write name ''
+              ${lib.getExe' pkgs.busybox "mkdir"} -p /run/svc-test
               echo ${name} >> /run/svc-test/order
-              exec ${lib.getExe' pkgs.coreutils "sleep"} infinity
+              exec ${lib.getExe' pkgs.busybox "sleep"} infinity
             '';
         in
         {
