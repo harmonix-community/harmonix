@@ -328,7 +328,15 @@ in
           # reconciles it.
           known=" ${lib.concatStringsSep " " (lib.attrNames bootSide)} "
 
-          ${lib.getExe' s6rc "s6-rc"} -l ${live} -a list 2>/dev/null | while read -r unit; do
+          # not running, as when switching in from another backend: nothing of it runs
+          [ -d ${live} ] || exit 0
+
+          # a failed query must fail the switch, not read as "nothing runs"
+          listed=$(${lib.getExe' s6rc "s6-rc"} -l ${live} -a list) || {
+            echo "s6-rc-list: s6-rc list failed" >&2
+            exit 1
+          }
+          printf '%s\n' "$listed" | while read -r unit; do
             # skip s6-rc internals such as s6rc-oneshot-runner, or the engine would stop them
             case "$known" in
               *" $unit "*) ;;

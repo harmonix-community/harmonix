@@ -549,7 +549,15 @@ in
 
       providers.services.switch = {
         list = hlib.shell.write "systemd-list" ''
-          ${systemctl} list-units --plain --no-legend --state=active 'harmonix-*' 2>/dev/null |
+          # not running, as when switching in from another backend: nothing of it runs
+          [ -d /run/systemd/system ] || exit 0
+
+          # a failed query must fail the switch, not read as "nothing runs"
+          listed=$(${systemctl} list-units --plain --no-legend --state=active 'harmonix-*') || {
+            echo "systemd-list: systemctl list-units failed" >&2
+            exit 1
+          }
+          printf '%s\n' "$listed" |
             while read -r unit _rest; do
               case "$unit" in
                 ${rootTarget} | ${latchService} | ${managerUnit}*) continue ;;

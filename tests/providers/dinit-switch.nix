@@ -75,6 +75,8 @@
             assert starts(svc) == ["up"], f"{svc}: {starts(svc)}"
 
     with subtest("list matches the incoming tree, so the engine has nothing to do"):
+        # dinit answers queries, not only `status boot`
+        machine.wait_until_succeeds("dinitctl list >/dev/null", timeout=30)
         out = machine.succeed(f"{engine} 2>&1")
         print(out)
         assert "starting:" not in out, f"engine wanted to start something: {out}"

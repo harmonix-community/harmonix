@@ -273,7 +273,15 @@ in
       providers.services.switch = {
         # `dinitctl list` includes stopped services, so each unit's state is checked
         list = hlib.shell.write "dinit-list" ''
-          ${lib.getExe' config.init.dinit.package "dinitctl"} list 2>/dev/null |
+          # not running, as when switching in from another backend: nothing of it runs
+          [ -S /run/dinitctl ] || exit 0
+
+          # a failed query must fail the switch, not read as "nothing runs"
+          listed=$(${lib.getExe' config.init.dinit.package "dinitctl"} list) || {
+            echo "dinit-list: dinitctl list failed" >&2
+            exit 1
+          }
+          printf '%s\n' "$listed" |
           ${lib.getExe' pkgs.busybox "sed"} -n 's/.*][[:space:]]*//; s/[[:space:]].*//; /./p' |
             while read -r unit; do
               # skip this backend's internal services, and each unit's logger (`<unit>-log`) and
