@@ -147,7 +147,12 @@ let
       # Filter `incoming` to keep dependency order. Via a file: grep closing a pipe early
       # raises SIGPIPE under pipefail.
       cut -f1 "$incoming" > "$work/ordered"
-      grep -xF -f "$work/start-set" "$work/ordered" > "$work/start" || true
+      # busybox grep -f with no patterns matches every line, so nothing to start is checked first
+      if [ -s "$work/start-set" ]; then
+        grep -xF -f "$work/start-set" "$work/ordered" > "$work/start" || true
+      else
+        : > "$work/start"
+      fi
 
       if [ -s "$work/stop" ]; then
         echo "stopping: $(tr '\n' ' ' < "$work/stop")"

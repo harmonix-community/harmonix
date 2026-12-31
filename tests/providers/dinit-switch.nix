@@ -56,57 +56,47 @@
       };
     };
 
-  testScript =
-    { nodes, ... }:
-    ''
-      def starts(name):
-          code, out = machine.execute(f"cat /run/svc-test/{name}.starts")
-          return out.strip().splitlines() if code == 0 else []
+  testScript = ''
+    def starts(name):
+        code, out = machine.execute(f"cat /run/svc-test/{name}.starts")
+        return out.strip().splitlines() if code == 0 else []
 
-      machine.start()
-      # no finit runlevel to wait for - dinit is PID 1 here, and `entering runlevel 2` is a
-      # finit message which never arrives, so waiting for it blocks until the test times out.
-      # dinit reaching its boot service is the same gate and is what this asks for instead.
-      machine.wait_until_succeeds("dinitctl status boot | grep -q STARTED", timeout=120)
+    machine.start()
+    # no finit runlevel to wait for - dinit is PID 1 here, and `entering runlevel 2` is a
+    # finit message which never arrives, so waiting for it blocks until the test times out.
+    # dinit reaching its boot service is the same gate and is what this asks for instead.
+    machine.wait_until_succeeds("dinitctl status boot | grep -q STARTED", timeout=120)
 
-      engine = "/etc/services-switch"
+    engine = "/etc/services-switch"
 
-      with subtest("both units came up"):
-          for svc in ["keeper", "drifter"]:
-              machine.wait_until_succeeds(f"test -f /run/svc-test/{svc}.starts", timeout=60)
-              assert starts(svc) == ["up"], f"{svc}: {starts(svc)}"
+    with subtest("both units came up"):
+        for svc in ["keeper", "drifter"]:
+            machine.wait_until_succeeds(f"test -f /run/svc-test/{svc}.starts", timeout=60)
+            assert starts(svc) == ["up"], f"{svc}: {starts(svc)}"
 
-      with subtest("list matches the incoming tree, so the engine has nothing to do"):
-          # dinit answers queries, not only `status boot`
-          machine.wait_until_succeeds("dinitctl list >/dev/null", timeout=30)
-          out = machine.succeed(f"{engine} 2>&1")
-          print(out)
-          if "starting:" in out or "stopping:" in out:
-              # each stage of `list`, to tell a failed query from a failed parse
-              print(machine.execute("ls -l /run/dinitctl; [ -S /run/dinitctl ] && echo socket")[1])
-              print(machine.execute("dinitctl list 2>&1 | od -c | head -20")[1])
-              print(machine.execute("${nodes.machine.config.providers.services.switch.list} 2>&1; echo exit=$?")[1])
-              print(machine.execute("sh -x ${nodes.machine.config.providers.services.switch.list} 2>&1 | head -40")[1])
-          assert "starting:" not in out, f"engine wanted to start something: {out}"
-          assert "stopping:" not in out, f"engine wanted to stop something: {out}"
+    with subtest("list matches the incoming tree, so the engine has nothing to do"):
+        out = machine.succeed(f"{engine} 2>&1")
+        print(out)
+        assert "starting:" not in out, f"engine wanted to start something: {out}"
+        assert "stopping:" not in out, f"engine wanted to stop something: {out}"
 
-      with subtest("a unit stopped behind the engine's back is noticed and restarted"):
-          machine.succeed("dinitctl stop drifter")
-          machine.sleep(2)
+    with subtest("a unit stopped behind the engine's back is noticed and restarted"):
+        machine.succeed("dinitctl stop drifter")
+        machine.sleep(2)
 
-          out = machine.succeed(f"{engine} 2>&1")
-          print(out)
-          assert "drifter" in out, f"engine did not notice drifter: {out}"
-          assert "keeper" not in out, f"engine disturbed keeper: {out}"
+        out = machine.succeed(f"{engine} 2>&1")
+        print(out)
+        assert "drifter" in out, f"engine did not notice drifter: {out}"
+        assert "keeper" not in out, f"engine disturbed keeper: {out}"
 
-          machine.wait_until_succeeds(
-              "dinitctl status drifter | grep -q 'State: STARTED'", timeout=30
-          )
-          assert starts("drifter") == ["up", "up"], f"drifter: {starts('drifter')}"
+        machine.wait_until_succeeds(
+            "dinitctl status drifter | grep -q 'State: STARTED'", timeout=30
+        )
+        assert starts("drifter") == ["up", "up"], f"drifter: {starts('drifter')}"
 
-      with subtest("the untouched unit was never restarted"):
-          assert starts("keeper") == ["up"], f"keeper: {starts('keeper')}"
+    with subtest("the untouched unit was never restarted"):
+        assert starts("keeper") == ["up"], f"keeper: {starts('keeper')}"
 
-      machine.shutdown()
-    '';
+    machine.shutdown()
+  '';
 }
