@@ -79,6 +79,8 @@ rec {
   #   commandOf       a unit's command, or null
   #   switchUser u    the prefix that runs a unit as its user and group (hlib.emulation.group),
   #                   or null to use `run-as`, which takes a user only
+  #   cgroups         the scope hlib.emulation places units in (`{ }` for the system,
+  #                   `{ user = name; }` for a user's tree), or null for none
   servicesFor =
     {
       units,
@@ -87,6 +89,7 @@ rec {
       extra ? _: _: { },
       commandOf ? pathCommandOf,
       switchUser ? null,
+      cgroups ? null,
     }:
     let
       edgeTo = edgeIn units;
@@ -107,12 +110,26 @@ rec {
       // (
         let
           command = commandOf name unit;
-          prefix = if switchUser == null || command == null then null else switchUser unit;
+          enter = lib.optionalString (cgroups != null) (hlib.emulation.cgroupEnter cgroups name unit);
+          stop = if cgroups == null then null else hlib.emulation.cgroupStop cgroups name unit;
+
+          # a system unit enters its cgroup as root, and run-as would switch user before that
+          prefix =
+            if command == null then
+              null
+            else if switchUser != null then
+              switchUser unit
+            else if enter != "" && !(cgroups ? user) then
+              hlib.emulation.group unit
+            else
+              null;
         in
         lib.optionalAttrs (command != null) {
-          command = lib.optionalString (prefix != null) prefix + command;
+          command = enter + lib.optionalString (prefix != null) prefix + command;
         }
         // lib.optionalAttrs (unit.user != null && prefix == null) { run-as = unit.user; }
+        # dinit has no hook after a unit exits, so stopping it clears its cgroup instead
+        // lib.optionalAttrs (stop != null) { stop-command = stop; }
       )
       // lib.optionalAttrs (unit.environment != { }) { inherit (unit) environment; }
       // lib.optionalAttrs (waitKindOf unit == "pidfile") {

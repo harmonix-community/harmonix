@@ -515,6 +515,49 @@ let
                 environment.
               '';
             };
+
+            cgroup = {
+              enable = lib.mkOption {
+                type = lib.types.bool;
+                default = true;
+                description = ''
+                  Whether this unit runs in its own cgroup. When it stops, every process left
+                  in it is killed. Subject to
+                  {option}`providers.services.supportedFeatures.cgroups`.
+                '';
+              };
+
+              parent = lib.mkOption {
+                type = lib.types.str;
+                default = "system";
+                example = "maint";
+                description = ''
+                  The group from {option}`providers.services.cgroups` this unit's cgroup is
+                  made in, as `<parent>/<unit>`. A user's units always go in `user/<name>`.
+                '';
+              };
+
+              settings = lib.mkOption {
+                type = with lib.types; attrsOf (either str int);
+                default = { };
+                example = {
+                  "memory.max" = "1G";
+                  "cpu.weight" = 50;
+                };
+                description = ''
+                  cgroup v2 files written in this unit's cgroup before it starts.
+                '';
+              };
+
+              delegate = lib.mkOption {
+                type = lib.types.bool;
+                default = false;
+                description = ''
+                  Whether this unit's user may manage the cgroup's subtree, for units that make
+                  cgroups of their own, such as a container runtime.
+                '';
+              };
+            };
           };
 
           config = {
@@ -553,6 +596,10 @@ let
     path = ''
       give a unit its own `PATH`. Without it, a unit's command must name everything it runs
       absolutely
+    '';
+    cgroups = ''
+      run each unit in its own cgroup, as {option}`providers.services.units.<name>.cgroup`
+      describes, and stop everything it started when it stops
     '';
   };
 
@@ -893,6 +940,20 @@ in
       '';
     };
 
+    cgroups = lib.mkOption {
+      type = with lib.types; attrsOf (attrsOf (either str int));
+      default = { };
+      example = {
+        system."cpu.weight" = 9700;
+        maint."cpu.weight" = 100;
+      };
+      description = ''
+        Top-level cgroups, by name, with the cgroup v2 files written in each. `system`, for
+        system units, and `user`, for users' sessions and units, always exist. Subject to
+        {option}`providers.services.supportedFeatures.cgroups`.
+      '';
+    };
+
     units = lib.mkOption {
       default = { };
       description = ''
@@ -917,6 +978,16 @@ in
         lib.getExe harmonixInit
       else
         throw "providers.init.backend is `${initCfg.backend}`, which gives harmonix-init nothing to exec.";
+
+    providers.services.cgroups = {
+      system = { };
+      user = { };
+    };
+
+    # an init with cgroups of its own makes its groups itself
+    system.activation.scripts.cgroups = lib.mkIf (
+      cfg.supportedFeatures.cgroups && !cfg.features.native.cgroups
+    ) hlib.emulation.cgroupSetup;
 
     # what harmonix-init itself needs. mkDefault per entry, not the option default, so a backend
     # can override one entry without replacing the set.
@@ -1059,6 +1130,19 @@ in
       );
 
     assertions = [
+      (
+        let
+          strays = lib.filterAttrs (_: u: u.cgroup.enable && !(cfg.cgroups ? ${u.cgroup.parent})) cfg.units;
+        in
+        {
+          assertion = !cfg.supportedFeatures.cgroups || strays == { };
+          message = ''
+            providers.services units name a cgroup parent missing from providers.services.cgroups:
+            ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: u: "${name} -> ${u.cgroup.parent}") strays)}
+          '';
+        }
+      )
+
       {
         assertion = danglingEdges == [ ];
         message = ''

@@ -33,6 +33,7 @@ let
     latchDir = systemLatchDir;
     fingerprints = cfg.switch.fingerprints;
     logCommands = cfg.log.commands;
+    cgroups = { };
   };
 
   sv = lib.getExe' pkgs.runit "sv";
@@ -70,6 +71,7 @@ let
       units = userUnits u;
       latchDir = userLatchDir user;
       logCommands = u.log.commands;
+      cgroups = { inherit user; };
     };
 
   # What a session runs: copy the tree to a writable place, then exec runsvdir.
@@ -184,9 +186,14 @@ in
 
         # set by the run script
         path = true;
+
+        cgroups = false;
       };
 
       # harmonix's probes, through hlib.readiness.scriptFor
+      # harmonix's wrapper, through hlib.emulation.cgroupEnter
+      providers.services.features.emulated.cgroups = true;
+
       providers.services.features.emulated.readiness = [
         "waitFor.socket"
         "waitFor.path"

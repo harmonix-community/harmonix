@@ -6,6 +6,8 @@
   hlib,
   # StandardOutput= and StandardError= for every unit
   standardOutput,
+  # a user's tree, whose units the manager places in its own slices
+  userTree ? false,
 }:
 let
   inherit (hlib.units)
@@ -120,13 +122,63 @@ let
       ''
     );
 
+  # cgroup v2 files, as the systemd properties that write them
+  cgroupProperties = {
+    "cpu.weight" = "CPUWeight";
+    "io.weight" = "IOWeight";
+    "memory.min" = "MemoryMin";
+    "memory.low" = "MemoryLow";
+    "memory.high" = "MemoryHigh";
+    "memory.max" = "MemoryMax";
+    "memory.swap.max" = "MemorySwapMax";
+    "memory.zswap.max" = "MemoryZSwapMax";
+    "pids.max" = "TasksMax";
+    "cpuset.cpus" = "AllowedCPUs";
+    "cpuset.mems" = "AllowedMemoryNodes";
+  };
+
+  cgroupSettingLines = lib.mapAttrsToList (
+    file: value:
+    let
+      property =
+        cgroupProperties.${file}
+          or (throw "providers.services: systemd has no property that sets the cgroup file ${file}");
+      text = toString value;
+    in
+    "${property}=${if text == "max" then "infinity" else text}"
+  );
+
+  # A unit's cgroup: its slice, settings and delegation. KillMode=mixed is the contract's stop:
+  # the main process is signalled, then whatever is left is killed. A unit without a cgroup of
+  # its own still has one under systemd; only its main process is stopped.
+  cgroupLines =
+    unit:
+    if unit.cgroup.enable then
+      lib.optional (!userTree) "Slice=${unit.cgroup.parent}.slice"
+      ++ cgroupSettingLines unit.cgroup.settings
+      ++ lib.optional unit.cgroup.delegate "Delegate=yes"
+      ++ [ "KillMode=mixed" ]
+    else
+      [ "KillMode=process" ];
+
+  # a top-level group from providers.services.cgroups, as a slice
+  sliceFor = group: settings: ''
+    [Unit]
+    Description=${group}
+    DefaultDependencies=no
+    Before=slices.target
+
+    ${section "Slice" (cgroupSettingLines settings)}
+  '';
+
   serviceSection =
     logs: name: unit:
     let
       v = variantOf unit;
     in
     section "Service" (
-      typeLines name unit
+      cgroupLines unit
+      ++ typeLines name unit
       ++ [ "ExecStart=${execOf logs name unit}" ]
       ++ lib.optional (unit.user != null) "User=${unit.user}"
       ++ lib.optional (unit.group != null) "Group=${unit.group}"
@@ -158,5 +210,6 @@ in
     rootTarget
     latchService
     renderUnit
+    sliceFor
     ;
 }

@@ -62,6 +62,15 @@ pub struct Unit {
     /// the logger its output is piped to, as an argv, or none
     #[serde(default)]
     pub log_command: Option<Vec<String>>,
+
+    /// a program that moves itself into the unit's cgroup and execs its arguments, run as root
+    /// before the user is switched
+    #[serde(default)]
+    pub cgroup_enter: Option<String>,
+
+    /// an argv that kills what is left in the unit's cgroup, run each time a service exits
+    #[serde(default)]
+    pub cgroup_kill: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]

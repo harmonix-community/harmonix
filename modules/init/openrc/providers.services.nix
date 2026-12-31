@@ -41,6 +41,7 @@ let
   systemScope = {
     units = bootSide;
     logCommands = cfg.log.commands;
+    cgroups = { };
   };
 
   initd = pkgs.runCommand "openrc-init.d" { } (
@@ -112,6 +113,7 @@ let
       scope = {
         inherit units;
         logCommands = u.log.commands;
+        cgroups = { inherit user; };
       };
     in
     pkgs.runCommand "openrc-user-rc-${user}" { } (
@@ -262,9 +264,14 @@ in
         group = true;
 
         path = true;
+
+        cgroups = false;
       };
 
       # harmonix's probes, through hlib.readiness.scriptFor
+      # harmonix's wrapper, through hlib.emulation.cgroupEnter
+      providers.services.features.emulated.cgroups = true;
+
       providers.services.features.emulated.readiness = [
         "waitFor.socket"
         "waitFor.path"

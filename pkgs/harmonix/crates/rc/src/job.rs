@@ -118,7 +118,8 @@ fn apply_environment(unit: &Unit) {
 
 /// The command line, run by a shell: the contract allows arguments and shell syntax.
 fn command_argv(manifest: &Manifest, unit: &Unit, command: &str) -> Command {
-    let mut cmd;
+    let mut argv: Vec<String> = Vec::new();
+    argv.extend(unit.cgroup_enter.iter().cloned());
 
     // `chpst -u` sets the primary and supplementary groups from the user databases. shutdown.nix
     // uses `setpriv --reuid`, which does not set the primary group.
@@ -127,14 +128,23 @@ fn command_argv(manifest: &Manifest, unit: &Unit, command: &str) -> Command {
             Some(group) => format!("{user}:{group}"),
             None => user.clone(),
         };
-        cmd = Command::new(&manifest.chpst);
-        cmd.arg("-u").arg(spec).arg(&manifest.shell);
-    } else {
-        cmd = Command::new(&manifest.shell);
+        argv.extend([manifest.chpst.clone(), "-u".into(), spec]);
     }
 
-    cmd.arg("-c").arg(command);
+    argv.extend([manifest.shell.clone(), "-c".into(), command.into()]);
+
+    let mut cmd = Command::new(&argv[0]);
+    cmd.args(&argv[1..]);
     cmd
+}
+
+/// Kill what a service left in its cgroup, once it has exited.
+fn kill_cgroup(name: &str, unit: &Unit) {
+    if let Some(argv) = &unit.cgroup_kill {
+        if let Err(e) = Command::new(&argv[0]).args(&argv[1..]).status() {
+            eprintln!("{name}: could not clear its cgroup: {e}");
+        }
+    }
 }
 
 /// Latched on success only, so a failed oneshot holds its dependents. No new session: nothing
@@ -271,6 +281,9 @@ fn supervise(latches: &Latches, manifest: &Manifest, name: &str, unit: &Unit) ->
                 eprintln!("{name}: could not be started: {e}");
             }
         }
+
+        // what the service left behind dies with it, whether it stopped or is restarted
+        kill_cgroup(name, unit);
 
         if Latches::exists(&stop) {
             return ExitCode::SUCCESS;

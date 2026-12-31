@@ -7,6 +7,9 @@
   # the prefix that runs a unit as its user and group (hlib.emulation.group), or null to use
   # s6-setuidgid, which takes a user only
   switchUser ? null,
+  # the scope hlib.emulation places units in (`{ }` for the system, `{ user = name; }` for a
+  # user's tree), or null for none
+  cgroups ? null,
 }:
 let
   inherit (hlib.units) kindOf variantOf readinessOf;
@@ -45,7 +48,7 @@ let
           # the daemon must not inherit it: sysklogd reads an open fd 3 as a passed socket
           exec 3>&-
         ''
-      }exec ${
+      }exec ${lib.optionalString (cgroups != null) (hlib.emulation.cgroupEnter cgroups name unit)}${
         let
           prefix = if switchUser == null then null else switchUser unit;
         in
@@ -95,6 +98,23 @@ let
         ''
           printf '%s\n' ${runScript logs name unit} > $out/source/${name}/up
         ''
+    )
+    # what the unit leaves behind dies with it: after a service exits, or when a oneshot is
+    # brought down
+    + (
+      let
+        kill = if cgroups == null then null else hlib.emulation.cgroupKill cgroups name unit;
+      in
+      lib.optionalString (kill != null) (
+        if kind == "service" then
+          ''
+            ln -s ${pkgs.writeShellScript "${name}-finish" "exec ${kill}"} $out/source/${name}/finish
+          ''
+        else
+          ''
+            printf '%s\n' ${lib.escapeShellArg kill} > $out/source/${name}/down
+          ''
+      )
     )
     + lib.optionalString ((variantOf unit).startTimeout or null != null) ''
       printf '%d\n' ${toString ((variantOf unit).startTimeout * 1000)} > $out/source/${name}/timeout-up

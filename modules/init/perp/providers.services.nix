@@ -38,6 +38,7 @@ let
     inherit (cfg) units;
     logCommands = cfg.log.commands;
     fingerprintOf = name: cfg.switch.fingerprints.${name};
+    cgroups = { };
   };
 
   inherit (system) tree;
@@ -72,6 +73,7 @@ let
       latchDir = "${userRoot user}/latch";
       inherit (u) units;
       logCommands = u.log.commands;
+      cgroups = { inherit user; };
       # users' units are not switched
       fingerprintOf = name: name;
     };
@@ -164,9 +166,14 @@ in
         user = true;
         group = true;
         path = true;
+
+        cgroups = false;
       };
 
       # harmonix's probes, through hlib.readiness.scriptFor
+      # harmonix's wrapper, through hlib.emulation.cgroupEnter
+      providers.services.features.emulated.cgroups = true;
+
       providers.services.features.emulated.readiness = [
         "waitFor.socket"
         "waitFor.path"

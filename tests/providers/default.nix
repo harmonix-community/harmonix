@@ -58,6 +58,7 @@ let
     logging-requires = ./core/logging-requires.nix;
     users = ./core/users.nix;
     execution = ./core/execution.nix;
+    cgroups = ./core/cgroups.nix;
     logger-argv = ./core/logger-argv.nix;
     shutdown = ./core/shutdown.nix;
 

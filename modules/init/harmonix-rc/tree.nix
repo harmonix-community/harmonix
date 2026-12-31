@@ -27,6 +27,9 @@ let
       # drops privileges for `user`/`group`, including supplementary groups
       chpst ? lib.getExe' pkgs.runit "chpst",
       pathOf ? unit: map (p: "${lib.getBin p}/bin") unit.path,
+      # the scope hlib.emulation places units in (`{ }` for the system, `{ user = name; }` for a
+      # user's tree), or null for none
+      cgroups ? null,
       commandOf ?
         _: _: command:
         command,
@@ -55,6 +58,17 @@ let
           # the flag naming the descriptor, "" for none
           readiness_s6 = if readiness ? s6 then lib.defaultTo "" readiness.s6.flag else null;
           log_command = tree.log.commands.${name};
+          cgroup_enter =
+            let
+              enter = if cgroups == null then "" else hlib.emulation.cgroupEnter cgroups name unit;
+            in
+            if enter == "" then null else lib.removeSuffix " " enter;
+          # services only: a oneshot has no stop to clear it at
+          cgroup_kill =
+            let
+              kill = if cgroups == null then null else hlib.emulation.cgroupKill cgroups name unit;
+            in
+            if kill == null || kind != "service" then null else lib.splitString " " kill;
         };
     in
     pkgs.writeText "harmonix-rc-manifest.json" (
@@ -73,6 +87,7 @@ let
     manifestWith "/run/providers-services" cfg {
       fingerprintOf = name: cfg.switch.fingerprints.${name};
       shutdownCommand = hlib.shutdown.scriptFor cfg;
+      cgroups = { };
     };
 
   # Apart from the system's, since /run moves to the system with switch_root. busybox's shell and
@@ -93,7 +108,11 @@ let
     };
 
   # Users have no shutdown units, and their units are not switched.
-  userManifestFor = user: u: manifestWith (userLatchDir user) u { };
+  userManifestFor =
+    user: u:
+    manifestWith (userLatchDir user) u {
+      cgroups = { inherit user; };
+    };
 
   # `child` never returns; `stop` stops every unit and returns.
   hostedWith = manifest: {
@@ -195,6 +214,8 @@ in
     user = true;
     group = true;
     path = true;
+
+    cgroups = false;
   };
 
   # harmonix's probes, through hlib.readiness.scriptFor

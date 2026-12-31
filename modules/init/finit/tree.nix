@@ -115,6 +115,20 @@ let
     // lib.optionalAttrs (fingerprintOf != null) {
       reload-triggers = [ "fingerprint: ${fingerprintOf name}" ];
     }
+    # `<parent>/<name>`; `root` is the cgroup root itself, for a unit without its own
+    // {
+      cgroup =
+        if unit.cgroup.enable then
+          {
+            ${unit.cgroup.parent} = {
+              inherit name;
+            }
+            // unit.cgroup.settings
+            // lib.optionalAttrs unit.cgroup.delegate { delegate = true; };
+          }
+        else
+          { root = { }; };
+    }
     // lib.optionalAttrs (unit.path != [ ]) { inherit (unit) path; }
     // lib.optionalAttrs (unit.user != null) { inherit (unit) user; }
     // (

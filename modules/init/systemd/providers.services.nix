@@ -30,6 +30,7 @@ let
     rootTarget
     latchService
     renderUnit
+    sliceFor
     ;
 
   # A user's manager cannot open root's outputs, such as /dev/kmsg, so its units inherit the
@@ -38,6 +39,7 @@ let
     (import ./tree.nix {
       inherit pkgs lib hlib;
       standardOutput = "inherit";
+      userTree = true;
     }).renderUnit;
 
   bootSide = hlib.shutdown.bootSideOf cfg.units;
@@ -137,6 +139,18 @@ let
     // {
       ${rootTarget} = rootText;
     }
+    # the top-level groups. system.slice and user.slice are systemd's own, replaced only to
+    # carry settings.
+    // lib.mapAttrs' (group: settings: lib.nameValuePair "${group}.slice" (sliceFor group settings)) (
+      lib.filterAttrs (
+        group: settings:
+        !(lib.elem group [
+          "system"
+          "user"
+        ])
+        || settings != { }
+      ) cfg.cgroups
+    )
     // lib.optionalAttrs (shutdownScript != null) {
       ${latchService} = latchText;
     };
@@ -466,6 +480,9 @@ in
         user = true;
         group = true;
         path = true;
+
+        # its own cgroups: a unit's goes in its parent's
+        cgroups = true;
       };
 
       # harmonix's probes, through hlib.readiness.scriptFor

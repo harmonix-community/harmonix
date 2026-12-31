@@ -44,6 +44,9 @@ let
   # finit.conf: what every stanza starts with
   settings = {
     readiness = "none";
+
+    # the top-level groups, beside finit's own init, system and user
+    cgroup = cfg.cgroups;
     runlevel = 2;
     # finit exports the fstab it read as FSTAB_FILE, which fsck honours
     environment.FSTAB_FILE = "/etc/fstab";
@@ -118,6 +121,9 @@ in
         user = true;
         group = true;
         path = true;
+
+        # its own cgroups: a unit's goes in its parent's
+        cgroups = true;
       };
 
       # harmonix's probes, through hlib.readiness.scriptFor

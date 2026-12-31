@@ -96,6 +96,7 @@ let
         dinitLib.servicesFor {
           inherit (u) units;
           logCommands = u.log.commands;
+          cgroups = { inherit user; };
 
           # Keep output in memory (dinit's default discards it). Read with `dinitctl catlog
           # <unit>`. Lasts as long as the session.
@@ -116,6 +117,7 @@ let
       units = enabled;
       logCommands = cfg.log.commands;
       switchUser = if cfg.emulate.group then hlib.emulation.group else null;
+      cgroups = { };
 
       # units that require nothing depend on the latch
       extra = _: unit: lib.optionalAttrs (unit.requires == [ ]) { depends-on = [ latchName ]; };
@@ -155,11 +157,16 @@ in
         group = false;
         # via withPath
         path = true;
+
+        cgroups = false;
       };
 
       # harmonix's probes, through hlib.readiness.scriptFor
       # setpriv, through hlib.emulation.group
       providers.services.features.emulated.group = true;
+
+      # harmonix's wrapper, through hlib.emulation.cgroupEnter
+      providers.services.features.emulated.cgroups = true;
 
       providers.services.features.emulated.readiness = [
         "waitFor.socket"
