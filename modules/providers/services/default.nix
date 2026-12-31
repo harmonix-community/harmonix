@@ -1080,7 +1080,7 @@ in
     ]
     # what PAM runs at login (hlib.services.pamCgroupSession), for logins that do not go
     # through PAM: `harmonix-session-cgroup <user> <command>...`, as root
-    ++ lib.optional (cfg.supportedFeatures.cgroups && !cfg.features.native.cgroups) (
+    ++ lib.optional hlib.emulation.userCgroups (
       pkgs.runCommand "harmonix-session-cgroup" { } ''
         mkdir -p $out/bin
         ln -s ${hlib.emulation.sessionCgroup} $out/bin/harmonix-session-cgroup

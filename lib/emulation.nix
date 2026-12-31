@@ -193,6 +193,11 @@ in
     fi
   '';
 
+  # whether logins need harmonix's user/<name> cgroup (sessionCgroup): wherever users' units are
+  # placed by harmonix. finit places system units itself but gives users nothing; systemd's
+  # users run its own user manager, whose cgroup logind delegates.
+  userCgroups = cfg.supportedFeatures.cgroups && cfg.emulate.cgroups && cfg.backend != "systemd";
+
   # Puts a session in user/<name>/session-<pid> and hands user/<name> to the user, so their
   # supervisor can make its units' cgroups there. Run as root: from PAM (pam_exec, session
   # phase), which moves the process logging in, or as `<this> <user> <command>...`, which moves
