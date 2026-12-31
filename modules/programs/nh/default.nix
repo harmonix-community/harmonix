@@ -12,11 +12,11 @@ let
     _: v: if builtins.isBool v then (if v then "1" else "0") else toString v
   ) (lib.filterAttrs (_: v: v != null) cfg.settings);
 
-  nh' = hlib.shell.write "nh" ''
-    exec ${lib.getExe' pkgs.busybox "env"} \
-      ${lib.escapeShellArgs (lib.mapAttrsToList (name: value: "${name}=${value}") environment)} \
-      ${lib.getExe cfg.package} "$@"
-  '';
+  nh' = hlib.shell.wrap "nh" (
+    [ (lib.getExe' pkgs.busybox "env") ]
+    ++ lib.mapAttrsToList (name: value: "${name}=${value}") environment
+    ++ [ (lib.getExe cfg.package) ]
+  );
 in
 {
   options = {

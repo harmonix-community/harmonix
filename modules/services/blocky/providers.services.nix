@@ -28,11 +28,15 @@ in
       ];
 
       # port 53 as a non-root user needs CAP_NET_BIND_SERVICE, granted with `setpriv`
-      type.service.command = hlib.shell.write "blocky" ''
-        exec ${lib.getExe' pkgs.util-linux "setpriv"} \
-          --ambient-caps +cap_net_bind_service \
-          -- ${lib.getExe cfg.package} --config ${cfg.configFile} "$@"
-      '';
+      type.service.command = hlib.shell.wrap "blocky" [
+        (lib.getExe' pkgs.util-linux "setpriv")
+        "--ambient-caps"
+        "+cap_net_bind_service"
+        "--"
+        (lib.getExe cfg.package)
+        "--config"
+        "${cfg.configFile}"
+      ];
     };
   };
 }

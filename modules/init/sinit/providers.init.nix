@@ -24,7 +24,10 @@ in
 
   config = lib.mkMerge [
     (lib.mkIf (config.providers.init.backend == "sinit") {
-      assertions = [ rc.assertion ];
+      assertions = [
+        rc.assertion
+        rc.childAssertion
+      ];
 
       providers.init.exec = [ (lib.getExe' sinit' "sinit") ];
 

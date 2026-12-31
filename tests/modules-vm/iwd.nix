@@ -159,13 +159,15 @@ in
         # nothing in the tree creates that directory: dnsmasq died on "cannot open or create
         # lease file" on three of the four backends, and a machine whose access point cannot
         # write a lease has nothing to hand the station.
-        type.service.command = shell.write "ap-dhcp" ''
-          exec ${lib.getExe pkgs.dnsmasq} --keep-in-foreground \
-            --interface=wlan1 --bind-interfaces \
-            --dhcp-leasefile=/run/dnsmasq.leases \
-            --dhcp-range=10.9.9.100,10.9.9.200,12h \
-            --dhcp-option=option:dns-server,10.9.9.1
-        '';
+        type.service.command = shell.wrap "ap-dhcp" [
+          (lib.getExe pkgs.dnsmasq)
+          "--keep-in-foreground"
+          "--interface=wlan1"
+          "--bind-interfaces"
+          "--dhcp-leasefile=/run/dnsmasq.leases"
+          "--dhcp-range=10.9.9.100,10.9.9.200,12h"
+          "--dhcp-option=option:dns-server,10.9.9.1"
+        ];
       };
 
       providers.services.units.booted = coreLib.bootedUnit config.providers.services.units;

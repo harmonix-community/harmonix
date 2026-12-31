@@ -56,9 +56,8 @@ in
   # the service manager's `child` and `stop`, for inits that run them their own way
   inherit hosted;
 
-  rcinit = hlib.shell.write "rc.init" ''
-    exec ${hosted.child}
-  '';
+  # compiled, not a script: no shell between PID 1 and the service manager
+  rcinit = hlib.shell.wrap "rc.init" (lib.filter (w: w != "") (lib.splitString " " hosted.child));
 
   # exec keeps this script's pid, which rc.final skips
   rcshutdown = hlib.shell.write "rc.shutdown" ''
@@ -68,6 +67,20 @@ in
 
   # rc.shutdown without the stop, for inits that stop the service manager themselves
   inherit rcfinal;
+
+  # `rcinit` splits the child's command line on spaces, for inits that exec rc.init without a shell
+  childAssertion = {
+    assertion =
+      let
+        child = config.providers.services.pid1.hosted.child or "";
+      in
+      !(lib.any (c: lib.hasInfix c child) [
+        "'"
+        "\""
+        "\\"
+      ]);
+    message = "providers.services.pid1.hosted.child must not quote or escape: rc.init splits it on spaces.";
+  };
 
   # every hosting init asserts this
   assertion = {

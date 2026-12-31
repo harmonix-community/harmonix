@@ -24,9 +24,10 @@
     let
       daemon =
         name:
-        hlib.shell.write name ''
-          exec ${lib.getExe' pkgs.busybox "sleep"} infinity
-        '';
+        hlib.shell.wrap name [
+          (lib.getExe' pkgs.busybox "sleep")
+          "infinity"
+        ];
     in
     {
       imports = [ ../lib/contract-base.nix ];

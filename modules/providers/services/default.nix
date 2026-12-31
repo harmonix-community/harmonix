@@ -48,17 +48,34 @@ let
 
   inherit (hlib.types) program;
 
-  # exec shims, not symlinks: a command may carry arguments (runit's is `runit-init 0`)
+  # Exec wrappers, not symlinks: a command may carry arguments (openrc's is
+  # `openrc-shutdown --poweroff now`). Compiled where the program is in the store; a shell shim
+  # where it is only there at runtime (s6-linux-init's /s6-linux-init/bin).
   shutdownPackage = pkgs.runCommand "services-shutdown-commands" { } (
     ''
       mkdir -p $out/bin
     ''
     + lib.concatStrings (
-      lib.mapAttrsToList (name: command: ''
-        printf '#!%s\nexec %s "$@"\n' \
-          ${lib.escapeShellArg hlib.shell.sh} ${lib.escapeShellArg command} > $out/bin/${name}
-        chmod +x $out/bin/${name}
-      '') initCfg.shutdownCommands
+      lib.mapAttrsToList (
+        name: command:
+        let
+          argv = lib.filter (w: w != "") (lib.splitString " " command);
+        in
+        # plain words only: anything a shell would interpret stays with the shell shim
+        if
+          lib.hasPrefix builtins.storeDir (lib.head argv)
+          && builtins.match ".*[\"'\\$`;&|<>(){}*?~].*" command == null
+        then
+          ''
+            ln -s ${hlib.shell.wrap name argv} $out/bin/${name}
+          ''
+        else
+          ''
+            printf '#!%s\nexec %s "$@"\n' \
+              ${lib.escapeShellArg hlib.shell.sh} ${lib.escapeShellArg command} > $out/bin/${name}
+            chmod +x $out/bin/${name}
+          ''
+      ) initCfg.shutdownCommands
     )
   );
 

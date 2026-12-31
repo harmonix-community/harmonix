@@ -128,9 +128,11 @@ in
     cfg:
     lib.genAttrs [ "list" "activate" "deactivate" ] (
       verb:
-      hlib.shell.write "harmonix-rc-${verb}" ''
-        exec ${harmonixRc} ${verb} ${manifestFor cfg}
-      ''
+      hlib.shell.wrap "harmonix-rc-${verb}" [
+        harmonixRc
+        verb
+        "${manifestFor cfg}"
+      ]
     );
 
   statusFor = cfg: "${harmonixRc} status ${manifestFor cfg}";

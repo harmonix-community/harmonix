@@ -16,8 +16,11 @@ in
   config = lib.mkIf cfg.enable {
     providers.services.units.nzbget =
       let
-        configOpts = lib.concatStringsSep " " (
-          lib.mapAttrsToList (name: value: "-o ${name}=${lib.escapeShellArg (toStr value)}") cfg.settings
+        configOpts = lib.concatLists (
+          lib.mapAttrsToList (name: value: [
+            "-o"
+            "${name}=${toStr value}"
+          ]) cfg.settings
         );
         toStr =
           v:
@@ -30,9 +33,14 @@ in
           else
             v;
 
-        script = hlib.shell.write "nzbget.sh" ''
-          exec ${lib.getExe cfg.package} --configfile ${configFile} ${configOpts} "$@"
-        '';
+        script = hlib.shell.wrap "nzbget.sh" (
+          [
+            (lib.getExe cfg.package)
+            "--configfile"
+            "${configFile}"
+          ]
+          ++ configOpts
+        );
       in
       {
         inherit (cfg) user group;
