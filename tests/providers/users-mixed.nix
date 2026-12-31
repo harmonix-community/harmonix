@@ -83,7 +83,8 @@
       with subtest("each session starts its user's supervisor"):
           for uid, user in [(3001, "alice"), (3002, "bob")]:
               machine.succeed(
-                  f"setpriv --reuid={uid} --regid=100 --clear-groups "
+                  # login without PAM: what its session line does, done by hand
+                  f"harmonix-session-cgroup {user} setpriv --reuid={uid} --regid=100 --clear-groups "
                   f"${launcher} --user {user} -- sleep infinity >/run/session-{user}.log 2>&1 &"
               )
 
@@ -96,6 +97,13 @@
           for user in ["alice", "bob"]:
               machine.wait_until_succeeds(f"test -f /run/svc-test/{user}-agent.user", timeout=90)
               assert machine.succeed(f"cat /run/svc-test/{user}-agent.user").strip() == user
+
+      with subtest("bob owns his cgroup, and runit places his unit in it"):
+          # finit places system units itself but gives users nothing; harmonix does that part
+          machine.succeed("test \"$(stat -c %U /sys/fs/cgroup/user/bob)\" = bob")
+          pid = machine.succeed("pgrep -u bob -f 'sleep 100002'").strip()
+          cgroup = machine.succeed(f"cat /proc/{pid}/cgroup").strip()
+          assert cgroup == "0::/user/bob/bob-agent", cgroup
 
       with subtest("each user's tree is reported through its own implementation"):
           for user in ["alice", "bob"]:

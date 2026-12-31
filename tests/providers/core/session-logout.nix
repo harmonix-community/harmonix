@@ -56,11 +56,11 @@ in
       machine.start()
       wait_booted()
 
-      # where harmonix makes cgroups itself, login puts a session in its own (PAM); this test
+      # where harmonix places users' units, login puts a session in its own (PAM); this test
       # starts sessions without PAM, so it does that step itself
       enter = "${
         lib.optionalString (
-          !nodes.machine.config.providers.services.features.native.cgroups
+          nodes.machine.config.providers.services.backend != "systemd"
         ) "harmonix-session-cgroup alice "
       }"
 
