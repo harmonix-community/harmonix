@@ -102,7 +102,7 @@ let
     + lib.concatStrings (
       lib.mapAttrsToList (name: unit: ''
         printf '#!%s\nexec %s\n' \
-          ${lib.escapeShellArg pkgs.runtimeShell} ${lib.escapeShellArg unit.type.service.reload} > $out/${name}
+          ${lib.escapeShellArg hlib.shell.sh} ${lib.escapeShellArg unit.type.service.reload} > $out/${name}
         chmod +x $out/${name}
       '') reloadable
     )
@@ -110,10 +110,12 @@ let
 
   sw = cfg.switch;
 
-  engine = pkgs.writeShellApplication {
+  engine = hlib.shell.application {
     name = "providers-services-switch";
-    runtimeInputs = [ pkgs.coreutils ];
+    runtimeInputs = [ pkgs.busybox ];
     text = ''
+      set -o pipefail
+
       # Reconcile the running units with the new ones, using the backend's `list`, `activate`
       # and `deactivate`.
 

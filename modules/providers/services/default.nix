@@ -56,7 +56,7 @@ let
     + lib.concatStrings (
       lib.mapAttrsToList (name: command: ''
         printf '#!%s\nexec %s "$@"\n' \
-          ${lib.escapeShellArg pkgs.runtimeShell} ${lib.escapeShellArg command} > $out/bin/${name}
+          ${lib.escapeShellArg hlib.shell.sh} ${lib.escapeShellArg command} > $out/bin/${name}
         chmod +x $out/bin/${name}
       '') initCfg.shutdownCommands
     )
@@ -241,7 +241,7 @@ let
                     if oneshot.startTimeout == null then
                       oneshot.command
                     else
-                      "${lib.getExe' pkgs.coreutils "timeout"} ${toString oneshot.startTimeout} ${oneshot.command}";
+                      "${lib.getExe' pkgs.busybox "timeout"} ${toString oneshot.startTimeout} ${oneshot.command}";
 
                   waitFor = lib.mkOption {
                     description = ''
@@ -306,7 +306,7 @@ let
                           options.command = lib.mkOption {
                             type = program;
                             example = lib.literalExpression ''
-                              pkgs.writeShellScript "pg-ready" '''
+                              hlib.shell.write "pg-ready" '''
                                 until pg_isready -q; do sleep 0.1; done
                               '''
                             '';

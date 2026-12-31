@@ -3,6 +3,7 @@
 {
   config,
   lib,
+  hlib,
   pkgs,
   ...
 }:
@@ -30,7 +31,7 @@ in
       requires = [ ];
 
       type.oneshot.command = toString (
-        pkgs.writeShellScript "cpufreq-governor" ''
+        hlib.shell.write "cpufreq-governor" ''
           set -eu
 
           for policy in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do

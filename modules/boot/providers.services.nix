@@ -3,11 +3,11 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
-  coreutils = config.programs.coreutils.package;
-  inherit (pkgs) util-linux;
+  inherit (pkgs) busybox util-linux;
 in
 {
   config = {
@@ -16,13 +16,11 @@ in
 
       # no requires: the store is mounted before any unit runs
 
-      type.oneshot.command = pkgs.writeScript "remount-nix-store" ''
-        #!${lib.getExe pkgs.dash}
-
+      type.oneshot.command = hlib.shell.write "remount-nix-store" ''
         # The group is nixbld's gid, as users may not exist yet. Quiet, so a read-only store
         # such as squashfs is not an error.
-        ${coreutils}/bin/chown -f 0:30000 /nix/store
-        ${coreutils}/bin/chmod -f 1775 /nix/store
+        ${busybox}/bin/chown -f 0:30000 /nix/store
+        ${busybox}/bin/chmod -f 1775 /nix/store
 
         if ! ${util-linux}/bin/findmnt -n -O ro /nix/store >/dev/null; then
           # a store that cannot be made read-only should not stop the boot

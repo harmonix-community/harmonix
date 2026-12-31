@@ -219,8 +219,8 @@ in
       description = "create volatile files and directories";
 
       # A failed rule is reported, not fatal: most daemons wait on this unit.
-      type.oneshot.command = pkgs.writeShellScript "tmpfiles-setup" ''
-        export PATH=${lib.makeBinPath [ pkgs.coreutils ]}:$PATH
+      type.oneshot.command = hlib.shell.write "tmpfiles-setup" ''
+        export PATH=${lib.makeBinPath [ pkgs.busybox ]}:$PATH
 
         # Each rule is logged before it runs, so a hung rule is the last line.
         log=/run/tmpfiles-setup.log

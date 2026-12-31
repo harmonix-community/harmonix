@@ -2,6 +2,7 @@
   pkgs,
   config,
   lib,
+  hlib,
   ...
 }:
 let
@@ -45,11 +46,10 @@ let
     };
 
   # The driver's modules get one uevent each. Their character devices are made by hand.
-  nvidiaNodes = pkgs.writeShellScript "nvidia-nodes" ''
+  nvidiaNodes = hlib.shell.write "nvidia-nodes" ''
     PATH=${
       lib.makeBinPath [
-        pkgs.coreutils
-        pkgs.gnugrep
+        pkgs.busybox
       ]
     }
 

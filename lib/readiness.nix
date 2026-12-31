@@ -41,12 +41,12 @@ rec {
   bus =
     busName:
     toString (
-      pkgs.writeShellScript "wait-for-${busName}" ''
+      hlib.shell.write "wait-for-${busName}" ''
         until ${lib.getExe' pkgs.dbus "dbus-send"} --system --print-reply \
             --dest=org.freedesktop.DBus /org/freedesktop/DBus \
             org.freedesktop.DBus.GetNameOwner string:${lib.escapeShellArg busName} \
             >/dev/null 2>&1; do
-          ${lib.getExe' pkgs.coreutils "sleep"} 0.1
+          ${lib.getExe' pkgs.busybox "sleep"} 0.1
         done
       ''
     );

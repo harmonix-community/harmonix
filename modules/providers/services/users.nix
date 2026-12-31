@@ -62,7 +62,7 @@ let
   launcherConfig = pkgs.runCommandLocal "session-launch-config" { } (
     ''
       mkdir -p $out/users
-      printf '%s' ${lib.getExe' pkgs.coreutils "kill"} > $out/kill
+      printf '%s' ${lib.getExe' pkgs.busybox "kill"} > $out/kill
     ''
     # The session bus. The launcher adds the remaining flags.
     + lib.optionalString config.services.dbus.enable ''
@@ -105,15 +105,19 @@ let
 
   # Finds the compositor's `wayland-N` socket. Compositors pick the first free N, so it is
   # looked up, and its absence means the compositor is not ready. `*.*` skips the lock files.
-  # Takes the lowest N, which is wrong if the user has two graphical sessions.
-  waylandSessionEnv = pkgs.writeShellScript "wayland-session-env" ''
+  # Takes the first in glob order, which is wrong if the user has two graphical sessions.
+  waylandSessionEnv = hlib.shell.write "wayland-session-env" ''
     [ -n "''${XDG_RUNTIME_DIR:-}" ] || exit 1
 
-    socket=$(
-      cd "$XDG_RUNTIME_DIR" 2>/dev/null &&
-        ${lib.getExe pkgs.findutils} . -maxdepth 1 -name 'wayland-*' -not -name '*.*' \
-          -printf '%f\n' | ${lib.getExe' pkgs.coreutils "sort"} | ${lib.getExe' pkgs.coreutils "head"} -1
-    )
+    socket=
+    for s in "$XDG_RUNTIME_DIR"/wayland-*; do
+      case ''${s##*/} in
+        *.*) continue ;;
+      esac
+      [ -e "$s" ] || continue
+      socket=''${s##*/}
+      break
+    done
 
     [ -n "$socket" ] || exit 1
 
@@ -138,7 +142,7 @@ let
       env =
         lib.throwIfNot (desktopNames != [ ] && lib.all plain desktopNames && plain type)
           "sessionCommand: desktopNames and type must be non-empty words of letters, digits, `-` and `_`"
-          "${pkgs.coreutils}/bin/env XDG_CURRENT_DESKTOP=${lib.concatStringsSep ":" desktopNames} XDG_SESSION_DESKTOP=${lib.head desktopNames} XDG_SESSION_TYPE=${type} ";
+          "${pkgs.busybox}/bin/env XDG_CURRENT_DESKTOP=${lib.concatStringsSep ":" desktopNames} XDG_SESSION_DESKTOP=${lib.head desktopNames} XDG_SESSION_TYPE=${type} ";
     in
     if cfg.users != { } then
       env

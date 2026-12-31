@@ -157,7 +157,7 @@ in
       ++ hlib.units.present [ "mount-filesystems" ];
 
       type.oneshot.command = toString (
-        pkgs.writeShellScript "nix-store-writable" ''
+        hlib.shell.write "nix-store-writable" ''
           ${lib.getExe' pkgs.util-linux "mount"} -t overlay overlay \
             -o lowerdir=/nix/.ro-store,upperdir=/nix/.rw-store/upper,workdir=/nix/.rw-store/work \
             /nix/store
@@ -176,14 +176,14 @@ in
       ];
 
       type.oneshot.command = toString (
-        pkgs.writeShellScript "nix-register-closure" ''
+        hlib.shell.write "nix-register-closure" ''
           # skip if /nix/var persists and is already populated
           if [ -s /nix/var/nix/db/db.sqlite ]; then
             exit 0
           fi
 
           # From the command line: naming it here would make the closure depend on itself.
-          reg=$(${lib.getExe' pkgs.gnused "sed"} -n 's/.*regInfo=\([^ ]*\).*/\1/p' /proc/cmdline)
+          reg=$(${lib.getExe' pkgs.busybox "sed"} -n 's/.*regInfo=\([^ ]*\).*/\1/p' /proc/cmdline)
 
           if [ -z "$reg" ] || [ ! -e "$reg" ]; then
             echo "nix-register-closure: no regInfo= on the kernel command line" >&2
@@ -191,7 +191,7 @@ in
           fi
 
           # write the database directly; there is no daemon yet
-          NIX_REMOTE= ${lib.getExe' pkgs.nix "nix-store"} --load-db < "$reg"
+          NIX_REMOTE="" ${lib.getExe' pkgs.nix "nix-store"} --load-db < "$reg"
         ''
       );
     };

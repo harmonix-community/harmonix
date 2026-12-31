@@ -115,8 +115,8 @@ let
         udevAction.add
         ++ udevMatch a.match
         ++ [
-          ''RUN+="${lib.getExe' pkgs.coreutils "chgrp"} ${a.group} /sys%p/${a.attribute}"''
-          ''RUN+="${lib.getExe' pkgs.coreutils "chmod"} ${a.mode} /sys%p/${a.attribute}"''
+          ''RUN+="${lib.getExe' pkgs.busybox "chgrp"} ${a.group} /sys%p/${a.attribute}"''
+          ''RUN+="${lib.getExe' pkgs.busybox "chmod"} ${a.mode} /sys%p/${a.attribute}"''
         ]
       )
     ) (live cfg.rules.attributes)

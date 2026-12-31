@@ -7,6 +7,7 @@
   lib,
   pkgs,
   config,
+  hlib,
   extendModules,
   ...
 }:
@@ -40,7 +41,7 @@
   };
 
   config.hardware.facter.debug = {
-    nvd = pkgs.writeShellApplication {
+    nvd = hlib.shell.application {
       name = "facter-nvd-diff";
       runtimeInputs = [
         config.services.nix-daemon.package
@@ -54,7 +55,7 @@
       '';
     };
 
-    nix-diff = pkgs.writeShellApplication {
+    nix-diff = hlib.shell.application {
       name = "facter-nix-diff";
       runtimeInputs = [
         config.services.nix-daemon.package

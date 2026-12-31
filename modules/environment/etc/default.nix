@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -173,7 +174,7 @@ in
     # TODO: create an alternative implementation with... https://github.com/Gerg-L/linker
     system.activation.scripts.etc = lib.stringAfter [ "users" ] ''
       echo "setting up /etc..."
-      ${lib.getExe pkgs.dash} ${./setup-etc.sh} ${buildEtc}/etc
+      ${hlib.shell.sh} ${./setup-etc.sh} ${buildEtc}/etc
     '';
   };
 }

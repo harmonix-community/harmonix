@@ -54,7 +54,7 @@ let
   # The commands initctl runs, as filled in by the backend's options below.
   manifest = pkgs.writeText "initctl-manifest.json" (
     builtins.toJSON {
-      shell = lib.getExe pkgs.bash;
+      shell = hlib.shell.sh;
 
       inherit index;
 

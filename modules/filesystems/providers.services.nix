@@ -39,7 +39,7 @@ let
           requires = hlib.devices.upTo "settled";
 
           type.oneshot.command = toString (
-            pkgs.writeShellScript name ''
+            hlib.shell.write name ''
               set -eu
               ${pkgs.cryptsetup}/bin/cryptsetup plainOpen \
                 -c ${lib.escapeShellArg re.cipher} \
@@ -68,7 +68,7 @@ in
           requires = hlib.units.present [ "mount-filesystems" ];
           # tolerant: a swapfile that cannot be enabled is reported but does not stop the boot
           type.oneshot.command = toString (
-            pkgs.writeShellScript "swapon-fstab" ''
+            hlib.shell.write "swapon-fstab" ''
               if ! ${pkgs.util-linuxMinimal}/bin/swapon -a; then
                 echo "swap: swapon -a failed; continuing without the fstab swap devices" >&2
               fi

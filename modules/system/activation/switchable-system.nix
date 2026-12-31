@@ -2,12 +2,13 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
   empty = pkgs.writeText "no-inhibitors" "{}";
 
-  checkSwitchInhibitors = pkgs.writeShellApplication {
+  checkSwitchInhibitors = hlib.shell.application {
     name = "check-switch-inhibitors";
     runtimeInputs = [ pkgs.jq ];
     text = ''
@@ -25,7 +26,7 @@ let
         new_inhibitors="${empty}"
       fi
 
-      echo -n "checking switch inhibitors..."
+      printf '%s' "checking switch inhibitors..."
 
       diff="$(
         jq \

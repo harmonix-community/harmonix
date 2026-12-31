@@ -32,7 +32,7 @@
     };
 
     # runs once, on the way down, after everything else has stopped
-    pg-cleanup.type.shutdown.command = "${pkgs.coreutils}/bin/rm -f /run/postgresql/.s.PGSQL.*";
+    pg-cleanup.type.shutdown.command = "${pkgs.busybox}/bin/rm -f /run/postgresql/.s.PGSQL.*";
   };
 ```
 

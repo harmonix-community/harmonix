@@ -29,18 +29,23 @@ let
   # Everything left, e.g. what login sessions started: TERM all but PID 1 and this script,
   # wait until no user processes remain (kernel threads and zombies have an empty cmdline),
   # then KILL the rest. Builtins only, so the scan starts no processes. Then reboot or power off.
-  rcfinal = pkgs.writeShellScript "rc.final" ''
+  rcfinal = hlib.shell.write "rc.final" ''
     kill -s TERM -1 2>/dev/null
     kill -s CONT -1 2>/dev/null
-    for _ in {1..50}; do
+    i=0
+    while [ "$i" -lt 50 ]; do
       left=
       for p in /proc/[0-9]*; do
         pid=''${p#/proc/}
         [ "$pid" = 1 ] || [ "$pid" = $$ ] && continue
-        read -r -n 1 -d "" _ < "$p/cmdline" 2>/dev/null && { left=1; break; }
+        # empty for kernel threads and zombies
+        c=
+        IFS= read -r c < "$p/cmdline" 2>/dev/null
+        [ -n "$c" ] && { left=1; break; }
       done
       [ -n "$left" ] || break
-      ${lib.getExe' pkgs.coreutils "sleep"} 0.1
+      ${lib.getExe' pkgs.busybox "sleep"} 0.1
+      i=$((i + 1))
     done
     kill -s KILL -1 2>/dev/null
 
@@ -51,12 +56,12 @@ in
   # the service manager's `child` and `stop`, for inits that run them their own way
   inherit hosted;
 
-  rcinit = pkgs.writeShellScript "rc.init" ''
+  rcinit = hlib.shell.write "rc.init" ''
     exec ${hosted.child}
   '';
 
   # exec keeps this script's pid, which rc.final skips
-  rcshutdown = pkgs.writeShellScript "rc.shutdown" ''
+  rcshutdown = hlib.shell.write "rc.shutdown" ''
     ${hosted.stop}
     exec ${rcfinal} "$1"
   '';

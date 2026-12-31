@@ -6,7 +6,7 @@ distroId="@distroId@"
 installHook="@installHook@"
 inhibitCheck="@inhibitCheck@"
 logger="@logger@/bin/logger"
-coreutils="@coreutils@"
+busybox="@busybox@"
 servicesSwitch="@servicesSwitch@"
 
 action="${1-}"
@@ -14,7 +14,7 @@ action="${1-}"
 case "$action" in
   switch | boot | test) ;;
   *)
-    "$coreutils/bin/cat" >&2 <<EOF
+    "$busybox/bin/cat" >&2 <<EOF
 Usage: $0 [switch|boot|test]
 
 switch:       make the configuration the boot default and activate now
@@ -44,7 +44,7 @@ if [ "$action" = switch ] || [ "$action" = boot ]; then
 fi
 
 if [ "${NIXOS_NO_SYNC-}" != 1 ]; then
-  "$coreutils/bin/sync" -f /nix/store || true
+  "$busybox/bin/sync" -f /nix/store || true
 fi
 
 if [ "$action" = boot ]; then

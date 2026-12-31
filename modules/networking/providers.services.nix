@@ -28,19 +28,19 @@
       ];
 
       # Unbounded, like finit's `net/route/default`. Polls every 0.1s for 5s, then every second.
-      type.oneshot.command = pkgs.writeShellScript "network-online" ''
+      type.oneshot.command = hlib.shell.write "network-online" ''
         polls=0
         while :; do
           # no `[ -s ]`: procfs files always report size 0
-          if ${lib.getExe' pkgs.gnugrep "grep"} -qsE '^[^	]+	00000000	' /proc/net/route; then
+          if ${lib.getExe' pkgs.busybox "grep"} -qsE '^[^	]+	00000000	' /proc/net/route; then
             exit 0
           fi
 
           if [ "$polls" -lt 50 ]; then
             polls=$((polls + 1))
-            ${lib.getExe' pkgs.coreutils "sleep"} 0.1
+            ${lib.getExe' pkgs.busybox "sleep"} 0.1
           else
-            ${lib.getExe' pkgs.coreutils "sleep"} 1
+            ${lib.getExe' pkgs.busybox "sleep"} 1
           fi
         done
       '';

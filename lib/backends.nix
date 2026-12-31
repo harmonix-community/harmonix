@@ -124,9 +124,9 @@
       lib.nameValuePair "user-services-dir--${user}" {
         description = "${what} for ${user}";
         requires = [ "tmpfiles-setup" ];
-        type.oneshot.command = pkgs.writeShellScript "user-services-dir-${user}" ''
-          ${lib.getExe' pkgs.coreutils "mkdir"} -p ${hlib.backends.userRoot user}
-          ${lib.getExe' pkgs.coreutils "chown"} ${user} ${hlib.backends.userRoot user}
+        type.oneshot.command = hlib.shell.write "user-services-dir-${user}" ''
+          ${lib.getExe' pkgs.busybox "mkdir"} -p ${hlib.backends.userRoot user}
+          ${lib.getExe' pkgs.busybox "chown"} ${user} ${hlib.backends.userRoot user}
         '';
       }
     ) users;
