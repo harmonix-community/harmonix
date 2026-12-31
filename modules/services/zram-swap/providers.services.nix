@@ -14,8 +14,9 @@ in
     providers.services.units.zram-swap = {
       description = "zram swap (${toString cfg.memoryPercent}% RAM, ${cfg.algorithm})";
 
-      # early, so nothing; zramctl loads the module itself
-      requires = [ ];
+      # after zram is loaded (boot.kernelModules): zramctl --find gives up before a module it
+      # loads itself has made a device
+      requires = hlib.units.present [ "modprobe" ];
 
       path = [
         # util-linux first, for zramctl and its own mkswap and swapon
