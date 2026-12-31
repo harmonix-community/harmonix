@@ -159,7 +159,7 @@ let
     else
       toString (
         hlib.shell.write "${name}-logged" ''
-          exec > >(exec ${lib.escapeShellArgs argv}) 2>&1
+          ${hlib.shell.logTo argv}
           exec ${command} "$@"
         ''
       );

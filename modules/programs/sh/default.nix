@@ -29,6 +29,15 @@ in
     '';
   };
 
+  options.programs.sh.check = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = ''
+      Whether to check harmonix's scripts with shellcheck when they are built, as POSIX sh.
+      Building shellcheck needs GHC where no binary cache has it.
+    '';
+  };
+
   config = {
     system.activation.scripts.binsh = ''
       mkdir -p -m 0755 /bin

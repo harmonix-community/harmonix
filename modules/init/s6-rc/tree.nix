@@ -36,7 +36,7 @@ let
       )}
       ${lib.optionalString ((logs.${name} or null) != null) ''
         # stdout and stderr to the unit's logger
-        exec > >(exec ${lib.escapeShellArgs logs.${name}}) 2>&1
+        ${hlib.shell.logTo logs.${name}}
       ''}
       ${
         lib.optionalString (waitScript name unit != null) ''
