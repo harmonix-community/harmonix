@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -17,13 +18,12 @@ in
       requires = [ ];
 
       path = [
-        pkgs.coreutils
+        # util-linux first, for zramctl and its own mkswap and swapon
         pkgs.util-linux
-        pkgs.gnugrep
-        pkgs.gawk
+        pkgs.busybox
       ];
 
-      type.oneshot.command = pkgs.writeShellScript "zram-swap" ''
+      type.oneshot.command = hlib.shell.write "zram-swap" ''
         set -eu
         grep -q zram /proc/swaps && exit 0
         mem_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)

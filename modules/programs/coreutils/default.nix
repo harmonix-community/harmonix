@@ -14,11 +14,8 @@ in
     defaultText = lib.literalExpression "pkgs.coreutils";
     example = lib.literalExpression "pkgs.busybox";
     description = ''
-      Package providing the standard core utilities used by the system.
-
-      Most modules should use this option instead of depending directly on
-      `pkgs.coreutils`, allowing alternative implementations such as 
-      `uutils`, `busybox`, or `toybox` to be selected globally.
+      The core utilities on the system PATH, such as `pkgs.coreutils`, `uutils`, `busybox` or
+      `toybox`. harmonix's own scripts use busybox whatever this is.
     '';
   };
 

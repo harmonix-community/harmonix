@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -11,13 +12,13 @@ let
 
   # As root, it hands the unit's directory to the log account and drops to it. A unit whose
   # service manager runs its logger as the unit's own user gets multilog as that user.
-  systemLogger = pkgs.writeShellScript "multilog-unit" ''
+  systemLogger = hlib.shell.write "multilog-unit" ''
     # multilog opens its working directory first, which may be one the log account cannot read
     cd /
     dir=${lib.escapeShellArg cfg.directory}/"$1"
-    if [ "$(${pkgs.coreutils}/bin/id -u)" = 0 ]; then
-      ${pkgs.coreutils}/bin/mkdir -p "$dir"
-      ${pkgs.coreutils}/bin/chown -R log:log "$dir"
+    if [ "$(${pkgs.busybox}/bin/id -u)" = 0 ]; then
+      ${pkgs.busybox}/bin/mkdir -p "$dir"
+      ${pkgs.busybox}/bin/chown -R log:log "$dir"
       exec ${lib.getExe' cfg.package "setuidgid"} log ${multilog} ${lib.escapeShellArgs cfg.script} "$dir"
     fi
     exec ${multilog} ${lib.escapeShellArgs cfg.script} "$dir"
@@ -28,8 +29,8 @@ let
     let
       dir = "${config.users.users.${name}.home}/${cfg.userDirectory}";
     in
-    pkgs.writeShellScript "multilog-${name}" ''
-      ${pkgs.coreutils}/bin/mkdir -p ${lib.escapeShellArg dir}/"$1"
+    hlib.shell.write "multilog-${name}" ''
+      ${pkgs.busybox}/bin/mkdir -p ${lib.escapeShellArg dir}/"$1"
       exec ${multilog} ${lib.escapeShellArgs cfg.script} ${lib.escapeShellArg dir}/"$1"
     '';
 in

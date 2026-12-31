@@ -30,7 +30,7 @@ in
           else
             v;
 
-        script = pkgs.writeShellScript "nzbget.sh" ''
+        script = hlib.shell.write "nzbget.sh" ''
           exec ${lib.getExe cfg.package} --configfile ${configFile} ${configOpts} "$@"
         '';
       in
@@ -47,9 +47,9 @@ in
         ];
 
         # seeds the config file on first start
-        type.service.command = pkgs.writeShellScript "nzbget-server" ''
+        type.service.command = hlib.shell.write "nzbget-server" ''
           if [ ! -f ${configFile} ]; then
-            ${lib.getExe' config.programs.coreutils.package "install"} -o ${cfg.user} -g ${cfg.group} -m 0700 ${cfg.package}/share/nzbget/nzbget.conf ${configFile}
+            ${lib.getExe' pkgs.busybox "install"} -o ${cfg.user} -g ${cfg.group} -m 0700 ${cfg.package}/share/nzbget/nzbget.conf ${configFile}
           fi
 
           exec ${script} --server

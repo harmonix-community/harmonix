@@ -9,9 +9,9 @@
 let
   cfg = config.services.dhcpcd;
 
-  # dhcpcd's hook scripts call coreutils (and resolvconf) by name, from both commands below
+  # dhcpcd's hook scripts call core utilities (and resolvconf) by name, from both commands below
   hookPath = lib.makeBinPath (
-    [ pkgs.coreutils ]
+    [ pkgs.busybox ]
     ++ lib.optional config.programs.resolvconf.enable config.programs.resolvconf.package
   );
 in
@@ -22,7 +22,7 @@ in
 
       type.service = {
         # PATH in the command, since dinit has no per-unit PATH
-        command = pkgs.writeShellScript "dhcpcd" ''
+        command = hlib.shell.write "dhcpcd" ''
           export PATH=${hookPath}
           exec ${lib.getExe cfg.package} ${lib.escapeShellArgs cfg.extraArgs}
         '';
@@ -30,15 +30,15 @@ in
         # dhcpcd has no readiness protocol. A second `dhcpcd -w` asks the running manager and
         # blocks until it has an address; `timeout` stops a stuck manager hanging dependants. It
         # runs the hooks too, so it needs the same PATH.
-        readiness.waitFor.check.command = pkgs.writeShellScript "dhcpcd-ready" ''
+        readiness.waitFor.check.command = hlib.shell.write "dhcpcd-ready" ''
           export PATH=${hookPath}
 
           # wait for the manager's socket: `dhcpcd -w` with no manager running becomes one
           while [ ! -S /run/dhcpcd/sock ]; do
-            ${lib.getExe' pkgs.coreutils "sleep"} 0.1
+            ${lib.getExe' pkgs.busybox "sleep"} 0.1
           done
 
-          exec ${lib.getExe' pkgs.coreutils "timeout"} 60 ${lib.getExe cfg.package} -w
+          exec ${lib.getExe' pkgs.busybox "timeout"} 60 ${lib.getExe cfg.package} -w
         '';
       };
 

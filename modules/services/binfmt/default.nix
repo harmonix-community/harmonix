@@ -42,13 +42,13 @@ let
     name:
     { interpreter, wrapInterpreterInShell, ... }:
     if wrapInterpreterInShell then
-      pkgs.writeShellScript "${name}-interpreter" ''
-        exec -- ${interpreter} "$@"
+      hlib.shell.write "${name}-interpreter" ''
+        exec ${interpreter} "$@"
       ''
     else
       interpreter;
 
-  register = pkgs.writeShellScript "binfmt-register" ''
+  register = hlib.shell.write "binfmt-register" ''
     set -eu
 
     # registrations last until unmount; clear them so re-registering succeeds
@@ -56,11 +56,11 @@ let
       echo -1 > /proc/sys/fs/binfmt_misc/status
     fi
 
-    ${pkgs.coreutils}/bin/mkdir -p /run/binfmt
+    ${pkgs.busybox}/bin/mkdir -p /run/binfmt
 
     ${lib.concatStringsSep "\n" (
       lib.mapAttrsToList (name: reg: ''
-        ${pkgs.coreutils}/bin/ln -sfn ${lib.escapeShellArg (toString (interpreterPath name reg))} /run/binfmt/${name}
+        ${pkgs.busybox}/bin/ln -sfn ${lib.escapeShellArg (toString (interpreterPath name reg))} /run/binfmt/${name}
         printf '%s' ${lib.escapeShellArg (registrationLine name reg)} > /proc/sys/fs/binfmt_misc/register
       '') cfg.registrations
     )}

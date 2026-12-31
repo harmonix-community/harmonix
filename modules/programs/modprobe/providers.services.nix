@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -16,7 +17,7 @@ in
       # no requires; daemons that need a driver require this
 
       # one at a time; a module that will not load is reported, not fatal
-      type.oneshot.command = pkgs.writeShellScript "load-kernel-modules" ''
+      type.oneshot.command = hlib.shell.write "load-kernel-modules" ''
         for module in ${lib.escapeShellArgs config.boot.kernelModules}; do
           ${lib.getExe' pkgs.kmod "modprobe"} -b "$module" ||
             echo "modprobe: $module could not be loaded" >&2

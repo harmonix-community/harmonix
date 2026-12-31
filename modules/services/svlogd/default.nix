@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -11,13 +12,13 @@ let
 
   # As root, it hands the unit's directory to the log account and drops to it. A unit whose
   # service manager runs its logger as the unit's own user gets svlogd as that user.
-  systemLogger = pkgs.writeShellScript "svlogd-unit" ''
+  systemLogger = hlib.shell.write "svlogd-unit" ''
     # svlogd opens its working directory first, which may be one the log account cannot read
     cd /
     dir=${lib.escapeShellArg cfg.directory}/"$1"
-    if [ "$(${pkgs.coreutils}/bin/id -u)" = 0 ]; then
-      ${pkgs.coreutils}/bin/mkdir -p "$dir"
-      ${pkgs.coreutils}/bin/chown -R log:log "$dir"
+    if [ "$(${pkgs.busybox}/bin/id -u)" = 0 ]; then
+      ${pkgs.busybox}/bin/mkdir -p "$dir"
+      ${pkgs.busybox}/bin/chown -R log:log "$dir"
       exec ${lib.getExe' cfg.package "chpst"} -u log:log ${svlogd} ${lib.escapeShellArgs cfg.flags} "$dir"
     fi
     exec ${svlogd} ${lib.escapeShellArgs cfg.flags} "$dir"
@@ -28,8 +29,8 @@ let
     let
       dir = "${config.users.users.${name}.home}/${cfg.userDirectory}";
     in
-    pkgs.writeShellScript "svlogd-${name}" ''
-      ${pkgs.coreutils}/bin/mkdir -p ${lib.escapeShellArg dir}/"$1"
+    hlib.shell.write "svlogd-${name}" ''
+      ${pkgs.busybox}/bin/mkdir -p ${lib.escapeShellArg dir}/"$1"
       exec ${svlogd} ${lib.escapeShellArgs cfg.flags} ${lib.escapeShellArg dir}/"$1"
     '';
 in

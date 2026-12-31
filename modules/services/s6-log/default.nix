@@ -12,11 +12,11 @@ let
 
   # As root, it hands the unit's directory to the log account and drops to it. A unit whose
   # service manager runs its logger as the unit's own user gets s6-log as that user.
-  systemLogger = pkgs.writeShellScript "s6-log-unit" ''
+  systemLogger = hlib.shell.write "s6-log-unit" ''
     dir=${lib.escapeShellArg cfg.directory}/"$1"
-    if [ "$(${pkgs.coreutils}/bin/id -u)" = 0 ]; then
-      ${pkgs.coreutils}/bin/mkdir -p "$dir"
-      ${pkgs.coreutils}/bin/chown -R log:log "$dir"
+    if [ "$(${pkgs.busybox}/bin/id -u)" = 0 ]; then
+      ${pkgs.busybox}/bin/mkdir -p "$dir"
+      ${pkgs.busybox}/bin/chown -R log:log "$dir"
       exec ${lib.getExe' cfg.package "s6-setuidgid"} log ${s6-log} ${lib.escapeShellArgs cfg.script} "$dir"
     fi
     exec ${s6-log} ${lib.escapeShellArgs cfg.script} "$dir"
@@ -27,8 +27,8 @@ let
     let
       dir = "${config.users.users.${name}.home}/${cfg.userDirectory}";
     in
-    pkgs.writeShellScript "s6-log-${name}" ''
-      ${pkgs.coreutils}/bin/mkdir -p ${lib.escapeShellArg dir}
+    hlib.shell.write "s6-log-${name}" ''
+      ${pkgs.busybox}/bin/mkdir -p ${lib.escapeShellArg dir}
       exec ${s6-log} ${lib.escapeShellArgs cfg.script} ${lib.escapeShellArg dir}/"$1"
     '';
 in

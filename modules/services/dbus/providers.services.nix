@@ -3,6 +3,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -20,7 +21,7 @@ in
 
       # generates the machine-id before starting
       type.service = {
-        command = pkgs.writeShellScript "dbus-daemon" ''
+        command = hlib.shell.write "dbus-daemon" ''
           ${cfg.package}/bin/dbus-uuidgen --ensure
           exec ${cfg.package}/bin/dbus-daemon --nofork --system --syslog-only
         '';

@@ -20,7 +20,7 @@ in
       # Generated in a temporary directory and written through the path. ssh-keygen prompts if the
       # path exists even when empty, and the path may be a bind mount (persisted keys) that cannot
       # be removed.
-      type.oneshot.command = pkgs.writeShellScript "ssh-keygen.sh" ''
+      type.oneshot.command = hlib.shell.write "ssh-keygen.sh" ''
         set -eu
 
         if [ -s "${cfg.hostKeyPath}" ]; then
@@ -30,20 +30,20 @@ in
         # before writing, so the private key is never readable by others
         umask 0077
 
-        tmp="$(${lib.getExe' pkgs.coreutils "mktemp"} -d)"
-        trap '${lib.getExe' pkgs.coreutils "rm"} -rf "$tmp"' EXIT
+        tmp="$(${lib.getExe' pkgs.busybox "mktemp"} -d)"
+        trap '${lib.getExe' pkgs.busybox "rm"} -rf "$tmp"' EXIT
 
         ${cfg.package}/bin/ssh-keygen -q -t ed25519 -f "$tmp/key" -N ""
 
         # set each mode explicitly: an existing path, such as a bind mount, keeps its old mode
-        ${lib.getExe' pkgs.coreutils "cat"} "$tmp/key" > "${cfg.hostKeyPath}"
-        ${lib.getExe' pkgs.coreutils "chmod"} 0600 "${cfg.hostKeyPath}"
+        ${lib.getExe' pkgs.busybox "cat"} "$tmp/key" > "${cfg.hostKeyPath}"
+        ${lib.getExe' pkgs.busybox "chmod"} 0600 "${cfg.hostKeyPath}"
 
-        ${lib.getExe' pkgs.coreutils "cat"} "$tmp/key.pub" > "${cfg.hostKeyPath}.pub"
-        ${lib.getExe' pkgs.coreutils "chmod"} 0644 "${cfg.hostKeyPath}.pub"
+        ${lib.getExe' pkgs.busybox "cat"} "$tmp/key.pub" > "${cfg.hostKeyPath}.pub"
+        ${lib.getExe' pkgs.busybox "chmod"} 0644 "${cfg.hostKeyPath}.pub"
 
         # a power loss before the keys reach disk leaves them empty
-        ${lib.getExe' pkgs.coreutils "sync"} "${cfg.hostKeyPath}" "${cfg.hostKeyPath}.pub"
+        ${lib.getExe' pkgs.busybox "sync"} "${cfg.hostKeyPath}" "${cfg.hostKeyPath}.pub"
       '';
     };
 
@@ -67,7 +67,7 @@ in
         readiness.waitFor.path.path = "/run/sshd.pid";
 
         # SIGHUP rereads the configuration. Sent by pid file: sessions are `sshd` processes too.
-        reload = "${lib.getExe' pkgs.coreutils "kill"} -HUP \"$(${lib.getExe' pkgs.coreutils "cat"} /run/sshd.pid)\"";
+        reload = "${lib.getExe' pkgs.busybox "kill"} -HUP \"$(${lib.getExe' pkgs.busybox "cat"} /run/sshd.pid)\"";
       };
     };
 

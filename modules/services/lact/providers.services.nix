@@ -18,7 +18,7 @@ in
       requires = [ "tmpfiles-setup" ] ++ hlib.units.present [ "syslogd" ];
 
       # `Nice=-10` from lact's unit, applied with nice(1)
-      type.service.command = "${lib.getExe' pkgs.coreutils "nice"} -n -10 ${lib.getExe' cfg.package "lact"} daemon";
+      type.service.command = "${lib.getExe' pkgs.busybox "nice"} -n -10 ${lib.getExe' cfg.package "lact"} daemon";
 
       # the config file's source, so a change restarts the daemon
       type.service.reloadTriggers = lib.optional (

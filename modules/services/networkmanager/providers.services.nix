@@ -33,7 +33,7 @@ in
         command = "${cfg.package}/bin/NetworkManager -n";
 
         # SIGHUP rereads the configuration without taking interfaces down
-        reload = "${lib.getExe' pkgs.procps "pkill"} -HUP -x NetworkManager";
+        reload = "${lib.getExe' pkgs.busybox "pkill"} -HUP -x NetworkManager";
       };
     };
   };

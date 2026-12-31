@@ -17,7 +17,7 @@ in
       type.service = hlib.s6Emulation {
         supported = config.providers.services.supportedFeatures.readiness;
         file = "/run/mdevd.ready";
-        bin = "${pkgs.coreutils}/bin/";
+        bin = "${pkgs.busybox}/bin/";
         command =
           "${cfg.package}/bin/mdevd -F /run/current-system/firmware -f ${cfg.mdevConf}"
           + lib.optionalString (cfg.nlgroups != null) " -O ${toString cfg.nlgroups}"

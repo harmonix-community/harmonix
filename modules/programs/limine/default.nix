@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -18,11 +19,11 @@ in
 
   options.system.installBootLoader = lib.mkOption {
     internal = true;
-    default = pkgs.writeShellScript "no-bootloader" ''
+    default = hlib.shell.write "no-bootloader" ''
       echo 'Warning: do not know how to make this configuration bootable; please enable a boot loader.' 1>&2
     '';
     defaultText = lib.literalExpression ''
-      pkgs.writeShellScript "no-bootloader" '''
+      hlib.shell.write "no-bootloader" '''
         echo 'Warning: do not know how to make this configuration bootable; please enable a boot loader.' 1>&2
       '''
     '';

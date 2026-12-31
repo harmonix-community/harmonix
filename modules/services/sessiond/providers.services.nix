@@ -31,9 +31,9 @@ in
         # leave services in the root cgroup, whose "parent" is /sys/fs: every session then
         # fails, and pam_sessiond is optional, so logins go on with no XDG_RUNTIME_DIR. Where
         # the backend has not placed it (finit and openrc do), give it a cgroup of its own.
-        command = "${pkgs.writeShellScript "sessiond" ''
-          if [ "$(${lib.getExe' pkgs.coreutils "cat"} /proc/self/cgroup)" = "0::/" ]; then
-            ${lib.getExe' pkgs.coreutils "mkdir"} -p /sys/fs/cgroup/sessiond
+        command = "${hlib.shell.write "sessiond" ''
+          if [ "$(${lib.getExe' pkgs.busybox "cat"} /proc/self/cgroup)" = "0::/" ]; then
+            ${lib.getExe' pkgs.busybox "mkdir"} -p /sys/fs/cgroup/sessiond
             echo $$ > /sys/fs/cgroup/sessiond/cgroup.procs
           fi
           exec ${lib.getExe' cfg.package "sessiond"} --config ${cfg.configFile} --log-target syslog

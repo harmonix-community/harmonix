@@ -18,7 +18,7 @@ in
       # the data directory, which is on a mounted filesystem
       requires = [ "tmpfiles-setup" ];
 
-      type.oneshot.command = pkgs.writeShellScript "postgresql-initdb.sh" ''
+      type.oneshot.command = hlib.shell.write "postgresql-initdb.sh" ''
         if [ ! -f "${cfg.dataDir}/PG_VERSION" ]; then
           ${lib.getExe' cfg.package "initdb"} ${lib.escapeShellArgs cfg.initdb.extraArgs} ${cfg.dataDir}
         fi
@@ -47,7 +47,7 @@ in
         command = "${lib.getExe' cfg.package "postgres"} " + lib.escapeShellArgs cfg.extraArgs;
 
         # SIGHUP rereads the configuration. Not `pg_ctl reload`, which refuses to run as root.
-        reload = "${lib.getExe' pkgs.coreutils "kill"} -HUP \"$(${lib.getExe' pkgs.coreutils "head"} -n1 ${cfg.dataDir}/postmaster.pid)\"";
+        reload = "${lib.getExe' pkgs.busybox "kill"} -HUP \"$(${lib.getExe' pkgs.busybox "head"} -n1 ${cfg.dataDir}/postmaster.pid)\"";
       };
 
       path = [ cfg.package ];

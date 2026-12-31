@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -168,12 +169,16 @@ in
           persistent = true;
           randomDelay = true;
 
-          command = pkgs.writeShellScript "zfs-scrub.sh" ''
-            ${pkgs.zfs}/bin/zpool scrub -w ${
+          command = hlib.shell.write "zfs-scrub.sh" ''
+            ${
               if cfg.autoScrub.pools != [ ] then
-                (lib.concatStringsSep " " cfg.autoScrub.pools)
+                "${pkgs.zfs}/bin/zpool scrub -w ${lib.escapeShellArgs cfg.autoScrub.pools}"
               else
-                "$(${pkgs.zfs}/bin/zpool list -H -o name)"
+                ''
+                  # one word per pool
+                  pools=$(${pkgs.zfs}/bin/zpool list -H -o name)
+                  ${pkgs.zfs}/bin/zpool scrub -w $pools
+                ''
             }
           '';
         };

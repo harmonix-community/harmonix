@@ -84,7 +84,7 @@ in
           sharedscripts
 
           postrotate
-            ${lib.getExe' config.programs.coreutils.package "kill"} -s HUP $(cat /run/rsyslog.pid)
+            ${lib.getExe' pkgs.busybox "kill"} -s HUP $(cat /run/rsyslog.pid)
           endscript
         }
       '';

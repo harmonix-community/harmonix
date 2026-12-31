@@ -5,6 +5,7 @@
 {
   config,
   lib,
+  hlib,
   pkgs,
   ...
 }:
@@ -26,7 +27,7 @@ let
       ${hook.action}
     '') (lib.filter (hook: hook.event == event) ordered);
 
-  sleepHook = pkgs.writeShellScript "elogind-system-sleep" ''
+  sleepHook = hlib.shell.write "elogind-system-sleep" ''
     # no `set -e`: one hook failing should not skip the others
     set -u
 

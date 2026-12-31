@@ -24,8 +24,8 @@ in
       });
     '';
     description = ''
-      Default shell linked system-wide to `/bin/sh`. Ensure any
-      modifications to this shell are POSIX-compliant.
+      The POSIX shell linked to `/bin/sh`, and the one harmonix's own scripts run with. It must
+      be POSIX-compliant.
     '';
   };
 

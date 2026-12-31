@@ -33,7 +33,7 @@ in
         ];
 
         # USR2 gracefully reloads the workers; it must go to the master process
-        reload = "${lib.getExe' pkgs.procps "pkill"} -USR2 -f '^php-fpm: master process'";
+        reload = "${lib.getExe' pkgs.busybox "pkill"} -USR2 -f '^php-fpm: master process'";
       };
     };
 

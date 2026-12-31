@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  hlib,
   ...
 }:
 let
@@ -11,9 +12,8 @@ let
     _: v: if builtins.isBool v then (if v then "1" else "0") else toString v
   ) (lib.filterAttrs (_: v: v != null) cfg.settings);
 
-  nh' = pkgs.writeScript "nh" ''
-    #!/bin/sh
-    exec ${lib.getExe' config.programs.coreutils.package "env"} \
+  nh' = hlib.shell.write "nh" ''
+    exec ${lib.getExe' pkgs.busybox "env"} \
       ${lib.escapeShellArgs (lib.mapAttrsToList (name: value: "${name}=${value}") environment)} \
       ${lib.getExe cfg.package} "$@"
   '';
