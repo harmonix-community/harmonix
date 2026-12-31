@@ -71,6 +71,7 @@ let
 
   format = libconfuse {
     sections = [
+      "cgroup"
       "run"
       "service"
       "task"

@@ -30,6 +30,7 @@ let
     rootTarget
     latchService
     renderUnit
+    sliceFor
     ;
 
   # A user's manager cannot open root's outputs, such as /dev/kmsg, so its units inherit the
@@ -38,6 +39,7 @@ let
     (import ./tree.nix {
       inherit pkgs lib hlib;
       standardOutput = "inherit";
+      userTree = true;
     }).renderUnit;
 
   bootSide = hlib.shutdown.bootSideOf cfg.units;
@@ -137,6 +139,18 @@ let
     // {
       ${rootTarget} = rootText;
     }
+    # the top-level groups. system.slice and user.slice are systemd's own, replaced only to
+    # carry settings.
+    // lib.mapAttrs' (group: settings: lib.nameValuePair "${group}.slice" (sliceFor group settings)) (
+      lib.filterAttrs (
+        group: settings:
+        !(lib.elem group [
+          "system"
+          "user"
+        ])
+        || settings != { }
+      ) cfg.cgroups
+    )
     // lib.optionalAttrs (shutdownScript != null) {
       ${latchService} = latchText;
     };
@@ -453,23 +467,30 @@ in
       providers.services.initrd.backend = lib.mkDefault "harmonix-rc";
 
       # everything but `s6` readiness
-      providers.services.supportedFeatures = {
+      providers.services.features.native = {
         startTimeout = true;
         stopTimeout = true;
 
         readiness = [
           "notify"
           "fork"
-          "waitFor.socket"
           "waitFor.pidfile"
-          "waitFor.path"
-          "waitFor.check"
         ];
 
         user = true;
         group = true;
         path = true;
+
+        # its own cgroups: a unit's goes in its parent's
+        cgroups = true;
       };
+
+      # harmonix's probes, through hlib.readiness.scriptFor
+      providers.services.features.emulated.readiness = [
+        "waitFor.socket"
+        "waitFor.path"
+        "waitFor.check"
+      ];
 
       providers.services.pid1.exec = [ "${scfg.package}/lib/systemd/systemd" ];
 

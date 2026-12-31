@@ -278,8 +278,48 @@ let
           ) (modulesIn kind)
         )
     );
+  # `providers.services.emulate.readiness`: on, a probe unit is accepted; off, it is refused,
+  # with a hint that emulation would take it
+  emulation =
+    backend:
+    let
+      messagesWith =
+        on:
+        let
+          cfg =
+            (testLib.evalNode "machine" {
+              imports = [
+                (nodeFor "services" "getty" backend)
+                {
+                  providers.services.emulate.readiness = on;
+                  providers.services.units.probe.type.service = {
+                    command = "${pkgs.coreutils}/bin/sleep infinity";
+                    readiness.waitFor.path.path = "/run/probe";
+                  };
+                }
+              ];
+            }).config;
+        in
+        lib.filter (lib.hasPrefix "providers.services.units.probe ") (
+          map (a: a.message) (lib.filter (a: !a.assertion) cfg.assertions)
+        );
+      on = messagesWith true;
+      off = messagesWith false;
+      problems =
+        lib.optional (on != [ ]) "with emulation on, the probe unit was refused: ${toString on}"
+        ++ lib.optional (
+          !(lib.any (lib.hasInfix "harmonix can emulate it") off)
+        ) "with emulation off, the probe unit was not refused with the emulation hint";
+    in
+    pkgs.runCommand "check-emulation-${backend}" { } (
+      if problems == [ ] then
+        "touch $out"
+      else
+        lib.concatMapStringsSep "\n" (m: "echo ${lib.escapeShellArg m} >&2") problems + "\nexit 1"
+    );
 in
 {
   services = lib.recurseIntoAttrs (checksFor "services");
   programs = lib.recurseIntoAttrs (checksFor "programs");
+  emulation = lib.recurseIntoAttrs (lib.genAttrs backends emulation);
 }

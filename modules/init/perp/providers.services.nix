@@ -38,6 +38,7 @@ let
     inherit (cfg) units;
     logCommands = cfg.log.commands;
     fingerprintOf = name: cfg.switch.fingerprints.${name};
+    cgroups = { };
   };
 
   inherit (system) tree;
@@ -72,6 +73,7 @@ let
       latchDir = "${userRoot user}/latch";
       inherit (u) units;
       logCommands = u.log.commands;
+      cgroups = { inherit user; };
       # users' units are not switched
       fingerprintOf = name: name;
     };
@@ -152,22 +154,31 @@ in
     }
 
     (lib.mkIf (cfg.backend == "perp") {
-      providers.services.supportedFeatures = {
+      providers.services.features.native = {
         startTimeout = false;
         stopTimeout = false;
 
         # no pidfile: perp would restart a forking daemon forever
         readiness = [
           "fork"
-          "waitFor.socket"
-          "waitFor.path"
-          "waitFor.check"
         ];
 
         user = true;
         group = true;
         path = true;
+
+        cgroups = false;
       };
+
+      # harmonix's probes, through hlib.readiness.scriptFor
+      # harmonix's wrapper, through hlib.emulation.cgroupEnter
+      providers.services.features.emulated.cgroups = true;
+
+      providers.services.features.emulated.readiness = [
+        "waitFor.socket"
+        "waitFor.path"
+        "waitFor.check"
+      ];
 
       providers.services.pid1.hosted = {
         child = toString child;

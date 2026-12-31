@@ -515,6 +515,49 @@ let
                 environment.
               '';
             };
+
+            cgroup = {
+              enable = lib.mkOption {
+                type = lib.types.bool;
+                default = true;
+                description = ''
+                  Whether this unit runs in its own cgroup. When it stops, every process left
+                  in it is killed. Subject to
+                  {option}`providers.services.supportedFeatures.cgroups`.
+                '';
+              };
+
+              parent = lib.mkOption {
+                type = lib.types.str;
+                default = "system";
+                example = "maint";
+                description = ''
+                  The group from {option}`providers.services.cgroups` this unit's cgroup is
+                  made in, as `<parent>/<unit>`. A user's units always go in `user/<name>`.
+                '';
+              };
+
+              settings = lib.mkOption {
+                type = with lib.types; attrsOf (either str int);
+                default = { };
+                example = {
+                  "memory.max" = "1G";
+                  "cpu.weight" = 50;
+                };
+                description = ''
+                  cgroup v2 files written in this unit's cgroup before it starts.
+                '';
+              };
+
+              delegate = lib.mkOption {
+                type = lib.types.bool;
+                default = false;
+                description = ''
+                  Whether this unit's user may manage the cgroup's subtree, for units that make
+                  cgroups of their own, such as a container runtime.
+                '';
+              };
+            };
           };
 
           config = {
@@ -523,6 +566,65 @@ let
         }
       )
     );
+
+  # what a backend can do. Each one says what its init does itself (`features.native`) and
+  # what harmonix's wrappers add (`features.emulated`); `emulate` chooses which wrappers to use.
+  readinessKinds = [
+    "fork"
+    "notify"
+    "s6"
+    "waitFor.socket"
+    "waitFor.pidfile"
+    "waitFor.path"
+    "waitFor.check"
+  ];
+
+  featureDescriptions = {
+    startTimeout = ''
+      bound how long a unit may take to become ready before it is considered failed. Without
+      it, a unit which never becomes ready stalls every unit which requires it, directly or
+      transitively, for the remainder of the boot
+    '';
+    stopTimeout = "bound how long a unit may take to stop before it is killed outright";
+    readiness = ''
+      observe these readiness kinds, named as they are tagged in
+      {option}`providers.services.units.<name>.type`. A unit asking for any other kind is refused
+      at evaluation
+    '';
+    user = "run a unit as a given user";
+    group = "run a unit under a given group";
+    path = ''
+      give a unit its own `PATH`. Without it, a unit's command must name everything it runs
+      absolutely
+    '';
+    cgroups = ''
+      run each unit in its own cgroup, as {option}`providers.services.units.<name>.cgroup`
+      describes, and stop everything it started when it stops
+    '';
+  };
+
+  # one option per feature; `defaults` gives each a default, or omits it to require one
+  featureOptions =
+    what: defaults:
+    lib.mapAttrs (
+      name: description:
+      lib.mkOption (
+        {
+          type =
+            if name == "readiness" then lib.types.listOf (lib.types.enum readinessKinds) else lib.types.bool;
+          description = "Whether ${what} can ${description}.";
+        }
+        // lib.optionalAttrs (defaults ? ${name}) { default = defaults.${name}; }
+      )
+    ) featureDescriptions;
+
+  # native, plus what is emulated and switched on
+  supportedOf =
+    native: emulated: name:
+    if name == "readiness" then
+      lib.unique (native.readiness ++ lib.optionals cfg.emulate.readiness emulated.readiness)
+    else
+      native.${name} || (cfg.emulate.${name} && emulated.${name});
 in
 {
   imports = [
@@ -537,70 +639,40 @@ in
   ];
 
   options.providers.services = {
-    supportedFeatures = {
-      startTimeout = lib.mkOption {
-        type = lib.types.bool;
-        description = ''
-          Whether the selected {option}`providers.services` implementation can bound how long a
-          unit may take to become ready before it is considered failed.
+    features = {
+      native = featureOptions "the selected implementation's init, on its own," { };
 
-          When `false`, a unit which never becomes ready stalls every unit which requires it,
-          directly or transitively, for the remainder of the boot.
-        '';
-      };
-
-      stopTimeout = lib.mkOption {
-        type = lib.types.bool;
-        description = ''
-          Whether the selected {option}`providers.services` implementation can bound how long a
-          unit may take to stop before it is killed outright.
-        '';
-      };
-
-      readiness = lib.mkOption {
-        type = lib.types.listOf (
-          lib.types.enum [
-            "fork"
-            "notify"
-            "s6"
-            "waitFor.socket"
-            "waitFor.pidfile"
-            "waitFor.path"
-            "waitFor.check"
-          ]
-        );
-        description = ''
-          Every readiness kind the selected {option}`providers.services` implementation can
-          observe, named as it is tagged in {option}`providers.services.units.<name>.type`.
-
-          A unit asking for a kind not in this list is refused at evaluation.
-        '';
-      };
-
-      user = lib.mkOption {
-        type = lib.types.bool;
-        description = ''
-          Whether the selected {option}`providers.services` implementation can run a unit as a
-          given user.
-        '';
-      };
-
-      group = lib.mkOption {
-        type = lib.types.bool;
-        description = ''
-          Whether the selected {option}`providers.services` implementation can run a unit under
-          a given group.
-        '';
-      };
-
-      path = lib.mkOption {
-        type = lib.types.bool;
-        description = ''
-          Whether the selected {option}`providers.services` implementation can give a unit its
-          own `PATH`. Where it cannot, a unit's command must name everything it runs absolutely.
-        '';
-      };
+      emulated =
+        featureOptions "harmonix's wrappers, where {option}`providers.services.emulate` allows,"
+          (lib.mapAttrs (name: _: if name == "readiness" then [ ] else false) featureDescriptions);
     };
+
+    emulate = lib.mapAttrs (
+      name: _:
+      lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = ''
+          Whether to use harmonix's emulation of `${name}` where the selected implementation
+          lacks it natively. See {option}`providers.services.features.emulated`.
+        '';
+      }
+    ) featureDescriptions;
+
+    supportedFeatures = lib.mapAttrs (
+      name: _:
+      lib.mkOption {
+        type =
+          if name == "readiness" then lib.types.listOf (lib.types.enum readinessKinds) else lib.types.bool;
+        readOnly = true;
+        default = supportedOf cfg.features.native cfg.features.emulated name;
+        defaultText = lib.literalMD "native, plus what is emulated and switched on";
+        description = ''
+          Whether the selected {option}`providers.services` implementation can ${featureDescriptions.${name}},
+          natively or through emulation.
+        '';
+      }
+    ) featureDescriptions;
 
     backend = lib.mkOption {
       type = lib.types.enum [ "none" ];
@@ -868,6 +940,20 @@ in
       '';
     };
 
+    cgroups = lib.mkOption {
+      type = with lib.types; attrsOf (attrsOf (either str int));
+      default = { };
+      example = {
+        system."cpu.weight" = 9700;
+        maint."cpu.weight" = 100;
+      };
+      description = ''
+        Top-level cgroups, by name, with the cgroup v2 files written in each. `system`, for
+        system units, and `user`, for users' sessions and units, always exist. Subject to
+        {option}`providers.services.supportedFeatures.cgroups`.
+      '';
+    };
+
     units = lib.mkOption {
       default = { };
       description = ''
@@ -892,6 +978,16 @@ in
         lib.getExe harmonixInit
       else
         throw "providers.init.backend is `${initCfg.backend}`, which gives harmonix-init nothing to exec.";
+
+    providers.services.cgroups = {
+      system = { };
+      user = { };
+    };
+
+    # an init with cgroups of its own makes its groups itself
+    system.activation.scripts.cgroups = lib.mkIf (
+      cfg.supportedFeatures.cgroups && !cfg.features.native.cgroups
+    ) hlib.emulation.cgroupSetup;
 
     # what harmonix-init itself needs. mkDefault per entry, not the option default, so a backend
     # can override one entry without replacing the set.
@@ -979,7 +1075,17 @@ in
 
     # poweroff/reboot/halt for the selected backend. hiPrio wins over other inits' binaries
     # of the same name.
-    environment.systemPackages = [ (lib.hiPrio shutdownPackage) ];
+    environment.systemPackages = [
+      (lib.hiPrio shutdownPackage)
+    ]
+    # what PAM runs at login (hlib.services.pamCgroupSession), for logins that do not go
+    # through PAM: `harmonix-session-cgroup <user> <command>...`, as root
+    ++ lib.optional (cfg.supportedFeatures.cgroups && !cfg.features.native.cgroups) (
+      pkgs.runCommand "harmonix-session-cgroup" { } ''
+        mkdir -p $out/bin
+        ln -s ${hlib.emulation.sessionCgroup} $out/bin/harmonix-session-cgroup
+      ''
+    );
 
     warnings =
       lib.optionals (cfg.units != { } && cfg.backend == "none") [
@@ -1034,6 +1140,19 @@ in
       );
 
     assertions = [
+      (
+        let
+          strays = lib.filterAttrs (_: u: u.cgroup.enable && !(cfg.cgroups ? ${u.cgroup.parent})) cfg.units;
+        in
+        {
+          assertion = !cfg.supportedFeatures.cgroups || strays == { };
+          message = ''
+            providers.services units name a cgroup parent missing from providers.services.cgroups:
+            ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: u: "${name} -> ${u.cgroup.parent}") strays)}
+          '';
+        }
+      )
+
       {
         assertion = danglingEdges == [ ];
         message = ''
@@ -1108,6 +1227,10 @@ in
           the ${cfg.backend} implementation cannot observe.
 
           It observes: ${lib.concatStringsSep ", " cfg.supportedFeatures.readiness}
+        ''
+        + lib.optionalString (lib.elem (readinessNameOf unit) cfg.features.emulated.readiness) ''
+
+          harmonix can emulate it: set providers.services.emulate.readiness = true.
         '';
       }) (lib.filterAttrs (_: unsupportedReadiness) cfg.units)
     );

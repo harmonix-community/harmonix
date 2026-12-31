@@ -19,7 +19,8 @@ in
   config = lib.mkIf (cfg.backend == "harmonix-rc") {
     providers.services.initrd = {
       inherit (rc.initrdHostedFor cfg) child stop;
-      supportedFeatures.readiness = rc.supportedFeatures.readiness;
+      features.native.readiness = rc.nativeFeatures.readiness;
+      features.emulated.readiness = rc.emulatedReadiness;
     };
   };
 }

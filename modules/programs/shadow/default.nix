@@ -208,6 +208,7 @@ in
         session required ${pkgs.util-linux.lastlog}/lib/security/pam_lastlog2.so silent # lastlog (order 10700)
 
         ${hlib.services.pamRundirSession}
+        ${hlib.services.pamCgroupSession}
       '';
     };
 

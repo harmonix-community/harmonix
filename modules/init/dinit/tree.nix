@@ -77,6 +77,10 @@ rec {
   #   unlogged        settings for a unit without a logger
   #   extra name u    more settings for a unit
   #   commandOf       a unit's command, or null
+  #   switchUser u    the prefix that runs a unit as its user and group (hlib.emulation.group),
+  #                   or null to use `run-as`, which takes a user only
+  #   cgroups         the scope hlib.emulation places units in (`{ }` for the system,
+  #                   `{ user = name; }` for a user's tree), or null for none
   servicesFor =
     {
       units,
@@ -84,6 +88,8 @@ rec {
       unlogged ? { },
       extra ? _: _: { },
       commandOf ? pathCommandOf,
+      switchUser ? null,
+      cgroups ? null,
     }:
     let
       edgeTo = edgeIn units;
@@ -101,8 +107,34 @@ rec {
         # always set; see startTimeoutOf
         start-timeout = startTimeoutOf unit;
       }
-      // lib.optionalAttrs (commandOf name unit != null) { command = commandOf name unit; }
-      // lib.optionalAttrs (unit.user != null) { run-as = unit.user; }
+      // (
+        let
+          command = commandOf name unit;
+          enter = lib.optionalString (cgroups != null) (hlib.emulation.cgroupEnter cgroups name unit);
+          # System units only: stop-command replaces dinit's own stop signal, and a user's units
+          # may have no cgroup to stop (a session that did not go through PAM). Theirs are cleared
+          # at logout.
+          stop =
+            if cgroups == null || cgroups ? user then null else hlib.emulation.cgroupStop cgroups name unit;
+
+          # a system unit enters its cgroup as root, and run-as would switch user before that
+          prefix =
+            if command == null then
+              null
+            else if switchUser != null then
+              switchUser unit
+            else if enter != "" && !(cgroups ? user) then
+              hlib.emulation.group unit
+            else
+              null;
+        in
+        lib.optionalAttrs (command != null) {
+          command = enter + lib.optionalString (prefix != null) prefix + command;
+        }
+        // lib.optionalAttrs (unit.user != null && prefix == null) { run-as = unit.user; }
+        # dinit has no hook after a unit exits, so stopping it clears its cgroup instead
+        // lib.optionalAttrs (stop != null) { stop-command = stop; }
+      )
       // lib.optionalAttrs (unit.environment != { }) { inherit (unit) environment; }
       // lib.optionalAttrs (waitKindOf unit == "pidfile") {
         pid-file = (variantOf unit).readiness.waitFor.pidfile.file;

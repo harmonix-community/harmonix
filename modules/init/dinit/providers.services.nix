@@ -96,6 +96,7 @@ let
         dinitLib.servicesFor {
           inherit (u) units;
           logCommands = u.log.commands;
+          cgroups = { inherit user; };
 
           # Keep output in memory (dinit's default discards it). Read with `dinitctl catlog
           # <unit>`. Lasts as long as the session.
@@ -115,6 +116,8 @@ let
     dinitLib.servicesFor {
       units = enabled;
       logCommands = cfg.log.commands;
+      switchUser = if cfg.emulate.group then hlib.emulation.group else null;
+      cgroups = { };
 
       # units that require nothing depend on the latch
       extra = _: unit: lib.optionalAttrs (unit.requires == [ ]) { depends-on = [ latchName ]; };
@@ -138,17 +141,14 @@ in
 
   config = lib.mkMerge [
     (lib.mkIf (cfg.backend == "dinit") {
-      providers.services.supportedFeatures = {
+      providers.services.features.native = {
         startTimeout = true;
         stopTimeout = true;
 
         # dinit's `readiness-notification` is not used yet, so no notify or s6
         readiness = [
           "fork"
-          "waitFor.socket"
           "waitFor.pidfile"
-          "waitFor.path"
-          "waitFor.check"
         ];
 
         user = true;
@@ -157,7 +157,22 @@ in
         group = false;
         # via withPath
         path = true;
+
+        cgroups = false;
       };
+
+      # harmonix's probes, through hlib.readiness.scriptFor
+      # setpriv, through hlib.emulation.group
+      providers.services.features.emulated.group = true;
+
+      # harmonix's wrapper, through hlib.emulation.cgroupEnter
+      providers.services.features.emulated.cgroups = true;
+
+      providers.services.features.emulated.readiness = [
+        "waitFor.socket"
+        "waitFor.path"
+        "waitFor.check"
+      ];
 
       # /etc/dinit.d, not a store path, so a switch can change the services without restarting
       # PID 1. harmonix-init runs activation, which creates it, first.

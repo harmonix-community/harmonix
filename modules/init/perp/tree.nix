@@ -38,6 +38,9 @@ let
       units,
       logCommands,
       fingerprintOf,
+      # the scope hlib.emulation places units in (`{ }` for the system, `{ user = name; }` for a
+      # user's tree), or null for none
+      cgroups ? null,
     }:
     let
       bootSide = hlib.shutdown.bootSideOf units;
@@ -47,6 +50,10 @@ let
         let
           kind = kindOf unit;
           latch = "${latchDir}/${name}.ready";
+          enter = lib.optionalString (cgroups != null) (hlib.emulation.cgroupEnter cgroups name unit);
+          # services only: perpd resets a oneshot as soon as it finishes, not when it stops
+          kill =
+            if cgroups == null || kind != "service" then null else hlib.emulation.cgroupKill cgroups name unit;
           readiness =
             if kind == "service" then
               let
@@ -71,24 +78,25 @@ let
               if kind == "oneshot" then
                 ''
                   # latched on success only, so a failed oneshot holds its dependents
-                  ${commandOf unit} && touch ${latch}
+                  ${enter}${commandOf unit} && touch ${latch}
                 ''
               else if readiness == null then
                 ''
                   # fork readiness: up once started
                   touch ${latch}
-                  exec ${commandOf unit}
+                  exec ${enter}${commandOf unit}
                 ''
               else
                 ''
                   # waitFor readiness: wait beside the service, latch on success
                   ( ${readiness} && touch ${latch} ) &
-                  exec ${commandOf unit}
+                  exec ${enter}${commandOf unit}
                 ''
             }
             ;;
           reset)
             ${lib.optionalString (kind == "service") "rm -f ${latch}"}
+            ${lib.optionalString (kill != null) "# what the unit left behind dies with it\n${kill}"}
             ;;
           esac
         '';

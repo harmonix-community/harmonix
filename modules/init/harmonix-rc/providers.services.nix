@@ -36,7 +36,13 @@ in
     }
 
     (lib.mkIf (cfg.backend == "harmonix-rc") {
-      providers.services.supportedFeatures = rc.supportedFeatures;
+      providers.services.features = {
+        native = rc.nativeFeatures;
+        emulated.readiness = rc.emulatedReadiness;
+
+        # harmonix's wrapper places the unit; the respawn loop kills its cgroup after it exits
+        emulated.cgroups = true;
+      };
 
       providers.services.pid1.hosted = rc.hostedFor cfg;
 

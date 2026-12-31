@@ -103,10 +103,14 @@ in
         stop = toString stop;
 
         # as on the system; dinit's `readiness-notification` is not used yet
-        supportedFeatures.readiness = [
+        features.native.readiness = [
           "fork"
-          "waitFor.socket"
           "waitFor.pidfile"
+        ];
+
+        # harmonix's probes, through hlib.readiness.scriptFor
+        features.emulated.readiness = [
+          "waitFor.socket"
           "waitFor.path"
           "waitFor.check"
         ];

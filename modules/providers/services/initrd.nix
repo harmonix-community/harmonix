@@ -57,11 +57,33 @@ in
       description = "Stops every unit of {option}`child`, then returns.";
     };
 
+    features = {
+      native.readiness = lib.mkOption {
+        type = with lib.types; listOf str;
+        default = [ ];
+        internal = true;
+        description = "As {option}`providers.services.features.native.readiness`, in the initrd.";
+      };
+
+      emulated.readiness = lib.mkOption {
+        type = with lib.types; listOf str;
+        default = [ ];
+        internal = true;
+        description = "As {option}`providers.services.features.emulated.readiness`, in the initrd.";
+      };
+    };
+
+    # follows the system's switch: one choice of wrappers for both
     supportedFeatures.readiness = lib.mkOption {
       type = with lib.types; listOf str;
-      default = [ ];
+      readOnly = true;
+      default = lib.unique (
+        cfg.features.native.readiness
+        ++ lib.optionals config.providers.services.emulate.readiness cfg.features.emulated.readiness
+      );
+      defaultText = lib.literalMD "native, plus what is emulated and switched on";
       internal = true;
-      description = "As {option}`providers.services.supportedFeatures.readiness`.";
+      description = "As {option}`providers.services.supportedFeatures.readiness`, in the initrd.";
     };
 
     units = lib.mkOption {

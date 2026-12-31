@@ -44,7 +44,8 @@ let
       }
     '';
 
-  # `scope`: the units edges may point at, and their log commands
+  # `scope`: the units edges may point at, their log commands, and the scope hlib.emulation
+  # places units in (`cgroups`: `{ }` for the system, `{ user = name; }` for a user's tree), if any
   runscriptFor =
     scope: name: unit:
     let
@@ -55,6 +56,10 @@ let
       words = lib.splitString " " v.command or "";
 
       logged = (scope.logCommands.${name} or null) != null;
+
+      cgroups = scope.cgroups or null;
+      join = lib.optionalString (cgroups != null) (hlib.emulation.cgroupJoin cgroups name unit);
+      kill = if cgroups == null then null else hlib.emulation.cgroupKill cgroups name unit;
 
       # supervise-daemon pipes stdout and stderr to separate logger processes, and two loggers
       # on one directory race for its lock. So a logged service has its stderr joined to stdout
@@ -82,6 +87,20 @@ let
         }
 
         ${environmentOf unit}
+      ''
+      + lib.optionalString (join != "") ''
+        # harmonix places the unit in its own cgroup, not openrc's flat openrc.<name>
+        rc_cgroup_mode=none
+
+        # supervise-daemon and the daemon inherit it from this process
+        start_pre() {
+          ${join}
+        }
+
+        # what the unit leaves behind dies with it
+        stop_post() {
+          ${kill}
+        }
       ''
       + (
         if kind == "oneshot" then

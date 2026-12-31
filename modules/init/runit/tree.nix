@@ -40,11 +40,14 @@ let
     else
       "${chpst} -u ${unit.user}${lib.optionalString (unit.group != null) ":${unit.group}"} ";
 
+  # `cgroups`: the scope hlib.emulation places units in (`{ }` for the system, `{ user = name; }`
+  # for a user's tree), or null for none
   runScript =
-    latchDir: name: unit:
+    cgroups: latchDir: name: unit:
     let
       kind = kindOf unit;
       v = variantOf unit;
+      enter = lib.optionalString (cgroups != null) (hlib.emulation.cgroupEnter cgroups name unit);
     in
     pkgs.writeShellScript "${name}-run" (
       ''
@@ -60,7 +63,7 @@ let
         if kind == "oneshot" then
           ''
             # latched on success only, so a failed oneshot holds its dependants
-            ( ${asUser unit}${v.command} ) && ${touch} ${latch latchDir name}
+            ( ${enter}${asUser unit}${v.command} ) && ${touch} ${latch latchDir name}
             ${park}
           ''
         else if readinessOf unit == "waitFor" then
@@ -68,13 +71,13 @@ let
             # wait in the background, then latch
             ( ${hlib.readiness.scriptFor name v.readiness}
               ${touch} ${latch latchDir name} ) &
-            exec ${setsid} ${asUser unit}${v.command}
+            exec ${setsid} ${enter}${asUser unit}${v.command}
           ''
         else
           ''
             # fork readiness: latch immediately
             ${touch} ${latch latchDir name}
-            exec ${setsid} ${asUser unit}${v.command}
+            exec ${setsid} ${enter}${asUser unit}${v.command}
           ''
       )
     );
@@ -88,6 +91,7 @@ let
       units,
       latchDir,
       fingerprints ? null,
+      cgroups ? null,
       # unit name -> logger argv or null; runsv pipes the unit's output into log/run
       logCommands ? { },
     }:
@@ -96,7 +100,16 @@ let
       ${lib.concatStringsSep "\n" (
         lib.mapAttrsToList (name: unit: ''
           mkdir -p $out/${name}
-          ln -s ${runScript latchDir name unit} $out/${name}/run
+          ln -s ${runScript cgroups latchDir name unit} $out/${name}/run
+          ${
+            let
+              kill = if cgroups == null then null else hlib.emulation.cgroupKill cgroups name unit;
+            in
+            lib.optionalString (kill != null) ''
+              # what the unit leaves behind dies with it
+              ln -s ${pkgs.writeShellScript "${name}-finish" "exec ${kill}"} $out/${name}/finish
+            ''
+          }
           ${lib.optionalString ((logCommands.${name} or null) != null) ''
             mkdir -p $out/${name}/log
             # after the unit's requires, as its run script waits: one of them may mount where the

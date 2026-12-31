@@ -29,6 +29,7 @@ let
 
     backends = load ./backends.nix;
     devices = load ./devices.nix;
+    emulation = load ./emulation.nix;
     fs = load ./fs.nix;
     hosted = load ./hosted.nix;
     options = load ./options.nix;

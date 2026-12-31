@@ -56,6 +56,14 @@ in
       machine.start()
       wait_booted()
 
+      # where harmonix makes cgroups itself, login puts a session in its own (PAM); this test
+      # starts sessions without PAM, so it does that step itself
+      enter = "${
+        lib.optionalString (
+          !nodes.machine.config.providers.services.features.native.cgroups
+        ) "harmonix-session-cgroup alice "
+      }"
+
       machine.succeed("install -d -o 3001 -g 100 -m 700 /home/alice")
       machine.wait_until_succeeds("test -d /run/user-services/alice || test -d /run/user/3001", timeout=90)
 
@@ -63,7 +71,7 @@ in
           # `sleep 3600` is the payload: her units' processes are named by coreLib.daemon, so
           # this matches the session and nothing else
           machine.succeed(
-              "setpriv --reuid=3001 --regid=100 --clear-groups "
+              enter + "setpriv --reuid=3001 --regid=100 --clear-groups "
               "${nodes.machine.config.providers.services.user.sessionLauncher} "
               "--user alice -- sleep 3600 >/run/session-launch.log 2>&1 &"
           )
@@ -81,7 +89,7 @@ in
 
       with subtest("and a new session starts them again"):
           machine.succeed(
-              "setpriv --reuid=3001 --regid=100 --clear-groups "
+              enter + "setpriv --reuid=3001 --regid=100 --clear-groups "
               "${nodes.machine.config.providers.services.user.sessionLauncher} "
               "--user alice -- sleep 3600 >/run/session-launch-2.log 2>&1 &"
           )

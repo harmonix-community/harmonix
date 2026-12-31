@@ -14,7 +14,22 @@ let
 
   s6rc = hlib.packages.s6.s6-rc;
 
-  inherit (import ./tree.nix { inherit pkgs lib hlib; }) databaseFor;
+  # a user's units go in user/<name>
+  userDatabaseFor =
+    user:
+    (import ./tree.nix {
+      inherit pkgs lib hlib;
+      cgroups = { inherit user; };
+    }).databaseFor;
+
+  # the system's units switch user and group through setpriv, when that emulation is on, and go
+  # in their own cgroups
+  systemDatabaseFor =
+    (import ./tree.nix {
+      inherit pkgs lib hlib;
+      switchUser = if cfg.emulate.group then hlib.emulation.group else null;
+      cgroups = { };
+    }).databaseFor;
 
   # Shutdown units are left out of the database, which is started whole at boot. rc.shutdown
   # runs them.
@@ -34,7 +49,7 @@ let
     done
   '';
 
-  database = databaseFor "system" bootSide cfg.log.commands;
+  database = systemDatabaseFor "system" bootSide cfg.log.commands;
 
   live = "/run/s6-rc";
 
@@ -51,7 +66,7 @@ let
   userScanDir = user: "${userRoot user}/service";
 
   userUnits = u: lib.filterAttrs (_: unit: unit.enable) u.units;
-  userDatabase = user: u: databaseFor "user-${user}" (userUnits u) u.log.commands;
+  userDatabase = user: u: userDatabaseFor user "user-${user}" (userUnits u) u.log.commands;
 
   # s6-svscan's SIGTERM handler. Stops the services through s6-rc first, so they stop in
   # dependency order, and removes the live directory for the next session.
@@ -247,7 +262,7 @@ in
     }
 
     (lib.mkIf (cfg.backend == "s6-rc") {
-      providers.services.supportedFeatures = {
+      providers.services.features.native = {
         # `timeout-up` and `timeout-down`, per unit
         startTimeout = true;
         stopTimeout = true;
@@ -256,15 +271,27 @@ in
         readiness = [
           "fork"
           "s6"
-          "waitFor.socket"
-          "waitFor.path"
-          "waitFor.check"
         ];
 
         user = true;
         group = false;
         path = true;
+
+        cgroups = false;
       };
+
+      # harmonix's probes, through hlib.readiness.scriptFor
+      # setpriv, through hlib.emulation.group
+      providers.services.features.emulated.group = true;
+
+      # harmonix's wrapper, through hlib.emulation.cgroupEnter
+      providers.services.features.emulated.cgroups = true;
+
+      providers.services.features.emulated.readiness = [
+        "waitFor.socket"
+        "waitFor.path"
+        "waitFor.check"
+      ];
 
       # a unit is running if it is in the up set
       providers.services.ctl.status = toString (
