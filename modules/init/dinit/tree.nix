@@ -111,7 +111,11 @@ rec {
         let
           command = commandOf name unit;
           enter = lib.optionalString (cgroups != null) (hlib.emulation.cgroupEnter cgroups name unit);
-          stop = if cgroups == null then null else hlib.emulation.cgroupStop cgroups name unit;
+          # System units only: stop-command replaces dinit's own stop signal, and a user's units
+          # may have no cgroup to stop (a session that did not go through PAM). Theirs are cleared
+          # at logout.
+          stop =
+            if cgroups == null || cgroups ? user then null else hlib.emulation.cgroupStop cgroups name unit;
 
           # a system unit enters its cgroup as root, and run-as would switch user before that
           prefix =

@@ -176,8 +176,10 @@
           machine.succeed("systemctl show -p SubState --value harmonix-early.service | grep -q exited")
 
       with subtest("a unit's output reaches the kernel log, with no journald"):
-          machine.wait_until_succeeds("dmesg | grep -q talker-to-stdout", timeout=60)
-          machine.succeed("dmesg | grep -q talker-to-stderr")
+          # all of dmesg is read: `grep -q` stops at the first match, and pipefail then fails on
+          # the SIGPIPE dmesg gets
+          machine.wait_until_succeeds("dmesg | grep talker-to-stdout >/dev/null", timeout=60)
+          machine.succeed("dmesg | grep talker-to-stderr >/dev/null")
 
       with subtest("services are supervised and their dependents released"):
           for svc in ["alpha", "beta", "gamma"]:
