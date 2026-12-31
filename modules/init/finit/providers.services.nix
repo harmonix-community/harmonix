@@ -50,11 +50,8 @@ let
     runlevel = 2;
     # finit exports the fstab it read as FSTAB_FILE, which fsck honours
     environment.FSTAB_FILE = "/etc/fstab";
+    # what finit itself runs; stanzas inherit it, so nothing else goes here
     environment.PATH = lib.makeBinPath [
-      config.programs.coreutils.package
-      pkgs.findutils
-      pkgs.gnugrep
-      pkgs.gnused
       finit
 
       # required by finit on shutdown

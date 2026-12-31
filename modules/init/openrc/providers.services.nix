@@ -33,6 +33,7 @@ let
     ;
   inherit (hlib.units) kindOf;
   inherit (hlib.backends) userRoot;
+  rm = lib.getExe' pkgs.coreutils "rm";
 
   # The running generation's runscripts. During a switch /etc/init.d already holds the new
   # generation, and lacks the scripts of removed units, which are needed to stop them.
@@ -139,6 +140,7 @@ let
     user: u:
     toString (
       pkgs.writeShellScript "openrc-user-supervisor-${user}" ''
+        inherited=''${PATH-}
         export PATH=${
           lib.makeBinPath [
             pkgs.coreutils
@@ -168,13 +170,16 @@ let
         # the last session's state, or openrc would take its units as started
         rm -rf "$XDG_RUNTIME_DIR/openrc"
 
-        trap 'openrc --user shutdown; rm -f ${userEnv user}; kill $! 2>/dev/null; exit 0' TERM
+        # units inherit this PATH: openrc only, which its runscripts call
+        export PATH=${lib.makeBinPath [ openrc ]}''${inherited:+:$inherited}
+
+        trap 'openrc --user shutdown; ${rm} -f ${userEnv user}; kill $! 2>/dev/null; exit 0' TERM
 
         openrc --user default || echo "openrc: some of ${user}'s units failed to start" >&2
 
         # openrc exits once the units are up; supervise-daemon keeps them running
         while :; do
-          sleep infinity &
+          ${lib.getExe' pkgs.coreutils "sleep"} infinity &
           wait $!
         done
       ''
@@ -387,21 +392,17 @@ in
           done
         '';
 
+        # units started here inherit this PATH, so openrc only
         activate = pkgs.writeShellScript "openrc-activate" ''
-          export PATH=${
-            lib.makeBinPath [
-              pkgs.coreutils
-              openrc
-            ]
-          }:$PATH
+          export PATH=${lib.makeBinPath [ openrc ]}:$PATH
 
           while read -r unit; do
             rc-service "$unit" start || echo "  start $unit failed" >&2
 
             # record the fingerprint after starting, so a failed start is not recorded
             if [ -e /etc/init.d/"$unit" ]; then
-              mkdir -p ${runUnits}
-              install -m 0755 /etc/init.d/"$unit" ${runUnits}/"$unit"
+              ${lib.getExe' pkgs.coreutils "mkdir"} -p ${runUnits}
+              ${lib.getExe' pkgs.coreutils "install"} -m 0755 /etc/init.d/"$unit" ${runUnits}/"$unit"
             fi
           done
         '';
