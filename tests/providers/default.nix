@@ -139,4 +139,9 @@ lib.mapAttrs (_: row backends) core
 // perBackend
 // {
   inherit graph;
+  s6rc-update = mkTest (
+    import ./core/s6rc-update.nix {
+      inherit lib pkgs testLib;
+    }
+  );
 }
