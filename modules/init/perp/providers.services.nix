@@ -22,7 +22,8 @@ let
   inherit (import ./tree.nix { inherit pkgs lib hlib; })
     perp
     bin
-    coreutilsPath
+    toolsPath
+    keepPath
     treeFor
     ;
 
@@ -43,12 +44,12 @@ let
 
   inherit (system) tree;
 
-  child = pkgs.writeShellScript "perp-child" ("${coreutilsPath}\n" + system.startPerpd);
+  child = hlib.shell.write "perp-child" ("${keepPath}\n${toolsPath}\n" + system.startPerpd);
 
   shutdownScript = hlib.shutdown.scriptFor cfg;
 
-  stop = pkgs.writeShellScript "perp-stop" ''
-    ${coreutilsPath}
+  stop = hlib.shell.write "perp-stop" ''
+    ${toolsPath}
     pid=$(tr -cd '0-9' < ${control}/perpd.pid 2>/dev/null)
     if [ -n "$pid" ] && kill -TERM "$pid" 2>/dev/null; then
       # perpd stops every service, then exits. Give up after 10s; the reboot follows anyway.
@@ -87,12 +88,13 @@ let
       root = userRoot user;
     in
     toString (
-      pkgs.writeShellScript "perp-user-${user}" ''
+      hlib.shell.write "perp-user-${user}" ''
         set -e
-        ${coreutilsPath}
+        ${keepPath}
+        ${toolsPath}
         mkdir -p ${root}
         exec 9>${root}/lock
-        if ! ${lib.getExe' pkgs.util-linux "flock"} -n 9; then
+        if ! ${lib.getExe' pkgs.busybox "flock"} -n 9; then
           echo "perp: a tree for ${user} is already running" >&2
           exit 1
         fi
@@ -108,7 +110,7 @@ let
   userCtl =
     user:
     toString (
-      pkgs.writeShellScript "perp-user-ctl-${user}" ''
+      hlib.shell.write "perp-user-ctl-${user}" ''
         verb="$1"
         shift
         ctl() { ${bin "perpctl"} -b ${userRoot user}/perp "$@" > /dev/null; }
@@ -193,17 +195,18 @@ in
       environment.systemPackages = [ perp ];
 
       providers.services.switch = {
-        list = pkgs.writeShellScript "perp-list" ''
-          ${coreutilsPath}
+        list = hlib.shell.write "perp-list" ''
+          ${toolsPath}
           for d in ${base}/*/; do
-            [ -k "$d" ] || continue
+            # sticky: perp's mark of an active service
+            [ -n "$(find "$d" -maxdepth 0 -perm -1000)" ] || continue
             name=$(basename "$d")
             printf '%s\t%s\n' "$name" "$(cat "$d/fingerprint" 2>/dev/null || echo unknown)"
           done
         '';
 
-        activate = pkgs.writeShellScript "perp-activate" ''
-          ${coreutilsPath}
+        activate = hlib.shell.write "perp-activate" ''
+          ${toolsPath}
           while read -r name; do
             [ -d ${tree}/"$name" ] || continue
             rm -rf ${base}/"$name"
@@ -213,8 +216,8 @@ in
           done
         '';
 
-        deactivate = pkgs.writeShellScript "perp-deactivate" ''
-          ${coreutilsPath}
+        deactivate = hlib.shell.write "perp-deactivate" ''
+          ${toolsPath}
           while read -r name; do
             ${bin "perpctl"} -b ${base} X "$name" > /dev/null || echo "  stop $name failed" >&2
             for _ in $(seq 100); do ${bin "perpok"} -b ${base} "$name" 2>/dev/null || break; sleep 0.1; done

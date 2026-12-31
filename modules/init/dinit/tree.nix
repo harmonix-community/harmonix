@@ -61,7 +61,7 @@ rec {
     if unit.path == [ ] then
       command
     else
-      "${pkgs.writeShellScript "${name}-with-path" ''
+      "${hlib.shell.write "${name}-with-path" ''
         export PATH=${lib.makeBinPath unit.path}:$PATH
         exec ${command} "$@"
       ''}";

@@ -45,7 +45,7 @@ let
     stop-command = "${shutdownScript}";
   };
 
-  true' = lib.getExe' pkgs.coreutils "true";
+  true' = lib.getExe' pkgs.busybox "true";
 
   # ---- the user role ----
   #
@@ -58,14 +58,14 @@ let
   statusScript =
     name: sockArgs:
     toString (
-      pkgs.writeShellScript name ''
+      hlib.shell.write name ''
         ${lib.getExe' config.init.dinit.package "dinitctl"} ${sockArgs} list 2>/dev/null |
-          ${lib.getExe' pkgs.gnused "sed"} -n 's/.*][[:space:]]*//; s/[[:space:]].*//; /./p' |
+          ${lib.getExe' pkgs.busybox "sed"} -n 's/.*][[:space:]]*//; s/[[:space:]].*//; /./p' |
           while read -r unit; do
             case "$unit" in boot|default|${latchName}) continue ;; esac
             state=$(
               ${lib.getExe' config.init.dinit.package "dinitctl"} ${sockArgs} status "$unit" 2>/dev/null |
-                ${lib.getExe' pkgs.gnused "sed"} -n 's/^[[:space:]]*State:[[:space:]]*//p'
+                ${lib.getExe' pkgs.busybox "sed"} -n 's/^[[:space:]]*State:[[:space:]]*//p'
             )
             case "$state" in
               STARTED) state=running ;;
@@ -193,7 +193,7 @@ in
         in
         {
           child = toString (
-            pkgs.writeShellScript "dinit-child" ''
+            hlib.shell.write "dinit-child" ''
               echo $$ > ${pidFile}
               exec ${config.init.dinit.package}/bin/dinit -s -o -p /run/dinitctl -d /etc/dinit.d -t boot
             ''
@@ -201,12 +201,12 @@ in
 
           # dinitctl may return before dinit exits; wait up to a minute for it
           stop = toString (
-            pkgs.writeShellScript "dinit-stop" ''
+            hlib.shell.write "dinit-stop" ''
               ${lib.getExe' config.init.dinit.package "dinitctl"} -p /run/dinitctl shutdown || :
-              pid=$(< ${pidFile})
-              for _ in {1..600}; do
+              pid=$(${lib.getExe' pkgs.busybox "cat"} ${pidFile})
+              for _ in $(${lib.getExe' pkgs.busybox "seq"} 600); do
                 kill -0 "$pid" 2>/dev/null || break
-                ${lib.getExe' pkgs.coreutils "sleep"} 0.1
+                ${lib.getExe' pkgs.busybox "sleep"} 0.1
               done
             ''
           );
@@ -272,9 +272,9 @@ in
 
       providers.services.switch = {
         # `dinitctl list` includes stopped services, so each unit's state is checked
-        list = pkgs.writeShellScript "dinit-list" ''
+        list = hlib.shell.write "dinit-list" ''
           ${lib.getExe' config.init.dinit.package "dinitctl"} list 2>/dev/null |
-          ${lib.getExe' pkgs.gnused "sed"} -n 's/.*][[:space:]]*//; s/[[:space:]].*//; /./p' |
+          ${lib.getExe' pkgs.busybox "sed"} -n 's/.*][[:space:]]*//; s/[[:space:]].*//; /./p' |
             while read -r unit; do
               # skip this backend's internal services, and each unit's logger (`<unit>-log`) and
               # readiness companion (`<unit>-ready`)
@@ -285,7 +285,7 @@ in
               esac
 
               ${lib.getExe' config.init.dinit.package "dinitctl"} status "$unit" 2>/dev/null |
-                ${lib.getExe' pkgs.gnugrep "grep"} -q 'State: STARTED' || continue
+                ${lib.getExe' pkgs.busybox "grep"} -q 'State: STARTED' || continue
 
               # A unit with no recorded fingerprint is still listed, as `unknown`, so the engine
               # reconciles it.
@@ -298,8 +298,8 @@ in
             done
         '';
 
-        activate = pkgs.writeShellScript "dinit-activate" ''
-          export PATH=${lib.makeBinPath [ pkgs.coreutils ]}:$PATH
+        activate = hlib.shell.write "dinit-activate" ''
+          export PATH=${lib.makeBinPath [ pkgs.busybox ]}:$PATH
 
           while read -r unit; do
             # pick up a changed definition before starting; harmless when it is unchanged
@@ -327,7 +327,7 @@ in
           done
         '';
 
-        deactivate = pkgs.writeShellScript "dinit-deactivate" ''
+        deactivate = hlib.shell.write "dinit-deactivate" ''
           while read -r unit; do
             # a unit reachable from the root cannot simply be stopped, so detach it first
             ${lib.getExe' config.init.dinit.package "dinitctl"} rm-dep need boot "$unit" >/dev/null 2>&1 || true

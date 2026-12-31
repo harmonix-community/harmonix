@@ -42,10 +42,10 @@ let
   statusScript =
     label: scanDir:
     toString (
-      pkgs.writeShellScript "runit-status-${label}" ''
+      hlib.shell.write "runit-status-${label}" ''
         for dir in ${scanDir}/*; do
           [ -d "$dir" ] || continue
-          unit=$(${lib.getExe' pkgs.coreutils "basename"} "$dir")
+          unit=$(${lib.getExe' pkgs.busybox "basename"} "$dir")
 
           case "$(${sv} status "$dir" 2>/dev/null)" in
             run:*) state=running ;;
@@ -82,13 +82,13 @@ let
   userSupervisor =
     user: u:
     toString (
-      pkgs.writeShellScript "runit-user-supervisor-${user}" ''
+      hlib.shell.write "runit-user-supervisor-${user}" ''
         set -e
         inherited=''${PATH-}
         export PATH=${
           lib.makeBinPath [
-            pkgs.coreutils
             pkgs.runit
+            pkgs.busybox
           ]
         }:$PATH
 
@@ -98,9 +98,10 @@ let
         rm -f ${userLatchDir user}/*.ready
 
         # drop services the user no longer has, unless another session's runsv still runs one
+        units=" ${lib.concatStringsSep " " (lib.attrNames (userUnits u))} "
         for dir in ${userScanDir user}/*/; do
           [ -d "$dir" ] || continue
-          case " ${lib.concatStringsSep " " (lib.attrNames (userUnits u))} " in
+          case "$units" in
             *" $(basename "$dir") "*) continue ;;
           esac
           sv status "$dir" >/dev/null 2>&1 || rm -rf "$dir"
@@ -140,7 +141,7 @@ let
   userCtl =
     user:
     toString (
-      pkgs.writeShellScript "runit-user-ctl-${user}" ''
+      hlib.shell.write "runit-user-ctl-${user}" ''
         export SVDIR=${userScanDir user}
         exec ${sv} "$@"
       ''
@@ -211,12 +212,12 @@ in
         # runit on PATH, since runsvdir execs runsv by name. `-P` gives each runsv a session,
         # which agetty needs for a controlling terminal.
         child = toString (
-          pkgs.writeShellScript "runit-child" ''
+          hlib.shell.write "runit-child" ''
             inherited=''${PATH-}
             export PATH=${
               lib.makeBinPath [
-                pkgs.coreutils
                 pkgs.runit
+                pkgs.busybox
               ]
             }:$PATH
             mkdir -p ${systemLatchDir} ${dirOf systemScanDir}
@@ -231,7 +232,7 @@ in
 
         # every service at once, as runit has no order; KILL after 10s. Then the shutdown units.
         stop = toString (
-          pkgs.writeShellScript "runit-stop" ''
+          hlib.shell.write "runit-stop" ''
             ${lib.getExe' pkgs.runit "sv"} -w 10 force-stop ${systemScanDir}/* > /dev/null
             ${lib.optionalString (shutdownScript != null) "${shutdownScript}"}
           ''
@@ -241,11 +242,11 @@ in
       providers.services.ctl.status = statusScript "system" systemScanDir;
 
       providers.services.switch = {
-        list = pkgs.writeShellScript "runit-list" ''
+        list = hlib.shell.write "runit-list" ''
           for dir in ${systemScanDir}/*; do
             [ -d "$dir" ] || continue
-            unit=$(${lib.getExe' pkgs.coreutils "basename"} "$dir")
-            ${sv} status "$dir" 2>/dev/null | ${lib.getExe' pkgs.gnugrep "grep"} -q '^run:' || continue
+            unit=$(${lib.getExe' pkgs.busybox "basename"} "$dir")
+            ${sv} status "$dir" 2>/dev/null | ${lib.getExe' pkgs.busybox "grep"} -q '^run:' || continue
 
             # A service with no fingerprint (e.g. added by hand) is still listed, as `unknown`,
             # so the engine reconciles it.
@@ -257,8 +258,8 @@ in
           done
         '';
 
-        activate = pkgs.writeShellScript "runit-activate" ''
-          export PATH=${lib.makeBinPath [ pkgs.coreutils ]}:$PATH
+        activate = hlib.shell.write "runit-activate" ''
+          export PATH=${lib.makeBinPath [ pkgs.busybox ]}:$PATH
 
           while read -r unit; do
             # Copy the new definition into the scan directory first. Replace only our files;
@@ -303,7 +304,7 @@ in
           done
         '';
 
-        deactivate = pkgs.writeShellScript "runit-deactivate" ''
+        deactivate = hlib.shell.write "runit-deactivate" ''
           while read -r unit; do
             ${sv} stop ${systemScanDir}/"$unit" || echo "stop $unit failed" >&2
             rm -f ${systemLatchDir}/"$unit".ready

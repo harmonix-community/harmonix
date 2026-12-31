@@ -158,7 +158,7 @@ let
       command
     else
       toString (
-        pkgs.writeShellScript "${name}-logged" ''
+        hlib.shell.write "${name}-logged" ''
           exec > >(exec ${lib.escapeShellArgs argv}) 2>&1
           exec ${command} "$@"
         ''

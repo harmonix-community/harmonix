@@ -21,7 +21,7 @@ let
     import ./tree.nix
       {
         inherit pkgs lib hlib;
-        true' = lib.getExe' config.programs.coreutils.package "true";
+        true' = lib.getExe' pkgs.busybox "true";
       }
       {
         inherit (cfg) units;
@@ -171,12 +171,12 @@ in
       # A unit is up if its companion's condition file exists in /run/finit/cond. Oneshots that
       # are up report `done`.
       providers.services.ctl.status = toString (
-        pkgs.writeShellScript "finit-status" (
+        hlib.shell.write "finit-status" (
           lib.concatStrings (
             lib.mapAttrsToList (name: unit: ''
               if [ -e /run/finit/cond/${conditionOf name} ]; then
                 printf '%s\t%s\n' ${lib.escapeShellArg name} ${
-                  if kindOf unit == "oneshot" then "done" else "running"
+                  if kindOf unit == "oneshot" then "'done'" else "running"
                 }
               else
                 printf '%s\tstopped\n' ${lib.escapeShellArg name}
@@ -189,13 +189,13 @@ in
       # `initctl reload` reconciles finit with /etc/finit.d by itself
       # (tests/finit/remain-after-exit.nix). So `list` reports nothing and both operations reload.
       providers.services.switch = {
-        list = pkgs.writeShellScript "finit-list" ":";
+        list = hlib.shell.write "finit-list" ":";
 
-        activate = pkgs.writeShellScript "finit-reload" ''
+        activate = hlib.shell.write "finit-reload" ''
           ${lib.getExe' finit "initctl"} reload
         '';
 
-        deactivate = pkgs.writeShellScript "finit-reload" ''
+        deactivate = hlib.shell.write "finit-reload" ''
           ${lib.getExe' finit "initctl"} reload
         '';
       };

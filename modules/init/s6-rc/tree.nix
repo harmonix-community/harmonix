@@ -29,7 +29,7 @@ let
   # `logs`: unit name -> logger argv or null
   runScript =
     logs: name: unit:
-    pkgs.writeShellScript "${name}-run" ''
+    hlib.shell.write "${name}-run" ''
       ${lib.optionalString (unit.path != [ ]) "export PATH=${lib.makeBinPath unit.path}:$PATH"}
       ${lib.concatStringsSep "\n" (
         lib.mapAttrsToList (k: v: "export ${k}=${lib.escapeShellArg v}") unit.environment
@@ -108,7 +108,7 @@ let
       lib.optionalString (kill != null) (
         if kind == "service" then
           ''
-            ln -s ${pkgs.writeShellScript "${name}-finish" "exec ${kill}"} $out/source/${name}/finish
+            ln -s ${hlib.shell.write "${name}-finish" "exec ${kill}"} $out/source/${name}/finish
           ''
         else
           ''

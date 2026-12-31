@@ -72,9 +72,9 @@ let
   # dependency order, and removes the live directory for the next session.
   userSigterm =
     user:
-    pkgs.writeShellScript "s6-rc-user-sigterm-${user}" ''
+    hlib.shell.write "s6-rc-user-sigterm-${user}" ''
       ${lib.getExe' s6rc "s6-rc"} -l ${userLive user} -bDa change || :
-      ${lib.getExe' pkgs.coreutils "rm"} -rf ${userLive user}
+      ${lib.getExe' pkgs.busybox "rm"} -rf ${userLive user}
       exec ${lib.getExe' hlib.packages.s6.s6 "s6-svscanctl"} -t ${userScanDir user}
     '';
 
@@ -88,14 +88,14 @@ let
   userSupervisor =
     user: u:
     toString (
-      pkgs.writeShellScript "s6-rc-user-supervisor-${user}" ''
+      hlib.shell.write "s6-rc-user-supervisor-${user}" ''
         set -e
         inherited=''${PATH-}
         export PATH=${
           lib.makeBinPath [
-            pkgs.coreutils
             hlib.packages.s6.s6
             s6rc
+            pkgs.busybox
           ]
         }:$PATH
 
@@ -103,7 +103,7 @@ let
         # A lock, not s6-svscan's control fifo, which outlives it.
         mkdir -p ${userRoot user}
         exec 9>${userRoot user}/lock
-        if ! ${lib.getExe' pkgs.util-linux "flock"} -n 9; then
+        if ! ${lib.getExe' pkgs.busybox "flock"} -n 9; then
           echo "s6-rc: a supervision tree for ${user} is already running" >&2
           exit 1
         fi
@@ -139,7 +139,7 @@ let
   userCtl =
     user:
     toString (
-      pkgs.writeShellScript "s6-rc-user-ctl-${user}" ''
+      hlib.shell.write "s6-rc-user-ctl-${user}" ''
         verb="$1"
         shift
 
@@ -165,11 +165,11 @@ let
   userStatus =
     user: u:
     toString (
-      pkgs.writeShellScript "s6-rc-user-status-${user}" ''
+      hlib.shell.write "s6-rc-user-status-${user}" ''
         up=$(${lib.getExe' s6rc "s6-rc"} -l ${userLive user} -a list 2>/dev/null || :)
 
         for unit in ${lib.concatStringsSep " " (lib.attrNames (userUnits u))}; do
-          if printf '%s\n' "$up" | ${lib.getExe' pkgs.gnugrep "grep"} -qx -- "$unit"; then
+          if printf '%s\n' "$up" | ${lib.getExe' pkgs.busybox "grep"} -qx -- "$unit"; then
             state=running
           else
             state=stopped
@@ -197,15 +197,15 @@ let
   ];
 
   path = lib.makeBinPath [
-    pkgs.coreutils
     hlib.packages.s6.s6
     s6rc
+    pkgs.busybox
   ];
 
   # Under another init: s6-rc's own s6-svscan, as PID 1's child. Start clean: s6-rc-init refuses
   # an existing live directory. It needs a running s6-svscan, so it runs in the background until
   # the scanner reports readiness through a fifo.
-  child = pkgs.writeShellScript "s6-rc-child" ''
+  child = hlib.shell.write "s6-rc-child" ''
     set -e
     inherited=''${PATH-}
     export PATH=${path}:$PATH
@@ -229,7 +229,7 @@ let
   '';
 
   # Under s6-linux-init: its rc.init, run once PID 1's s6-svscan is up.
-  attach = pkgs.writeShellScript "s6-rc-attach" ''
+  attach = hlib.shell.write "s6-rc-attach" ''
     set -e
     export PATH=${path}:$PATH
 
@@ -239,7 +239,7 @@ let
 
   # Every unit down in dependency order, then the shutdown units. Its own s6-svscan then exits;
   # PID 1's is s6-linux-init's to stop.
-  stop = pkgs.writeShellScript "s6-rc-stop" ''
+  stop = hlib.shell.write "s6-rc-stop" ''
     ${lib.getExe' s6rc "s6-rc"} -l ${live} -v2 -bDa change || :
     ${lib.optionalString (shutdownScript != null) shutdownScript}
     ${lib.optionalString (
@@ -307,11 +307,11 @@ in
 
       # a unit is running if it is in the up set
       providers.services.ctl.status = toString (
-        pkgs.writeShellScript "s6-rc-status" ''
+        hlib.shell.write "s6-rc-status" ''
           up=$(${lib.getExe' s6rc "s6-rc"} -l ${live} -a list 2>/dev/null || :)
 
           for unit in ${lib.concatStringsSep " " (lib.attrNames bootSide)}; do
-            if printf '%s\n' "$up" | ${lib.getExe' pkgs.gnugrep "grep"} -qx -- "$unit"; then
+            if printf '%s\n' "$up" | ${lib.getExe' pkgs.busybox "grep"} -qx -- "$unit"; then
               state=running
             else
               state=stopped
@@ -323,7 +323,7 @@ in
       );
 
       providers.services.switch = {
-        list = pkgs.writeShellScript "s6-rc-list" ''
+        list = hlib.shell.write "s6-rc-list" ''
           # A unit with no recorded fingerprint is still listed, as `unknown`, so the engine
           # reconciles it.
           known=" ${lib.concatStringsSep " " (lib.attrNames bootSide)} "
@@ -344,8 +344,8 @@ in
           done
         '';
 
-        activate = pkgs.writeShellScript "s6-rc-activate" ''
-          export PATH=${lib.makeBinPath [ pkgs.coreutils ]}:$PATH
+        activate = hlib.shell.write "s6-rc-activate" ''
+          export PATH=${lib.makeBinPath [ pkgs.busybox ]}:$PATH
 
           ${knownFilter}
           [ -n "$units" ] || exit 0
@@ -373,8 +373,8 @@ in
           done
         '';
 
-        deactivate = pkgs.writeShellScript "s6-rc-deactivate" ''
-          export PATH=${lib.makeBinPath [ pkgs.coreutils ]}:$PATH
+        deactivate = hlib.shell.write "s6-rc-deactivate" ''
+          export PATH=${lib.makeBinPath [ pkgs.busybox ]}:$PATH
 
           ${knownFilter}
           [ -n "$units" ] || exit 0
