@@ -66,7 +66,7 @@ final: prev: {
   niri = prev.niri.override { withSystemd = false; };
 
   # TODO: consider switching to `withSystemd = false`
-  openldap = prev.openldap.override { systemdMinimal = final.finit; };
+  openldap = prev.openldap.override { systemdLibs = final.finit; };
 
   ostree = prev.ostree.override { withSystemd = false; };
 
