@@ -76,6 +76,21 @@ in
           );
         };
       })
+
+      # every swap in /proc/swaps (fstab, encrypted, zram) off before the filesystems unmount,
+      # then the encrypted swaps' mapper devices closed
+      (lib.mkIf (config.swapDevices != [ ] || config.services.zram-swap.enable or false) {
+        swapoff.type.shutdown.command = toString (
+          hlib.shell.write "swapoff" ''
+            ${pkgs.util-linuxMinimal}/bin/swapoff -a || echo "swapoff: some swap stayed on" >&2
+            ${lib.concatMapStrings (sw: ''
+              ${pkgs.cryptsetup}/bin/cryptsetup close ${(makeEncryptedSwapTask sw).name} ||
+                echo "swapoff: ${(makeEncryptedSwapTask sw).name} stayed open" >&2
+            '') encryptedSwapDevices}
+          ''
+        );
+        swapoff.description = "turn off swap";
+      })
     ];
   };
 }

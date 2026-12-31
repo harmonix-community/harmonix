@@ -1,4 +1,3 @@
-#!/bin/sh
 # Links /etc to a configuration's etc tree through /etc/static, as NixOS's setup-etc.pl does,
 # without perl.
 #
@@ -23,7 +22,10 @@ unset TMPDIR
 ln -sfn "$etc" "$static"
 
 # Remove dangling symlinks that point to a previous /etc/static.
+# A link that still resolves is not obsolete: that builtin check spares a readlink for nearly
+# every link.
 find /etc -path /etc/nixos -prune -o -type l -print 2>/dev/null | while IFS= read -r link; do
+  [ -e "$link" ] && continue
   target="$(readlink "$link" 2>/dev/null)" || continue
   case "$target" in
   "$static"*)
@@ -62,7 +64,8 @@ while IFS= read -r entry; do
 
   target="/etc/$fn"
   echo "$fn" >>"$created_tmp"
-  mkdir -p "$(dirname "$target")"
+  # builtins, not dirname and mkdir: this runs for every entry
+  [ -d "${target%/*}" ] || mkdir -p "${target%/*}"
 
   # Skip directories
   if [ -d "$entry" ] && [ ! -L "$entry" ]; then
@@ -70,7 +73,7 @@ while IFS= read -r entry; do
   fi
 
   if [ -f "$entry.mode" ]; then
-    mode="$(cat "$entry.mode")"
+    read -r mode <"$entry.mode"
     if [ "$mode" = "direct-symlink" ]; then
       src_store="$(readlink "$static/$fn" 2>/dev/null)" || true
       dst_store="$(readlink "$target" 2>/dev/null)" || true
@@ -78,8 +81,10 @@ while IFS= read -r entry; do
         ln -sfn "$src_store" "$target"
       fi
     else
-      uid="$(cat "$entry.uid" 2>/dev/null)" || uid="root"
-      gid="$(cat "$entry.gid" 2>/dev/null)" || gid="root"
+      uid=root
+      gid=root
+      [ -f "$entry.uid" ] && read -r uid <"$entry.uid"
+      [ -f "$entry.gid" ] && read -r gid <"$entry.gid"
       cp "$static/$fn" "$target.tmp" 2>/dev/null || continue
       case "$uid" in
       +*) uid="${uid#+}" ;;

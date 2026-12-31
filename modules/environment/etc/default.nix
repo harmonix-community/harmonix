@@ -6,6 +6,17 @@
   ...
 }:
 let
+  # not hlib.shell.application: its `set -e` would stop at the first failed entry
+  setupEtc = hlib.shell.write "setup-etc" ''
+    export PATH=${
+      lib.makeBinPath [
+        pkgs.busybox
+        pkgs.getent
+      ]
+    }
+    ${builtins.readFile ./setup-etc.sh}
+  '';
+
   buildEtc = pkgs.runCommandLocal "etc" { } /* sh */ ''
     makeEtcEntry() {
       src="$1"
@@ -174,7 +185,7 @@ in
     # TODO: create an alternative implementation with... https://github.com/Gerg-L/linker
     system.activation.scripts.etc = lib.stringAfter [ "users" ] ''
       echo "setting up /etc..."
-      ${hlib.shell.sh} ${./setup-etc.sh} ${buildEtc}/etc
+      ${setupEtc} ${buildEtc}/etc
     '';
   };
 }
