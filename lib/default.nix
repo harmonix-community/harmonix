@@ -36,6 +36,7 @@ let
     readiness = load ./readiness.nix;
     s6Emulation = load ./s6-emulation.nix;
     services = load ./services.nix;
+    shell = load ./shell.nix;
     shutdown = load ./shutdown.nix;
     types = load ./types.nix;
     units = load ./units.nix;
