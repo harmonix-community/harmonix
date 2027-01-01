@@ -44,10 +44,35 @@ let
       '') settings
     );
 
-  # Kills everything in the cgroup at $1, relative to /sys/fs/cgroup, then removes it and its
-  # children. cgroup.kill takes the whole subtree.
+  # Shell lines that set $s to this process's session cgroup, relative to /sys/fs/cgroup, or to
+  # "" outside one. A session's processes are in <session>/session and its user's units in
+  # <session>/delegated/<unit>.
+  sessionOf = ''
+    s=$(${busybox "sed"} -n 's/^0:://p' /proc/self/cgroup)
+    case $s in
+      */delegated/*) s=''${s%%/delegated/*} ;;
+      */session) s=''${s%/session} ;;
+      *) s= ;;
+    esac
+  '';
+
+  # sets $cg to the cgroup $1 names: a path relative to /sys/fs/cgroup, or `session:<unit>`
+  # for a user's unit. Exits outside a session.
+  resolve = ''
+    case $1 in
+      session:*)
+        ${sessionOf}
+        [ -n "$s" ] || exit 0
+        cg=${root}$s/delegated/''${1#session:}
+        ;;
+      *) cg=${root}/$1 ;;
+    esac
+  '';
+
+  # Kills everything in the cgroup $1 names (see `resolve`), then removes it and its children.
+  # cgroup.kill takes the whole subtree.
   kill = hlib.shell.write "harmonix-cgroup-kill" ''
-    cg=${root}/$1
+    ${resolve}
     [ -e "$cg/cgroup.kill" ] || exit 0
     echo 1 > "$cg/cgroup.kill"
     i=0
@@ -60,12 +85,12 @@ let
   '';
 
   # For an init with no hook after its unit exits (dinit's stop-command): asks everything in
-  # the cgroup at $1 to stop, gives it $2 seconds, then kills what is left.
+  # the cgroup $1 names to stop, gives it $2 seconds, then kills what is left.
   #
   # Without the cgroup (no cgroup2), only the main process is asked, by the pid `join` wrote:
   # what dinit's own stop would have done.
   stop = hlib.shell.write "harmonix-cgroup-stop" ''
-    cg=${root}/$1
+    ${resolve}
     if ! [ -e ${root}/cgroup.controllers ] || ! [ -e "$cg/cgroup.procs" ]; then
       pid=$(${busybox "cat"} ${pidDir}/$1.pid 2>/dev/null) && kill -TERM "$pid" 2>/dev/null
       exit 0
@@ -81,36 +106,56 @@ let
     exec ${kill} "$1"
   '';
 
-  # A unit's cgroup, relative to /sys/fs/cgroup, or null when it has none here. `user` names
-  # the user whose tree the unit is in, null for the system's: a user's units run in their
-  # session's cgroup.
+  # A unit's cgroup: relative to /sys/fs/cgroup for a system unit, `session:<unit>` for a user's
+  # (<session>/delegated/<unit>, found when it starts), or null when it has none here. `user`
+  # names the user whose tree the unit is in, null for the system's.
   cgroupOf =
     {
       user ? null,
     }:
     name: unit:
-    if !cfg.emulate.cgroups || !unit.cgroup.enable || user != null then
+    if !cfg.emulate.cgroups || !unit.cgroup.enable then
       null
+    else if user == null then
+      "${unit.cgroup.parent}/${name}"
     else
-      "${unit.cgroup.parent}/${name}";
+      "session:${name}";
 
   # moves this shell into the cgroup at `path`, made with the unit's settings
   #
-  # Only where the parent is a cgroup this process may move into: without cgroup2 the unit
-  # runs where it is, quietly. Its pid is also written down, for `stop` to fall back on.
-  join = path: unit: ''
-    ${busybox "mkdir"} -p ${pidDir}/${dirOf path} 2>/dev/null &&
-      echo $$ > ${pidDir}/${path}.pid
-    if [ -w ${root}/${dirOf path}/cgroup.procs ]; then
-      cg=${root}/${path}
-      ${busybox "mkdir"} -p "$cg"
-      ${writeSettings unit.cgroup.settings}${
-        lib.optionalString (unit.cgroup.delegate && unit.user != null) ''
-          (cd "$cg" && ${busybox "chown"} ${unit.user} ${delegated})
-        ''
-      }echo $$ > "$cg/cgroup.procs" || echo "harmonix: cannot enter $cg" >&2
-    fi
-  '';
+  # Only where this process may move into it: without cgroup2, or outside a session's delegated
+  # layout, the unit runs where it is, quietly. A system unit's pid is also written down, for
+  # `stop` to fall back on.
+  join =
+    path: unit:
+    let
+      enter = ''
+        ${busybox "mkdir"} -p "$cg"
+        ${writeSettings unit.cgroup.settings}${
+          lib.optionalString (unit.cgroup.delegate && unit.user != null) ''
+            (cd "$cg" && ${busybox "chown"} ${unit.user} ${delegated})
+          ''
+        }echo $$ > "$cg/cgroup.procs" || echo "harmonix: cannot enter $cg" >&2
+      '';
+    in
+    if lib.hasPrefix "session:" path then
+      ''
+        ${sessionOf}
+        # moving from <session>/session takes write access to <session>'s cgroup.procs
+        if [ -n "$s" ] && [ -w ${root}"$s"/cgroup.procs ]; then
+          cg=${root}$s/delegated/${lib.removePrefix "session:" path}
+          ${enter}
+        fi
+      ''
+    else
+      ''
+        ${busybox "mkdir"} -p ${pidDir}/${dirOf path} 2>/dev/null &&
+          echo $$ > ${pidDir}/${path}.pid
+        if [ -w ${root}/${dirOf path}/cgroup.procs ]; then
+          cg=${root}/${path}
+          ${enter}
+        fi
+      '';
 
   # who makes a login's cgroup: sessiond and elogind make their own, otherwise harmonix does
   sessionManager =
@@ -208,59 +253,93 @@ in
   '';
 
   # whether logins get harmonix's PAM step (sessionCgroup). systemd's logind places sessions
-  # itself, and sessiond's land in `user` already, beside its unit.
-  sessionCgroups =
-    cfg.supportedFeatures.cgroups
-    && cfg.emulate.cgroups
-    && cfg.backend != "systemd"
-    && sessionManager != "sessiond";
+  # itself.
+  sessionCgroups = cfg.supportedFeatures.cgroups && cfg.emulate.cgroups && cfg.backend != "systemd";
 
-  # A login's cgroup step. Run as root: from PAM (pam_exec, session phase), for the process
-  # logging in, or as `<this> <user> <command>...`, for itself, then runs the command.
+  # A login's cgroup step. Run as root: from PAM (pam_exec, session phase, after the session
+  # manager's line), for the process logging in, or as `<this> <user> <command>...`, for itself,
+  # then runs the command.
   #
-  # With elogind, which puts each session in a top-level cgroup of its own, it writes the `user`
-  # group's settings there. Without a session manager it puts the login in
-  # user/session-<pid>, and removes that when the session closes.
-  sessionCgroup = hlib.shell.write "harmonix-session-cgroup" (
-    ''
-      if [ -n "''${PAM_USER:-}" ]; then
-        pid=$PPID
-      else
-        pid=$$
-        shift
-      fi
-    ''
-    + (
-      if sessionManager == "elogind" then
-        ''
-          if [ "''${PAM_TYPE:-}" = open_session ]; then
-            cg=$(${busybox "sed"} -n 's/^0:://p' /proc/"$pid"/cgroup)
-            # with DelegateSessionCgroups= the login is in <session>/leaf
-            cg=''${cg%/leaf}
-            top=''${cg#/}
-            top=''${top%%/*}
-            # not placed by elogind: leave it be
-            units=" ${lib.concatStringsSep " " unitGroups} "
-            case "$units" in
-              *" $top "*) top= ;;
-            esac
-            if [ -n "$top" ]; then
-              cg=${root}$cg
-              ${writeSettings (cfg.cgroups.user or { })}
+  # Every session cgroup S ends up as S/session, holding the login, and S/delegated, the user's,
+  # where their units make their cgroups. elogind does that itself (DelegateSessionCgroups=);
+  # this writes the `user` group's settings in S. For sessiond's sessions it does the split. With
+  # no session manager it makes S as user/session-<pid>, does the split, and removes it all when
+  # the session closes.
+  sessionCgroup =
+    let
+      # splits the session cgroup $S for $user and moves $pid into S/session
+      split = ''
+        ${busybox "mkdir"} -p "$S/session" "$S/delegated"
+        echo "$pid" > "$S/session/cgroup.procs" || echo "harmonix: cannot enter $S/session" >&2
+        # S holds no process now, so it may enable controllers for its children
+        for c in $(${busybox "cat"} "$S/cgroup.controllers"); do
+          echo "+$c" > "$S/cgroup.subtree_control" 2>/dev/null
+          echo "+$c" > "$S/delegated/cgroup.subtree_control" 2>/dev/null
+        done
+        for d in "$S" "$S/session" "$S/delegated"; do
+          (cd "$d" && ${busybox "chown"} "$user" ${delegated})
+        done
+      '';
+
+      # the login process's cgroup, relative to /sys/fs/cgroup
+      own = ''cg=$(${busybox "sed"} -n 's/^0:://p' /proc/"$pid"/cgroup)'';
+
+      # clears $cg when it is a unit group's, which no session manager placed
+      guard = ''
+        top=''${cg#/}
+        top=''${top%%/*}
+        units=" ${lib.concatStringsSep " " unitGroups} "
+        case "$units" in
+          *" $top "*) cg= ;;
+        esac
+        [ "$cg" = / ] && cg=
+      '';
+    in
+    hlib.shell.write "harmonix-session-cgroup" (
+      ''
+        if [ -n "''${PAM_USER:-}" ]; then
+          ${lib.optionalString (sessionManager != "elogind") "user=$PAM_USER"}
+          pid=$PPID
+        else
+          ${lib.optionalString (sessionManager != "elogind") "user=$1"}
+          pid=$$
+          shift
+        fi
+        [ -e ${root}/cgroup.controllers ] || { [ -n "''${PAM_USER:-}" ] || exec "$@"; exit 0; }
+      ''
+      + (
+        if sessionManager == "elogind" then
+          ''
+            if [ "''${PAM_TYPE:-}" = open_session ]; then
+              ${own}
+              cg=''${cg%/session}
+              ${guard}
+              if [ -n "$cg" ]; then
+                cg=${root}$cg
+                ${writeSettings (cfg.cgroups.user or { })}
+              fi
             fi
-          fi
-        ''
-      else
-        ''
-          if [ -w ${root}/user/cgroup.procs ]; then
-            cg=${root}/user/session-$pid
+          ''
+        else if sessionManager == "sessiond" then
+          ''
+            if [ "''${PAM_TYPE:-}" = open_session ]; then
+              ${own}
+              ${guard}
+              if [ -n "$cg" ]; then
+                S=${root}$cg
+                ${split}
+              fi
+            fi
+          ''
+        else
+          ''
+            S=${root}/user/session-$pid
             case "''${PAM_TYPE:-open_session}" in
               open_session)
                 # where the login process was, to go back to at close
                 ${busybox "mkdir"} -p ${sessionDir}
                 ${busybox "sed"} -n 's/^0:://p' /proc/"$pid"/cgroup > ${sessionDir}/"$pid"
-                ${busybox "mkdir"} -p "$cg"
-                echo "$pid" > "$cg/cgroup.procs" || echo "harmonix: cannot enter $cg" >&2
+                ${split}
                 ;;
               close_session)
                 # the login process is still in it, closing the session
@@ -268,15 +347,14 @@ in
                   echo "$pid" > ${root}"$was"/cgroup.procs 2>/dev/null
                 fi
                 ${busybox "rm"} -f ${sessionDir}/"$pid"
-                # the launcher has emptied it; fails, quietly, if something is left
-                ${busybox "rmdir"} "$cg" 2>/dev/null
+                # the launcher has emptied it; what is left stays, quietly
+                ${busybox "find"} "$S" -depth -type d -exec ${busybox "rmdir"} {} + 2>/dev/null
                 ;;
             esac
-          fi
-        ''
-    )
-    + ''
-      [ -n "''${PAM_USER:-}" ] || exec "$@"
-    ''
-  );
+          ''
+      )
+      + ''
+        [ -n "''${PAM_USER:-}" ] || exec "$@"
+      ''
+    );
 }

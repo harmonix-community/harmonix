@@ -523,33 +523,49 @@ fn stop_supervisor(config: &Config, user: &UserConfig, name: &str, child: &mut C
 }
 
 /// This session's cgroup: whichever the login put it in, from elogind, sessiond or harmonix's
-/// PAM step. Its user's units run in it too. None when it is the root or a unit's cgroup (a
-/// login nothing placed, still in its display manager's), which must not be swept.
+/// PAM step. Laid out, the login is in `<session>/session` and the user's units in
+/// `<session>/delegated`. None when it is the root or a unit's cgroup (a login nothing placed,
+/// still in its display manager's), which must not be swept.
 fn session_cgroup(config: &Config) -> Option<PathBuf> {
     let own = fs::read_to_string("/proc/self/cgroup").ok()?;
-    let path = own.lines().find_map(|line| line.strip_prefix("0::"))?;
+    let own = own.lines().find_map(|line| line.strip_prefix("0::"))?;
+    let path = own.strip_suffix("/session").unwrap_or(own);
     let top = path.trim_start_matches('/').split('/').next().unwrap_or("");
     let unit = config
         .unit_groups
         .iter()
         .any(|group| top == group || top.strip_suffix(".slice") == Some(group.as_str()));
     if top.is_empty() || unit {
-        warn!("the session has no cgroup of its own ({path}); what it leaves behind stays");
+        warn!("the session has no cgroup of its own ({own}); what it leaves behind stays");
         return None;
     }
     Some(PathBuf::from(format!("/sys/fs/cgroup{path}")))
 }
 
-/// Kill everything left in the session's own cgroup but this process: what the payload, the
-/// bus or the user's units started and left running.
-fn clear_session(config: &Config, session: &Path) {
-    let me = std::process::id().to_string();
-    let Ok(procs) = fs::read_to_string(session.join("cgroup.procs")) else {
+/// Every pid in the cgroup at `dir` and below it.
+fn pids_below(dir: &Path, pids: &mut Vec<String>) {
+    if let Ok(procs) = fs::read_to_string(dir.join("cgroup.procs")) {
+        pids.extend(procs.lines().map(String::from));
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
-    let rest: Vec<&str> = procs.lines().filter(|pid| *pid != me).collect();
-    if !rest.is_empty() {
-        let _ = Command::new(&config.kill).arg("-KILL").args(&rest).status();
+    for entry in entries.flatten() {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            pids_below(&entry.path(), pids);
+        }
+    }
+}
+
+/// Kill everything left in the session's cgroup but this process: what the payload, the bus or
+/// the user's units started and left running. By pid: the user may not own `cgroup.kill`.
+fn clear_session(config: &Config, session: &Path) {
+    let me = std::process::id().to_string();
+    let mut pids = Vec::new();
+    pids_below(session, &mut pids);
+    pids.retain(|pid| *pid != me);
+    if !pids.is_empty() {
+        let _ = Command::new(&config.kill).arg("-KILL").args(&pids).status();
     }
 }
 

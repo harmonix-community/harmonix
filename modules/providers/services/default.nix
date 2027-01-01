@@ -550,9 +550,9 @@ let
                 example = "maint";
                 description = ''
                   The group from {option}`providers.services.cgroups` this unit's cgroup is
-                  made in, as `<parent>/<unit>`. A user's units get no cgroup of their own:
-                  they run in their session's, except under systemd, whose user manager makes
-                  them one.
+                  made in, as `<parent>/<unit>`. A user's units go in their session's cgroup
+                  instead, as `<session>/delegated/<unit>`, except under systemd, whose user
+                  manager places them.
                 '';
               };
 
@@ -973,7 +973,8 @@ in
 
         Sessions are made in `user`, by sessiond or, with no session manager, at login. elogind
         puts each session in a top-level cgroup of its own, and `user`'s files are written in
-        each.
+        each. A session's processes run in `<session>/session`, and its user's units in
+        `<session>/delegated`, which the user owns.
       '';
     };
 

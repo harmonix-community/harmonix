@@ -3,7 +3,8 @@
 # Without a session manager harmonix's PAM step puts it in user/session-<pid> and removes that
 # at logout. sessiond makes sessions beside its own cgroup, which is in `user`. elogind makes a
 # top-level cgroup per session, and the PAM step writes `user`'s settings in it. System units
-# stay in `system` throughout.
+# stay in `system` throughout. Each session is laid out as <session>/session, holding the login,
+# and <session>/delegated, the user's, for their units.
 { manager }:
 {
   name = "session-cgroups-${manager}";
@@ -56,18 +57,32 @@
         cg = machine.succeed("cat /tmp/cg").strip().removeprefix("0::")
         print(f"session cgroup: {cg}")
 
-    with subtest("the session is where its manager puts it, with the user settings"):
+    with subtest("the session is where its manager puts it, laid out, with the user settings"):
+        # the login runs in <session>/session
+        assert cg.endswith("/session"), cg
+        session = cg.removesuffix("/session")
         if manager == "none":
-            assert re.fullmatch(r"/user/session-\d+", cg), cg
+            assert re.fullmatch(r"/user/session-\d+", session), session
         elif manager == "sessiond":
-            assert cg.startswith("/user/") and cg != "/user/sessiond", cg
+            assert session.startswith("/user/") and session != "/user/sessiond", session
         else:
-            top = cg.split("/")[1]
-            assert top not in ("", "system", "user"), cg
-            session = cg.removesuffix("/leaf")
+            top = session.split("/")[1]
+            assert top not in ("", "system", "user"), session
             assert machine.succeed(f"cat /sys/fs/cgroup{session}/pids.max").strip() == "512"
         if manager != "elogind":
             assert machine.succeed("cat /sys/fs/cgroup/user/pids.max").strip() == "512"
+
+    with subtest("the user owns <session>/delegated, and can place a unit there"):
+        delegated = f"/sys/fs/cgroup{session}/delegated"
+        assert machine.succeed(f"stat -c %U {delegated}").strip() == "alice"
+        # what a user unit's wrapper does: make its cgroup and move in, from the session
+        machine.send_chars(
+            f"mkdir {delegated}/probe && echo $$ > {delegated}/probe/cgroup.procs && "
+            "cat /proc/self/cgroup > /tmp/moved\n"
+        )
+        machine.wait_for_file("/tmp/moved", timeout=15)
+        moved = machine.succeed("cat /tmp/moved").strip().removeprefix("0::")
+        assert moved == f"{session}/delegated/probe", moved
 
     with subtest("system units stay in system"):
         getty = machine.succeed("pgrep -f '[g]etty.*tty2'").split()[0]
@@ -82,7 +97,7 @@
     if manager == "none":
         with subtest("logging out removes the session's cgroup"):
             machine.send_chars("exit\n")
-            machine.wait_until_fails(f"test -d /sys/fs/cgroup{cg}", timeout=30)
+            machine.wait_until_fails(f"test -d /sys/fs/cgroup{session}", timeout=30)
 
     machine.shutdown()
   '';

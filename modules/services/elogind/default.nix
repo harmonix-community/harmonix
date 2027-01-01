@@ -87,6 +87,12 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # each session as <id>/session and a user-owned <id>/delegated, where the user's units make
+    # their cgroups
+    services.elogind.settings.Login.DelegateSessionCgroups = lib.mkIf hlib.emulation.sessionCgroups (
+      lib.mkDefault "yes"
+    );
+
     services.dbus.enable = true;
     services.dbus.packages = [ cfg.package ];
     providers.devices.rules.packages = [ cfg.package ];

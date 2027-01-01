@@ -58,8 +58,8 @@
     else
       "";
 
-  # The PAM session line that gives a login its cgroup, or the `user` settings in the one its
-  # session manager made (hlib.emulation.sessionCgroups); "" otherwise.
+  # The PAM session line that lays out a login's cgroup (hlib.emulation.sessionCgroup); "" where
+  # harmonix does not (hlib.emulation.sessionCgroups).
   pamCgroupSession = lib.optionalString hlib.emulation.sessionCgroups "session optional pam_exec.so quiet ${hlib.emulation.sessionCgroup}";
 
   # *arr settings (radarr, sonarr) as their environment variables: `PREFIX__SECTION__KEY`
