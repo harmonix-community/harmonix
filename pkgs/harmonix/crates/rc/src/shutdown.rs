@@ -4,8 +4,9 @@
 use crate::latch::Latches;
 use crate::manifest::Manifest;
 use crate::proc;
+use std::path::Path;
 use std::process::{Command, ExitCode};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// What the machine was asked to do, parsed once from the argument.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,6 +44,9 @@ pub fn stop(manifest: &Manifest) -> ExitCode {
     terminate(&latches);
     await_quiet(&latches);
     kill(&latches);
+
+    // before the shutdown units, so swapoff has no live session's pages to read back in
+    sweep(&manifest.sweep_cgroups);
 
     run_shutdown_side(manifest);
 
@@ -92,6 +96,63 @@ fn kill(latches: &Latches) {
             proc::kill_group(pid, libc::SIGKILL);
         }
     }
+}
+
+/// Empty the manifest's `sweep_cgroups`: TERM to every process in each subtree, the same grace
+/// as the units, then `cgroup.kill`, and a wait for the killed to be gone. A cgroup that does
+/// not exist is already empty.
+fn sweep(cgroups: &[String]) {
+    if cgroups.is_empty() {
+        return;
+    }
+
+    for cg in cgroups {
+        signal_tree(Path::new(cg), libc::SIGTERM);
+    }
+    await_empty(cgroups);
+
+    for cg in cgroups {
+        // cgroup.kill is Linux 5.14; before it, KILL each process, which can miss a fork
+        if std::fs::write(Path::new(cg).join("cgroup.kill"), "1").is_err() {
+            signal_tree(Path::new(cg), libc::SIGKILL);
+        }
+    }
+    await_empty(cgroups);
+}
+
+/// Signal every process in `cg` and its descendants.
+fn signal_tree(cg: &Path, signal: i32) {
+    if let Ok(procs) = std::fs::read_to_string(cg.join("cgroup.procs")) {
+        for pid in procs.lines().filter_map(|l| l.trim().parse::<i32>().ok()) {
+            unsafe {
+                libc::kill(pid, signal);
+            }
+        }
+    }
+
+    let Ok(entries) = std::fs::read_dir(cg) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            signal_tree(&entry.path(), signal);
+        }
+    }
+}
+
+/// Wait until no cgroup has a process left in its subtree, up to the grace period.
+fn await_empty(cgroups: &[String]) {
+    let deadline = Instant::now() + GRACE;
+
+    while Instant::now() < deadline && cgroups.iter().any(|cg| populated(Path::new(cg))) {
+        proc::sleep(POLL);
+    }
+}
+
+/// `populated 1` in cgroup.events, which counts the whole subtree.
+fn populated(cg: &Path) -> bool {
+    std::fs::read_to_string(cg.join("cgroup.events"))
+        .is_ok_and(|events| events.lines().any(|l| l == "populated 1"))
 }
 
 /// The shutdown units, already one script in dependency order (providers/services/shutdown.nix).
