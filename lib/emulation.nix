@@ -157,14 +157,9 @@ let
         fi
       '';
 
-  # who makes a login's cgroup: sessiond and elogind make their own, otherwise harmonix does
-  sessionManager =
-    if config.services.sessiond.enable or false then
-      "sessiond"
-    else if config.services.elogind.enable or false then
-      "elogind"
-    else
-      null;
+  # what the session manager does with a session's cgroup (providers.session)
+  sessionCgroupBy =
+    config.providers.session.implementations.${config.providers.session.backend}.cgroup;
 
   # top-level groups that hold units, not sessions
   unitGroups = lib.filter (group: group != "user") (lib.attrNames cfg.cgroups);
@@ -174,7 +169,6 @@ in
   inherit
     groupOf
     cgroupOf
-    sessionManager
     unitGroups
     ;
 
@@ -298,17 +292,17 @@ in
     hlib.shell.write "harmonix-session-cgroup" (
       ''
         if [ -n "''${PAM_USER:-}" ]; then
-          ${lib.optionalString (sessionManager != "elogind") "user=$PAM_USER"}
+          ${lib.optionalString (sessionCgroupBy != "laid-out") "user=$PAM_USER"}
           pid=$PPID
         else
-          ${lib.optionalString (sessionManager != "elogind") "user=$1"}
+          ${lib.optionalString (sessionCgroupBy != "laid-out") "user=$1"}
           pid=$$
           shift
         fi
         [ -e ${root}/cgroup.controllers ] || { [ -n "''${PAM_USER:-}" ] || exec "$@"; exit 0; }
       ''
       + (
-        if sessionManager == "elogind" then
+        if sessionCgroupBy == "laid-out" then
           ''
             if [ "''${PAM_TYPE:-}" = open_session ]; then
               ${own}
@@ -320,7 +314,7 @@ in
               fi
             fi
           ''
-        else if sessionManager == "sessiond" then
+        else if sessionCgroupBy == "made" then
           ''
             if [ "''${PAM_TYPE:-}" = open_session ]; then
               ${own}

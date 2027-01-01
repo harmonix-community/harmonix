@@ -1,9 +1,6 @@
 # Configuration services share.
 {
   lib,
-  pkgs,
-  config,
-  hlib,
   ...
 }:
 {
@@ -44,23 +41,6 @@
         return polkit.Result.NOT_HANDLED;
       });
     '';
-
-  # The PAM session line that gives a login its runtime directory, from whichever of sessiond,
-  # elogind or seatd is on; "" for none.
-  pamRundirSession =
-
-    if config.services.sessiond.enable or false then
-      "session optional ${config.services.sessiond.package}/lib/security/pam_sessiond.so"
-    else if config.services.elogind.enable or false then
-      "session optional ${pkgs.elogind}/lib/security/pam_elogind.so"
-    else if config.services.seatd.enable or false then
-      "session optional ${pkgs.pam_rundir}/lib/security/pam_rundir.so"
-    else
-      "";
-
-  # The PAM session line that lays out a login's cgroup (hlib.emulation.sessionCgroup); "" where
-  # harmonix does not (hlib.emulation.sessionCgroups).
-  pamCgroupSession = lib.optionalString hlib.emulation.sessionCgroups "session optional pam_exec.so quiet ${hlib.emulation.sessionCgroup}";
 
   # *arr settings (radarr, sonarr) as their environment variables: `PREFIX__SECTION__KEY`
   servarrEnv =

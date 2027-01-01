@@ -21,6 +21,10 @@ in
     ./providers.resume-and-suspend.nix
   ];
 
+  options.providers.session.backend = lib.mkOption {
+    type = lib.types.enum [ "elogind" ];
+  };
+
   options.services.elogind = {
     enable = lib.mkOption {
       type = lib.types.bool;
@@ -87,11 +91,17 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    providers.session.backend = lib.mkDefault "elogind";
+    providers.session.implementations.elogind = {
+      pam = "session optional ${cfg.package}/lib/security/pam_elogind.so";
+      cgroup = "laid-out";
+    };
+
     # each session as <id>/session and a user-owned <id>/delegated, where the user's units make
     # their cgroups
-    services.elogind.settings.Login.DelegateSessionCgroups = lib.mkIf hlib.emulation.sessionCgroups (
-      lib.mkDefault "yes"
-    );
+    services.elogind.settings.Login.DelegateSessionCgroups = lib.mkIf (
+      hlib.emulation.sessionCgroups && config.providers.session.backend == "elogind"
+    ) (lib.mkDefault "yes");
 
     services.dbus.enable = true;
     services.dbus.packages = [ cfg.package ];

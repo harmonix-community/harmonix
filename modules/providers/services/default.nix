@@ -971,10 +971,8 @@ in
         system units, and `user`, for users' sessions, always exist. Subject to
         {option}`providers.services.supportedFeatures.cgroups`.
 
-        Sessions are made in `user`, by sessiond or, with no session manager, at login. elogind
-        puts each session in a top-level cgroup of its own, and `user`'s files are written in
-        each. A session's processes run in `<session>/session`, and its user's units in
-        `<session>/delegated`, which the user owns.
+        Where sessions go is up to {option}`providers.session.backend`: in `user`, or, under
+        elogind, in a top-level cgroup each, where `user`'s files are written.
       '';
     };
 
@@ -1101,15 +1099,7 @@ in
     # of the same name.
     environment.systemPackages = [
       (lib.hiPrio shutdownPackage)
-    ]
-    # what PAM runs at login (hlib.services.pamCgroupSession), for logins that do not go
-    # through PAM: `harmonix-session-cgroup <user> <command>...`, as root
-    ++ lib.optional hlib.emulation.sessionCgroups (
-      pkgs.runCommand "harmonix-session-cgroup" { } ''
-        mkdir -p $out/bin
-        ln -s ${hlib.emulation.sessionCgroup} $out/bin/harmonix-session-cgroup
-      ''
-    );
+    ];
 
     warnings =
       lib.optionals (cfg.units != { } && cfg.backend == "none") [
