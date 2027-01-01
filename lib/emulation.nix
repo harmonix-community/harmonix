@@ -342,13 +342,23 @@ in
                 ${split}
                 ;;
               close_session)
-                # the login process is still in it, closing the session
-                if read -r was < ${sessionDir}/"$pid"; then
-                  echo "$pid" > ${root}"$was"/cgroup.procs 2>/dev/null
-                fi
+                # the login process is still in it, closing the session: back where it was, or
+                # to the root, which takes any process
+                was=
+                read -r was < ${sessionDir}/"$pid"
+                echo "$pid" > ${root}"$was"/cgroup.procs 2>/dev/null ||
+                  echo "$pid" > ${root}/cgroup.procs
                 ${busybox "rm"} -f ${sessionDir}/"$pid"
-                # the launcher has emptied it; what is left stays, quietly
-                ${busybox "find"} "$S" -depth -type d -exec ${busybox "rmdir"} {} + 2>/dev/null
+                # removed once empty, in the background: what the session leaves may take a
+                # moment to exit. What is still there after 10s stays.
+                (
+                  i=0
+                  while ${grep} -q '^populated 1' "$S/cgroup.events" 2>/dev/null && [ "$i" -lt 100 ]; do
+                    ${busybox "sleep"} 0.1
+                    i=$((i + 1))
+                  done
+                  ${busybox "find"} "$S" -depth -type d -exec ${busybox "rmdir"} {} + 2>/dev/null
+                ) </dev/null >/dev/null 2>&1 &
                 ;;
             esac
           ''

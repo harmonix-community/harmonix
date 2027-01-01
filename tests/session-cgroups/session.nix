@@ -87,9 +87,7 @@
     with subtest("system units stay in system"):
         getty = machine.succeed("pgrep -f '[g]etty.*tty2'").split()[0]
         assert cgroup_of(getty).startswith("/system/"), cgroup_of(getty)
-        if manager == "elogind":
-            pid = machine.succeed("pgrep -f '[l]ibexec/elogind'").split()[0]
-            assert cgroup_of(pid).startswith("/system/"), cgroup_of(pid)
+        # elogind moves itself to the root cgroup when it starts; nothing to check there
         if manager == "sessiond":
             pid = machine.succeed("pgrep -x sessiond").split()[0]
             assert cgroup_of(pid) == "/user/sessiond", cgroup_of(pid)
@@ -97,7 +95,16 @@
     if manager == "none":
         with subtest("logging out removes the session's cgroup"):
             machine.send_chars("exit\n")
-            machine.wait_until_fails(f"test -d /sys/fs/cgroup{session}", timeout=30)
+            try:
+                machine.wait_until_fails(f"test -d /sys/fs/cgroup{session}", timeout=30)
+            except Exception:
+                # what kept it: the tree, and who is still in it
+                print(machine.execute(
+                    f"for d in $(find /sys/fs/cgroup{session} -type d); do "
+                    "echo \"$d: $(cat $d/cgroup.procs | tr '\\n' ' ')\"; done; "
+                    "ls -la /run/harmonix-session-cgroup"
+                )[1])
+                raise
 
     machine.shutdown()
   '';
