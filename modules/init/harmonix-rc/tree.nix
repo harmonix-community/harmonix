@@ -22,6 +22,9 @@ let
     {
       fingerprintOf ? name: name,
       shutdownCommand ? null,
+      # cgroups `stop` empties after the units. Only the system names any: a user's tree and
+      # the initrd's stop too, and must leave the sessions alone.
+      sweepCgroups ? [ ],
       # runs unit commands, which are command lines
       shell ? hlib.shell.sh,
       # drops privileges for `user`/`group`, including supplementary groups
@@ -76,6 +79,7 @@ let
         latch_dir = latchDir;
         inherit shell chpst;
         shutdown_command = shutdownCommand;
+        sweep_cgroups = sweepCgroups;
         # shutdown units run from `shutdown_command` instead
         units = lib.mapAttrs unitJson (hlib.shutdown.bootSideOf tree.units);
       }
@@ -88,6 +92,8 @@ let
       fingerprintOf = name: cfg.switch.fingerprints.${name};
       shutdownCommand = hlib.shutdown.scriptFor cfg;
       cgroups = { };
+      # login sessions and users' trees, which no unit's process group reaches
+      sweepCgroups = [ "/sys/fs/cgroup/user" ];
     };
 
   # Apart from the system's, since /run moves to the system with switch_root. busybox's shell and

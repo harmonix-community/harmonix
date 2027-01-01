@@ -21,6 +21,12 @@ pub struct Manifest {
     #[serde(default)]
     pub shutdown_command: Option<String>,
 
+    /// cgroups emptied by `stop` after the units, before the shutdown units: what the units'
+    /// process groups do not reach, such as login sessions. Only the system's tree names any,
+    /// since a user's tree and the initrd's also `stop` and must leave the sessions alone.
+    #[serde(default)]
+    pub sweep_cgroups: Vec<String>,
+
     pub units: BTreeMap<String, Unit>,
 }
 
