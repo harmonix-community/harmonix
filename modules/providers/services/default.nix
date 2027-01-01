@@ -550,7 +550,9 @@ let
                 example = "maint";
                 description = ''
                   The group from {option}`providers.services.cgroups` this unit's cgroup is
-                  made in, as `<parent>/<unit>`. A user's units always go in `user/<name>`.
+                  made in, as `<parent>/<unit>`. A user's units go in their session's cgroup
+                  instead, as `<session>/delegated/<unit>`, except under systemd, whose user
+                  manager places them.
                 '';
               };
 
@@ -966,8 +968,11 @@ in
       };
       description = ''
         Top-level cgroups, by name, with the cgroup v2 files written in each. `system`, for
-        system units, and `user`, for users' sessions and units, always exist. Subject to
+        system units, and `user`, for users' sessions, always exist. Subject to
         {option}`providers.services.supportedFeatures.cgroups`.
+
+        Where sessions go is up to {option}`providers.session.backend`: in `user`, or, under
+        elogind, in a top-level cgroup each, where `user`'s files are written.
       '';
     };
 
@@ -1094,15 +1099,7 @@ in
     # of the same name.
     environment.systemPackages = [
       (lib.hiPrio shutdownPackage)
-    ]
-    # what PAM runs at login (hlib.services.pamCgroupSession), for logins that do not go
-    # through PAM: `harmonix-session-cgroup <user> <command>...`, as root
-    ++ lib.optional hlib.emulation.userCgroups (
-      pkgs.runCommand "harmonix-session-cgroup" { } ''
-        mkdir -p $out/bin
-        ln -s ${hlib.emulation.sessionCgroup} $out/bin/harmonix-session-cgroup
-      ''
-    );
+    ];
 
     warnings =
       lib.optionals (cfg.units != { } && cfg.backend == "none") [

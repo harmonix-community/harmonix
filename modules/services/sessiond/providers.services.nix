@@ -23,18 +23,21 @@ in
         "syslogd"
       ];
 
+      # sessiond makes users' sessions beside its own cgroup, so they land in `user` and get its
+      # settings
+      cgroup.parent = "user";
+
       type.service = {
         # a restart ends every session; a change applies on the next boot
         restartIfChanged = false;
 
-        # sessiond makes users' cgroups beside its own, in its cgroup's parent. Most backends
-        # leave services in the root cgroup, whose "parent" is /sys/fs: every session then
-        # fails, and pam_sessiond is optional, so logins go on with no XDG_RUNTIME_DIR. Where
-        # the backend has not placed it (finit and openrc do), give it a cgroup of its own.
+        # Where nothing placed it, it is in the root cgroup, whose "parent" is /sys/fs: every
+        # session would fail, and pam_sessiond is optional, so logins would go on with no
+        # XDG_RUNTIME_DIR. It moves itself to user/sessiond instead.
         command = "${hlib.shell.write "sessiond" ''
           if [ "$(${lib.getExe' pkgs.busybox "cat"} /proc/self/cgroup)" = "0::/" ]; then
-            ${lib.getExe' pkgs.busybox "mkdir"} -p /sys/fs/cgroup/sessiond
-            echo $$ > /sys/fs/cgroup/sessiond/cgroup.procs
+            ${lib.getExe' pkgs.busybox "mkdir"} -p /sys/fs/cgroup/user/sessiond
+            echo $$ > /sys/fs/cgroup/user/sessiond/cgroup.procs
           fi
           exec ${lib.getExe' cfg.package "sessiond"} --config ${cfg.configFile} --log-target syslog
         ''}";

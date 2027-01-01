@@ -40,6 +40,7 @@ let
   #   users/<name>/stop-signal  signal that stops it; see `supervisor.stopSignal`
   #   users/<name>/stop         `supervisor.stop`, if the implementation has one
   #   users/<name>/variables    the user's `sessionVariables`, one NAME=VALUE per line
+  #   unit-groups               top-level cgroups that hold units, not sessions, one per line
   launcherPackage = hlib.packages.harmonix.harmonix-session-launch;
 
   implementationOf = cfg.user.implementationOf;
@@ -63,6 +64,7 @@ let
     ''
       mkdir -p $out/users
       printf '%s' ${lib.getExe' pkgs.busybox "kill"} > $out/kill
+      printf '%s\n' ${lib.escapeShellArgs hlib.emulation.unitGroups} > $out/unit-groups
     ''
     # The session bus. The launcher adds the remaining flags.
     + lib.optionalString config.services.dbus.enable ''

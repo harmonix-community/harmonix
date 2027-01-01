@@ -22,6 +22,10 @@ in
     modules.polkit
   ];
 
+  options.providers.session.backend = lib.mkOption {
+    type = lib.types.enum [ "sessiond" ];
+  };
+
   options.services.sessiond = {
     enable = lib.mkOption {
       type = lib.types.bool;
@@ -61,6 +65,12 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    providers.session.backend = lib.mkDefault "sessiond";
+    providers.session.implementations.sessiond = {
+      pam = "session optional ${cfg.package}/lib/security/pam_sessiond.so";
+      cgroup = "made";
+    };
+
     environment.systemPackages = [ cfg.package ];
 
     services.dbus.enable = true;

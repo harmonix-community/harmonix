@@ -336,8 +336,7 @@ in
         session required pam_env.so debug conffile=/etc/security/pam_env.conf readenv=0 # env (order 10100)
         session required pam_unix.so debug # unix (order 10200)
 
-        ${hlib.services.pamRundirSession}
-        ${hlib.services.pamCgroupSession}
+        ${config.providers.session.pam}
 
         session required pam_loginuid.so debug # loginuid (order 10300)
         session required pam_limits.so conf=/etc/security/limits.conf

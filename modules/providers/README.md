@@ -60,3 +60,15 @@
   services.s6-log.enable = true;       # units.backend = "s6-log", which alice follows
   services.sissylog.users = [ "bob" ]; # bob's units and sessions go to syslog instead
 ```
+
+- `providers.session` - the session manager (`elogind`, `sessiond`, or `none`, harmonix's own), chosen by enabling its
+  module. Login services put `providers.session.pam` in their PAM session stack. Whichever backend, each session's
+  cgroup holds `session`, the login, and `delegated`, the user's, where their units go:
+
+```
+  services.elogind.enable = true;      # backend = "elogind"
+  security.pam.services.mylogin.text = ''
+    ...
+    ${config.providers.session.pam}
+  '';
+```

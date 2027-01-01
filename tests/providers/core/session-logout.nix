@@ -56,8 +56,8 @@ in
       machine.start()
       wait_booted()
 
-      # where harmonix places users' units, login puts a session in its own (PAM); this test
-      # starts sessions without PAM, so it does that step itself
+      # login puts a session in a cgroup of its own (PAM), which the launcher sweeps at logout;
+      # this test starts sessions without PAM, so it does that step itself
       enter = "${
         lib.optionalString (
           nodes.machine.config.providers.services.backend != "systemd"
