@@ -12,7 +12,7 @@
 //      (e.g. the wayland socket)
 //   5. start the supervisor, which inherits all of that and passes it to its units
 //   6. wait for the payload, then stop the tree, then the bus, then kill what is left in the
-//      user's cgroups
+//      session's cgroup
 
 use std::collections::BTreeMap;
 use std::env;
@@ -113,6 +113,8 @@ struct Config {
     /// the session bus daemon argv, or None without dbus. From the configuration, not PATH.
     bus: Option<Vec<String>>,
     users: BTreeMap<String, UserConfig>,
+    /// top-level cgroups that hold units, not sessions; see `session_cgroup`
+    unit_groups: Vec<String>,
 }
 
 /// A file's contents without the trailing newline, or None if missing (distinct from empty).
@@ -180,6 +182,9 @@ impl Config {
             kill,
             bus: read_argv(&dir.join("bus")),
             users,
+            unit_groups: read_field(&dir.join("unit-groups"))
+                .map(|text| text.lines().map(String::from).collect())
+                .unwrap_or_default(),
         })
     }
 }
@@ -517,35 +522,26 @@ fn stop_supervisor(config: &Config, user: &UserConfig, name: &str, child: &mut C
     reap_within_grace(child, &format!("the supervisor for {name}"));
 }
 
-/// This session's cgroup, if the login put it in `user/<name>/session-<pid>`
-/// (modules/providers/services/users.nix). Its units' cgroups are its siblings.
-fn session_cgroup(user: &str) -> Option<PathBuf> {
+/// This session's cgroup: whichever the login put it in, from elogind, sessiond or harmonix's
+/// PAM step. Its user's units run in it too. None when it is the root or a unit's cgroup (a
+/// login nothing placed, still in its display manager's), which must not be swept.
+fn session_cgroup(config: &Config) -> Option<PathBuf> {
     let own = fs::read_to_string("/proc/self/cgroup").ok()?;
     let path = own.lines().find_map(|line| line.strip_prefix("0::"))?;
-    path.starts_with(&format!("/user/{user}/session-"))
-        .then(|| PathBuf::from(format!("/sys/fs/cgroup{path}")))
-}
-
-/// Kill whatever the user's units left behind: every cgroup beside the session's that is not a
-/// session itself. A supervisor that exits leaving its services running (runsvdir on TERM)
-/// takes them with it this way.
-fn clear_unit_cgroups(session: &Path) {
-    let Some(entries) = session.parent().and_then(|dir| fs::read_dir(dir).ok()) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let kill = entry.path().join("cgroup.kill");
-        if entry.file_name().to_string_lossy().starts_with("session-") || !kill.exists() {
-            continue;
-        }
-        if let Err(error) = fs::write(&kill, "1") {
-            warn!("could not kill {}: {error}", entry.path().display());
-        }
+    let top = path.trim_start_matches('/').split('/').next().unwrap_or("");
+    let unit = config
+        .unit_groups
+        .iter()
+        .any(|group| top == group || top.strip_suffix(".slice") == Some(group.as_str()));
+    if top.is_empty() || unit {
+        warn!("the session has no cgroup of its own ({path}); what it leaves behind stays");
+        return None;
     }
+    Some(PathBuf::from(format!("/sys/fs/cgroup{path}")))
 }
 
-/// Kill everything left in the session's own cgroup but this process: what the payload or the
-/// bus started and left running.
+/// Kill everything left in the session's own cgroup but this process: what the payload, the
+/// bus or the user's units started and left running.
 fn clear_session(config: &Config, session: &Path) {
     let me = std::process::id().to_string();
     let Ok(procs) = fs::read_to_string(session.join("cgroup.procs")) else {
@@ -689,7 +685,7 @@ fn main() {
     let user = config.users.get(&args.user);
 
     if let Ok(mut session) = SESSION.lock() {
-        *session = session_cgroup(&args.user);
+        *session = session_cgroup(&config);
     }
 
     // before anything else starts, so this program's own warnings go to the log too
@@ -761,10 +757,6 @@ fn main() {
     // the session is over; stop the tree
     if let (Some(user), Some(child)) = (user, supervisor.as_mut()) {
         stop_supervisor(&config, user, &args.user, child);
-
-        if let Some(session) = SESSION.lock().ok().and_then(|s| s.clone()) {
-            clear_unit_cgroups(&session);
-        }
     }
 
     finish(&config, bus.as_mut(), logger.as_mut(), status);

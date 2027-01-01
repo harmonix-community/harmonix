@@ -66,6 +66,7 @@
       launcher = nodes.machine.config.providers.services.user.sessionLauncher;
     in
     ''
+      import re
       from datetime import timedelta
 
       machine.start()
@@ -99,12 +100,11 @@
               machine.wait_until_succeeds(f"test -f /run/svc-test/{user}-agent.user", timeout=90)
               assert machine.succeed(f"cat /run/svc-test/{user}-agent.user").strip() == user
 
-      with subtest("bob owns his cgroup, and runit places his unit in it"):
-          # finit places system units itself but gives users nothing; harmonix does that part
-          machine.succeed("test \"$(stat -c %U /sys/fs/cgroup/user/bob)\" = bob")
+      with subtest("bob's unit runs in his session's cgroup"):
+          # finit places system units itself but gives sessions nothing; harmonix does that part
           pid = machine.succeed("pgrep -u bob -f 'sleep 100002'").strip()
           cgroup = machine.succeed(f"cat /proc/{pid}/cgroup").strip()
-          assert cgroup == "0::/user/bob/bob-agent", cgroup
+          assert re.fullmatch(r"0::/user/session-\d+", cgroup), cgroup
 
       with subtest("each user's tree is reported through its own implementation"):
           for user in ["alice", "bob"]:

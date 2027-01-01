@@ -14,7 +14,7 @@ let
 
   s6rc = hlib.packages.s6.s6-rc;
 
-  # a user's units go in user/<name>
+  # a user's units run in their session's cgroup
   userDatabaseFor =
     user:
     (import ./tree.nix {
