@@ -342,6 +342,9 @@ in
                 ${split}
                 ;;
               close_session)
+                # this script too, forked by the login process: out first, or what it forks
+                # below would keep the session populated
+                echo $$ > ${root}/cgroup.procs
                 # the login process is still in it, closing the session: back where it was, or
                 # to the root, which takes any process
                 was=
