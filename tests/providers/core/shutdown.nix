@@ -43,6 +43,9 @@ in
     {
       imports = [ (import ./base.nix { inherit backend coreLib; }) ];
 
+      # swap made at boot, for the swapoff shutdown unit to turn off
+      services.zram-swap.enable = true;
+
       providers.services.units = {
         # an ordinary boot-side daemon, so the shutdown side has something to have stopped
         running-daemon = {
@@ -74,6 +77,18 @@ in
             ${lib.getExe' pkgs.busybox "touch"} ${coreLib.markerDir}/then-down.ran
           '';
         };
+
+        # after swapoff: reports how many swaps are still on, which should be none. Last, after
+        # after-first-down, as the driver reads the console lines in order.
+        after-swapoff = {
+          requires = [
+            "swapoff"
+            "after-first-down"
+          ];
+          type.shutdown.command = shell.write "shutdown-after-swapoff" ''
+            echo "CORE-SWAPS-ON $(${lib.getExe' pkgs.busybox "tail"} -n +2 /proc/swaps | ${lib.getExe' pkgs.busybox "wc"} -l)" > /dev/console
+          '';
+        };
       };
     };
 
@@ -85,6 +100,9 @@ in
 
     with subtest("the machine is up, with its boot-side daemon running"):
         machine.wait_until_succeeds("pgrep -f '[h]armonix-daemon-running-daemon'", timeout=60)
+
+    with subtest("zram swap is on"):
+        machine.wait_until_succeeds("grep -q zram /proc/swaps", timeout=60)
 
     with subtest("the shutdown units have not run while the system is up"):
         # if these had run already, a shutdown unit would be an ordinary oneshot
@@ -111,6 +129,9 @@ in
         # An earlier version waited for two markers where one was a prefix of the other, and
         # passed against a machine that ran them backwards.
         machine.wait_for_console_text("CORE-SHUTDOWN-TWO after-one")
+
+    with subtest("swap is off before the machine goes down"):
+        machine.wait_for_console_text("CORE-SWAPS-ON 0")
 
     with subtest("and the machine actually powers off"):
         # the failure this catches is not a wrong answer but a hang: a poweroff which cannot
