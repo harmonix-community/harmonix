@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  modules,
   hlib,
   ...
 }:
@@ -38,7 +39,11 @@ let
   '';
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = [
+    ./providers.services.nix
+    modules.logrotate
+    modules.sysklogd
+  ];
 
   options.services.rsyslog = {
     enable = lib.mkOption {

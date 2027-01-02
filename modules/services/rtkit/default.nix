@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  modules,
   hlib,
   ...
 }:
@@ -9,7 +10,10 @@ let
   cfg = config.services.rtkit;
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = [
+    ./providers.services.nix
+    modules.polkit
+  ];
 
   options.services.rtkit = {
     enable = lib.mkOption {
