@@ -41,9 +41,11 @@
   use, `devices-settled` whichever device manager - and `providers.services.lib.present` keeps the names this machine
   has, so a unit can name one without failing where there is none.
 
-  A user's units are `login` or `graphical`, in one tree under one supervisor. Login units start with the session. The
-  graphical ones are the one exception to units starting on their own: they are behind a lock, which the session opens
-  once it has a display and closes when it ends. They may require login units, and not the other way round:
+  A user's units are `login` or `graphical`, in one tree under one supervisor. PAM starts it, and the user's
+  session bus, at their first login of any kind, and it stops `providers.services.user.stopDelay` seconds after the last
+  logout. Login units start with it. The graphical ones are the one exception to units starting on their own: they are
+  behind a lock, which a graphical session opens once it has a display and closes when it ends. They may require login
+  units, and not the other way round:
 
 ```
   providers.services.users.alice.units = {
@@ -81,9 +83,11 @@
 ```
 
 - `providers.session` - the session manager (`elogind`, `sessiond`, or `none`, harmonix's own), chosen by enabling its
-  module. Login services put `providers.session.pam` in their PAM session stack. Whichever backend, each session's
-  cgroup holds `session`, the login, and `delegated`, the user's, where their units go, in `delegated/login` and
-  `delegated/graphical`:
+  module. Login services put `providers.session.pam` in their PAM session stack, after `pam_env`, `pam_loginuid` and
+  `pam_limits`: it also starts the user's supervisor, with what those set up. Whichever backend, each session's cgroup
+  holds `session`, the login, and `delegated`, the user's, where their graphical units go, in `delegated/graphical`.
+  The supervisor belongs to no session. Its cgroup, `user/manager-<name>`, is laid out the same, with the login units in
+  `delegated/login`:
 
 ```
   services.elogind.enable = true;      # backend = "elogind"

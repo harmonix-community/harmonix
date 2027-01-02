@@ -49,7 +49,7 @@ let
 
   # ---- the user role ----
   #
-  # Each user's session starts its own dinit instance, with any PID 1.
+  # Each user's manager starts their own dinit instance, with any PID 1.
   userDir = user: "dinit-user/${user}";
   socketDir = user: "/run/user-services/${user}";
 
@@ -414,7 +414,6 @@ in
 
       # `-d` above gives each user their own directory; dinit's default search path is shared,
       # and also includes the home directory.
-      providers.services.units = hlib.backends.userRootUnits "control socket directory" dinitUsers;
     }
   ];
 }

@@ -140,7 +140,7 @@ let
         mkdir -p $out/init.d $out/runlevels/boot $out/runlevels/default \
           $out/runlevels/graphical $out/runlevels/shutdown
 
-        # Pass the session's environment through. Start services in parallel, as the system does.
+        # Pass the manager's environment through. Start services in parallel, as the system does.
         cat > $out/rc.conf <<'EOF'
         rc_env_allow="*"
         rc_parallel="YES"
@@ -178,7 +178,7 @@ let
 
         # outside a login session there may be no runtime directory
         export XDG_RUNTIME_DIR=''${XDG_RUNTIME_DIR:-${userRoot user}}
-        # the user's own home, not whatever HOME the session was started with
+        # the user's own home, not whatever HOME the manager was started with
         export HOME=${lib.escapeShellArg config.users.users.${user}.home}
         export XDG_CONFIG_HOME=''${XDG_CONFIG_HOME:-$HOME/.config}
         # each value single-quoted, its own quotes escaped
@@ -190,7 +190,7 @@ let
         rm -rf "$XDG_CONFIG_HOME/rc"
         ln -s ${userTree user u} "$XDG_CONFIG_HOME/rc"
 
-        # the last session's state, or openrc would take its units as started
+        # the last run's state, or openrc would take its units as started
         rm -rf "$XDG_RUNTIME_DIR/openrc" ${userUp user}
 
         # units inherit this PATH: openrc only, which its runscripts call
@@ -277,10 +277,6 @@ in
         ctl = userCtl;
         status = user: userStatus user cfg.user.trees.${user};
       };
-
-      providers.services.units = hlib.backends.userRootUnits "service directory" (
-        cfg.user.usersOf "openrc"
-      );
     }
 
     (lib.mkIf (cfg.backend == "openrc") {

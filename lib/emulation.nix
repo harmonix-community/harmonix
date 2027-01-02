@@ -46,7 +46,10 @@ let
 
   # Shell lines that set $s to this process's session cgroup, relative to /sys/fs/cgroup, or to
   # "" outside one. A session's processes are in <session>/session and its user's units in
-  # <session>/delegated/login/<unit> and <session>/delegated/graphical/<unit>.
+  # <session>/delegated/<group>/<unit>.
+  #
+  # Login units are in the user's manager's cgroup, which is laid out the same. Graphical units are
+  # in the session with the display, which the manager names in `session-cgroup`.
   sessionOf = ''
     s=$(${busybox "sed"} -n 's/^0:://p' /proc/self/cgroup)
     case $s in
@@ -55,13 +58,21 @@ let
       *) s= ;;
     esac
   '';
+  graphicalSessionOf = ''
+    ${sessionOf}
+    at=$(${busybox "cat"} ${hlib.backends.userRoot ''"$(${busybox "id"} -un)"''}/session-cgroup 2>/dev/null)
+    s=''${at:-$s}
+  '';
 
   # sets $cg to the cgroup $1 names: a path relative to /sys/fs/cgroup, or `session:<group>/<unit>`
   # for a user's unit. Exits outside a session.
   resolve = ''
     case $1 in
       session:*)
-        ${sessionOf}
+        case $1 in
+          session:graphical/*) ${graphicalSessionOf} ;;
+          *) ${sessionOf} ;;
+        esac
         [ -n "$s" ] || exit 0
         cg=${root}$s/delegated/''${1#session:}
         ;;
@@ -130,18 +141,18 @@ let
   join =
     path: unit:
     let
-      enter = ''
+      enter = put: ''
         ${busybox "mkdir"} -p "$cg"
         ${writeSettings unit.cgroup.settings}${
           lib.optionalString (unit.cgroup.delegate && unit.user != null) ''
             (cd "$cg" && ${busybox "chown"} ${unit.user} ${delegated})
           ''
-        }echo $$ > "$cg/cgroup.procs" || echo "harmonix: cannot enter $cg" >&2
+        }${put} || echo "harmonix: cannot enter $cg" >&2
       '';
     in
     if lib.hasPrefix "session:" path then
       ''
-        ${sessionOf}
+        ${if lib.hasPrefix "session:graphical/" path then graphicalSessionOf else sessionOf}
         # moving from <session>/session takes write access to <session>'s cgroup.procs
         if [ -n "$s" ] && [ -w ${root}"$s"/cgroup.procs ]; then
           cg=${root}$s/delegated/${lib.removePrefix "session:" path}
@@ -150,7 +161,8 @@ let
           for c in $(${busybox "cat"} "''${cg%/*}/cgroup.controllers"); do
             echo "+$c" > "''${cg%/*}/cgroup.subtree_control" 2>/dev/null
           done
-          ${enter}
+          # from the manager's cgroup to a session's it takes root; see broker.rs
+          ${enter ''{ echo $$ > "$cg/cgroup.procs"; } 2>/dev/null || ${cfg.user.sessionLauncher} --enter $$ "''${cg#${root}}"''}
         fi
       ''
     else
@@ -159,9 +171,23 @@ let
           echo $$ > ${pidDir}/${path}.pid
         if [ -w ${root}/${dirOf path}/cgroup.procs ]; then
           cg=${root}/${path}
-          ${enter}
+          ${enter ''echo $$ > "$cg/cgroup.procs"''}
         fi
       '';
+
+  # splits the session cgroup $S for $user and moves $pid into S/session
+  split = ''
+    ${busybox "mkdir"} -p "$S/session" "$S/delegated"
+    echo "$pid" > "$S/session/cgroup.procs" || echo "harmonix: cannot enter $S/session" >&2
+    # S holds no process now, so it may enable controllers for its children
+    for c in $(${busybox "cat"} "$S/cgroup.controllers"); do
+      echo "+$c" > "$S/cgroup.subtree_control" 2>/dev/null
+      echo "+$c" > "$S/delegated/cgroup.subtree_control" 2>/dev/null
+    done
+    for d in "$S" "$S/session" "$S/delegated"; do
+      (cd "$d" && ${busybox "chown"} "$user" ${delegated})
+    done
+  '';
 
   # what the session manager does with a session's cgroup (providers.session)
   sessionCgroupBy =
@@ -256,6 +282,28 @@ in
   # itself.
   sessionCgroups = cfg.supportedFeatures.cgroups && cfg.emulate.cgroups && cfg.backend != "systemd";
 
+  # Shell lines, as root, that move this shell into the cgroup of $user's service manager, laid out
+  # as a session's, and out again, killing what is left there and removing it.
+  managerCgroup =
+    let
+      whenever = lib.optionalString hlib.emulation.sessionCgroups;
+    in
+    {
+      enter = whenever ''
+        if [ -e ${root}/cgroup.controllers ]; then
+          S=${root}/user/manager-$user
+          pid=$$
+          ${split}
+        fi
+      '';
+      leave = whenever ''
+        if [ -e ${root}/cgroup.controllers ]; then
+          echo $$ > ${root}/cgroup.procs
+          ${kill} "user/manager-$user"
+        fi
+      '';
+    };
+
   # A login's cgroup step. Run as root: from PAM (pam_exec, session phase, after the session
   # manager's line), for the process logging in, or as `<this> <user> <command>...`, for itself,
   # then runs the command.
@@ -267,20 +315,6 @@ in
   # the session closes.
   sessionCgroup =
     let
-      # splits the session cgroup $S for $user and moves $pid into S/session
-      split = ''
-        ${busybox "mkdir"} -p "$S/session" "$S/delegated"
-        echo "$pid" > "$S/session/cgroup.procs" || echo "harmonix: cannot enter $S/session" >&2
-        # S holds no process now, so it may enable controllers for its children
-        for c in $(${busybox "cat"} "$S/cgroup.controllers"); do
-          echo "+$c" > "$S/cgroup.subtree_control" 2>/dev/null
-          echo "+$c" > "$S/delegated/cgroup.subtree_control" 2>/dev/null
-        done
-        for d in "$S" "$S/session" "$S/delegated"; do
-          (cd "$d" && ${busybox "chown"} "$user" ${delegated})
-        done
-      '';
-
       # the login process's cgroup, relative to /sys/fs/cgroup
       own = ''cg=$(${busybox "sed"} -n 's/^0:://p' /proc/"$pid"/cgroup)'';
 

@@ -79,7 +79,7 @@ let
       exec ${lib.getExe' hlib.packages.s6.s6 "s6-svscanctl"} -t ${userScanDir user}
     '';
 
-  # What a session runs. It execs into s6-svscan, so the launcher signals s6-svscan directly.
+  # What a user's manager runs. It execs into s6-svscan, so the manager signals s6-svscan directly.
   #
   # The database is copied out of the store first: s6-rc-init writes into the service
   # directories it copies, and as a non-root user it cannot write to read-only ones.
@@ -287,10 +287,6 @@ in
         ctl = userCtl;
         status = user: userStatus user cfg.user.trees.${user};
       };
-
-      providers.services.units = hlib.backends.userRootUnits "supervision directory" (
-        cfg.user.usersOf "s6-rc"
-      );
     }
 
     (lib.mkIf (cfg.backend == "s6-rc") {

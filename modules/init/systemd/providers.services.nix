@@ -166,7 +166,7 @@ let
   #
   # pid 1 only connects to the system bus once units named `dbus.socket` and `dbus.service` are
   # running. Without that connection, unprivileged `systemctl` fails, including the one a
-  # session uses to start its user manager. harmonix's bus is `harmonix-dbus.service`, so both names
+  # user's harmonix manager uses to start their systemd one. harmonix's bus is `harmonix-dbus.service`, so both names
   # are provided here.
   #
   # `dbus.service` is a symlink to the real unit.
@@ -230,10 +230,15 @@ let
     # a symlink, not `--unit=`, so `default.target` works as usual in systemctl
     ln -s ${rootTarget} $out/default.target
 
-    # the per-user manager template; sessions start and stop instances (see managerText)
+    # the per-user manager template (see managerText)
     ${lib.optionalString (systemdUsers != { }) ''
       ln -s ${pkgs.writeText "harmonix-user-manager.service" managerText} \
         "$out/${managerUnit}.service"
+    ''}
+
+    # what PAM starts at a user's login
+    ${lib.optionalString (cfg.users != { }) ''
+      ln -s ${pkgs.writeText "user-session.service" sessionText} "$out/user-session@.service"
     ''}
 
     # see busAlias
@@ -320,7 +325,7 @@ let
 
   # ---- the user role ----
   #
-  # `systemd --user`, started by the session launcher (elogind does not start user managers).
+  # `systemd --user`, started by the user's harmonix manager (elogind does not start user managers).
   userDir = user: "harmonix-systemd/user/${user}";
 
   # A per-user unit path, set as $SYSTEMD_UNIT_PATH. It replaces the default path, so systemd's
@@ -331,16 +336,23 @@ let
   #
   # `systemd --user` needs a cgroup it owns, which only pid 1 can delegate. So it runs as a
   # system unit with `User=` and `Delegate=`, modelled on `user@.service`. Nothing wants it:
-  # the session starts and stops it.
+  # the user's harmonix manager starts and stops it.
   managerUnit = "harmonix-user-manager@";
   managerFor = user: "${managerUnit}${user}.service";
 
   # Instances are named by user, not uid, because the polkit rule below matches on the name.
 
+  # Takes the environment of the login, which whoever started this unit wrote down: pid 1 starts it
+  # with none.
+  #
   # Sets $XDG_RUNTIME_DIR, which `systemd --user` requires. The uid is not known at evaluation
   # time and `%U` is 0 in a system unit, so it is looked up at runtime (already as the user).
   # `exec`, so `READY=1` comes from the main pid; a child's is ignored.
   managerExec = hlib.shell.write "systemd-user-manager" ''
+    root=${hlib.backends.userRoot ''"$(${lib.getExe' pkgs.busybox "id"} -un)"''}
+    if [ -e "$root/login.env" ]; then
+      . "$root/login.env"
+    fi
     XDG_RUNTIME_DIR=/run/user/$(${lib.getExe' pkgs.busybox "id"} -u)
     export XDG_RUNTIME_DIR
     exec ${scfg.package}/lib/systemd/systemd --user
@@ -386,8 +398,29 @@ let
     StandardError=${scfg.standardOutput}
   '';
 
-  # The session runs `systemctl start --wait`, which blocks while the manager runs, and stops it
-  # with `systemctl stop`. The stop job runs in pid 1, so it completes even if the launcher kills
+  # A user's harmonix manager (providers/services/login.nix), which for a user of this backend runs
+  # the one above. Not `harmonix-`, so that it is not taken for a unit of the contract's.
+  sessionText = ''
+    [Unit]
+    Description=harmonix login services for %i
+    IgnoreOnIsolate=yes
+
+    [Service]
+    Type=exec
+    # without this unit's own variables, which the user's units would inherit
+    ExecStart=${lib.getExe' pkgs.busybox "env"} -i ${cfg.user.runManager} %i
+    Slice=user-%i.slice
+
+    # TERM only the manager, so it stops the user's units in order
+    KillMode=mixed
+    TimeoutStopSec=60s
+    TasksMax=infinity
+    StandardOutput=${scfg.standardOutput}
+    StandardError=${scfg.standardOutput}
+  '';
+
+  # The harmonix manager runs `systemctl start --wait`, which blocks while the manager runs, and stops it
+  # with `systemctl stop`. The stop job runs in pid 1, so it completes even if that kills
   # the client after five seconds.
   managerStart = user: [
     systemctl
@@ -689,14 +722,14 @@ in
           '';
         }
 
-        # the session asks pid 1 to start the manager unit, which polkit authorises
+        # the user's harmonix manager asks pid 1 to start the manager unit, which polkit authorises
         {
           assertion = config.services.polkit.enable;
           message = ''
             systemd supervises the trees of ${lib.concatStringsSep ", " (lib.attrNames systemdUsers)}, which
             needs services.polkit.enable.
 
-            Each user's manager is a system unit their session asks pid 1 to start. polkit
+            Each user's manager is a system unit that pid 1 is asked to start as them. polkit
             authorises that, with a rule allowing each user only their own manager.
           '';
         }
@@ -726,9 +759,22 @@ in
         });
       '';
 
-      environment.etc = lib.concatMapAttrs (user: u: {
-        "${userDir user}".source = userUnitDir user u;
-      }) systemdUsers;
+      environment.etc =
+        lib.concatMapAttrs (user: u: {
+          "${userDir user}".source = userUnitDir user u;
+        }) systemdUsers
+        # `systemd --user` replaces PATH in what it gives its units. This puts the login's back. It
+        # runs before systemd's own generator, which reads environment.d.
+        // {
+          "systemd/user-environment-generators/10-harmonix-login".source =
+            hlib.shell.write "harmonix-login-path" ''
+              root=${hlib.backends.userRoot ''"$(${lib.getExe' pkgs.busybox "id"} -un)"''}
+              if [ -e "$root/login.env" ]; then
+                . "$root/login.env"
+                printf 'PATH=%s\n' "$PATH"
+              fi
+            '';
+        };
 
       environment.systemPackages = [
         systemdTools
@@ -737,21 +783,21 @@ in
 
       # /run/user/<uid>, which `systemd --user` needs. elogind usually creates it via PAM; this
       # covers sessions that skip PAM. Idempotent.
-      providers.services.units =
-        hlib.backends.userRootUnits "state directory" systemdUsers
-        // lib.mapAttrs' (
-          user: _:
-          lib.nameValuePair (runtimeDirUnit user) {
-            description = "runtime directory for ${user}";
-            requires = [ "tmpfiles-setup" ];
-            type.oneshot.command = hlib.shell.write "user-runtime-dir-${user}" ''
-              uid=$(${lib.getExe' pkgs.busybox "id"} -u ${lib.escapeShellArg user}) || exit 1
-              ${lib.getExe' pkgs.busybox "mkdir"} -p /run/user/"$uid"
-              ${lib.getExe' pkgs.busybox "chown"} ${lib.escapeShellArg user} /run/user/"$uid"
-              ${lib.getExe' pkgs.busybox "chmod"} 0700 /run/user/"$uid"
-            '';
-          }
-        ) systemdUsers;
+      providers.services.units = lib.mapAttrs' (
+        user: _:
+        lib.nameValuePair (runtimeDirUnit user) {
+          description = "runtime directory for ${user}";
+          requires = [ "tmpfiles-setup" ];
+          type.oneshot.command = hlib.shell.write "user-runtime-dir-${user}" ''
+            uid=$(${lib.getExe' pkgs.busybox "id"} -u ${lib.escapeShellArg user}) || exit 1
+            ${lib.getExe' pkgs.busybox "mkdir"} -p /run/user/"$uid"
+            # as pam_rundir makes it: it creates the directories below as the user, in group root
+            ${lib.getExe' pkgs.busybox "chmod"} 0775 /run/user
+            ${lib.getExe' pkgs.busybox "chown"} ${lib.escapeShellArg user} /run/user/"$uid"
+            ${lib.getExe' pkgs.busybox "chmod"} 0700 /run/user/"$uid"
+          '';
+        }
+      ) systemdUsers;
     })
 
     {

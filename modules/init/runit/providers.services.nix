@@ -203,10 +203,6 @@ in
         ctl = userCtl;
         status = user: statusScript "user-${user}" (userScanDir user);
       };
-
-      providers.services.units = hlib.backends.userRootUnits "service directory" (
-        cfg.user.usersOf "runit"
-      );
     }
 
     (lib.mkIf (cfg.backend == "runit") {

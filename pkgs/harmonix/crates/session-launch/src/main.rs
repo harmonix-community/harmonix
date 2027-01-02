@@ -6,24 +6,26 @@
 // In order:
 //
 //   1. set the user's session variables, so the payload passes them on
-//   2. start the session bus, unless there is one, before the payload registers on it
-//   3. start the supervisor, which passes all of that on to the user's login units
-//   4. start the payload: a compositor, a shell, whatever the session is
-//   5. run `--session-env` until it succeeds, which is readiness, and export what it prints
+//   2. join the user's manager, which PAM has started for any login, and which runs the session
+//      bus and the user's login units; see manager.rs. Without one, start it here.
+//   3. start the payload: a compositor, a shell, whatever the session is
+//   4. run `--session-env` until it succeeds, which is readiness, and export what it prints
 //      (e.g. the wayland socket)
-//   6. if the session has a display, open the lock on the user's graphical units, which their
-//      supervisor has left down; see `Lock`
-//   7. wait for the payload, then close the lock, stop the tree, then the bus, then kill what is
-//      left in the session's cgroup
+//   5. if the session has a display, have the manager open the lock on the user's graphical units
+//   6. wait for the payload, then have the lock closed, leave the manager, and kill what is left
+//      in the session's cgroup
+//
+// The same program is the rest of a login too: `--manager`, `--attach`, `--wake`, `--broker` and `--enter`,
+// which modules/providers/services/login.nix runs.
 
 use std::collections::BTreeMap;
 use std::env;
 use std::ffi::OsString;
-use std::fs::{self, File};
-use std::io::{self, BufRead, BufReader, PipeWriter, Write};
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::OpenOptionsExt;
-use std::os::unix::process::ExitStatusExt;
+use std::fs;
+use std::io::{self, BufRead, BufReader, PipeWriter, Read, Write};
+use std::net::Shutdown;
+use std::os::unix::net::UnixStream;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -44,8 +46,8 @@ const READY_REPORT_AFTER: u32 = 300;
 const STOP_GRACE: u32 = 50;
 
 /// What graphical units are told of the session, besides the user's session variables and what
-/// `--session-env` printed. Their supervisor may have been running before any of it was known.
-const DISPLAY_VARIABLES: [&str; 8] = [
+/// `--session-env` printed. Their supervisor was running before any of it was known.
+const DISPLAY_VARIABLES: [&str; 10] = [
     "WAYLAND_DISPLAY",
     "DISPLAY",
     "XAUTHORITY",
@@ -54,7 +56,12 @@ const DISPLAY_VARIABLES: [&str; 8] = [
     "XDG_SESSION_DESKTOP",
     "XDG_SESSION_TYPE",
     "XDG_SESSION_ID",
+    "XDG_SEAT",
+    "XDG_VTNR",
 ];
+
+/// how long to wait for a manager to come up, and for one to stop
+const MANAGER_GRACE: u32 = 150;
 
 /// how long teardown waits for the logger to drain; a payload's last lines say why it died
 const DRAIN_GRACE: u32 = 10;
@@ -68,28 +75,45 @@ static SESSION: Mutex<Option<PathBuf>> = Mutex::new(None);
 /// the last of SIGHUP, SIGINT and SIGTERM this process received and has not yet passed on
 static PENDING: AtomicI32 = AtomicI32::new(0);
 
+/// a descriptor the signal handler writes a byte to, or -1
+static WAKE: AtomicI32 = AtomicI32::new(-1);
+
 // the same numbers on Linux and FreeBSD
 const SIGHUP: i32 = 1;
 const SIGINT: i32 = 2;
+const SIGQUIT: i32 = 3;
 const SIGTERM: i32 = 15;
 
 extern "C" {
     // libc's, which std links already
-    fn signal(signum: i32, handler: extern "C" fn(i32)) -> usize;
+    fn signal(signum: i32, handler: usize) -> usize;
+    fn write(fd: i32, buffer: *const std::ffi::c_void, count: usize) -> isize;
 }
 
 extern "C" fn on_signal(signum: i32) {
     PENDING.store(signum, Ordering::SeqCst);
+    let fd = WAKE.load(Ordering::SeqCst);
+    if fd >= 0 {
+        // SAFETY: write(2) is async-signal-safe, and the buffer is one byte
+        unsafe {
+            write(fd, b"!".as_ptr().cast(), 1);
+        }
+    }
 }
 
 /// Catch what ends a session from outside: a hangup, ^C, or the display manager's TERM. Left
 /// alone, they would end this process and leave the user's tree running.
 fn catch_signals() {
     for signum in [SIGHUP, SIGINT, SIGTERM] {
-        // SAFETY: the handler only stores to an atomic
+        // SAFETY: the handler only uses atomics and write(2)
         unsafe {
-            signal(signum, on_signal);
+            signal(signum, on_signal as extern "C" fn(i32) as usize);
         }
+    }
+    // A shell ignores it in what it starts in the background, and every unit would inherit that.
+    // SAFETY: 0 is SIG_DFL
+    unsafe {
+        signal(SIGQUIT, 0);
     }
 }
 
@@ -107,14 +131,18 @@ fn warn(args: std::fmt::Arguments) {
 }
 
 macro_rules! warn {
-    ($($arg:tt)*) => { warn(format_args!($($arg)*)) };
+    ($($arg:tt)*) => { $crate::warn(format_args!($($arg)*)) };
 }
+
+// after the macro, which they use
+mod broker;
+mod manager;
 
 /// what the system knows about one user's tree.
 struct UserConfig {
     /// the argv that supervises the user's units, run as the user in the session
     supervisor: Vec<String>,
-    /// the user's directory, for the locks and the display's variables
+    /// the user's directory, for the manager's socket and the display's variables
     root: PathBuf,
     /// the signal that asks the supervisor to stop (`supervisor.stopSignal`)
     stop_signal: String,
@@ -150,6 +178,8 @@ struct Config {
     kill: PathBuf,
     /// the session bus daemon argv, or None without dbus. From the configuration, not PATH.
     bus: Option<Vec<String>>,
+    /// tells the bus the environment of what it starts
+    bus_environment: Option<Vec<String>>,
     users: BTreeMap<String, UserConfig>,
     /// top-level cgroups that hold units, not sessions; see `session_cgroup`
     unit_groups: Vec<String>,
@@ -221,6 +251,7 @@ impl Config {
         Ok(Config {
             kill,
             bus: read_argv(&dir.join("bus")),
+            bus_environment: read_argv(&dir.join("bus-environment")),
             users,
             unit_groups: read_field(&dir.join("unit-groups"))
                 .map(|text| text.lines().map(String::from).collect())
@@ -498,134 +529,97 @@ fn has_display() -> bool {
         .any(|name| env::var_os(name).is_some_and(|value| !value.is_empty()))
 }
 
-/// Whether the user's supervisor is another session's: a user has one, which the session that
-/// started it also stops. Otherwise it is this session's for as long as the file is open.
-fn supervise(root: &Path) -> (Option<File>, bool) {
-    // without the directory there is nowhere to ask, and the supervisor is this session's
-    match File::create(root.join("supervisor.lock")) {
-        Ok(file) => match file.try_lock() {
-            Ok(()) => (Some(file), false),
-            Err(_) => (None, true),
-        },
-        Err(_) => (None, false),
-    }
-}
-
-/// The lock on a user's graphical units, held by the session they belong to. A user has one
-/// supervisor, so only one of their sessions can have them, and only that one may stop them.
-struct Lock<'a> {
-    config: &'a GraphicalConfig,
-    root: &'a Path,
-    user: &'a str,
-    /// locked while this is open, and so released if this process dies
-    _file: File,
-    /// the command starting the units, until it is done
-    opening: Option<Child>,
-}
-
-impl<'a> Lock<'a> {
-    /// Write the display's variables where the units read them, and start the units. Does not
-    /// wait for them: the supervisor may still be coming up.
-    fn open(
-        config: &'a GraphicalConfig,
-        root: &'a Path,
-        user: &'a str,
-        names: &[String],
-    ) -> Option<Lock<'a>> {
-        let path = root.join("graphical.lock");
-        let file = match File::create(&path) {
-            Ok(file) => file,
-            Err(error) => {
-                warn!(
-                    "could not start {user}'s graphical units: {}: {error}",
-                    path.display()
-                );
-                return None;
+/// Join the user's manager, or start one that is this session's alone. Returns the connection
+/// that counts as the session, and the manager if it was started here.
+fn join_manager(name: &str, user: &UserConfig) -> (Option<UnixStream>, Option<Child>) {
+    let mut own: Option<Child> = None;
+    for _ in 0..MANAGER_GRACE {
+        if let Ok(Some((stream, bus))) = manager::request(&user.root, b"session\n") {
+            if !bus.is_empty() {
+                env::set_var("DBUS_SESSION_BUS_ADDRESS", bus);
             }
-        };
-        if file.try_lock().is_err() {
-            warn!("{user}'s graphical units already belong to another session");
-            return None;
+            // not one that gave way to another's
+            let own =
+                own.and_then(|mut child| matches!(child.try_wait(), Ok(None)).then_some(child));
+            return (Some(stream), own);
         }
 
-        if let Err(error) = write_display(&root.join("graphical.env"), names) {
-            warn!("could not write the display's variables for {user}: {error}");
-            return None;
+        // one started here exits at once if there is another, which may be stopping
+        if own
+            .as_mut()
+            .is_none_or(|child| !matches!(child.try_wait(), Ok(None)))
+        {
+            let (out, err) = output();
+            let started = env::current_exe().and_then(|exe| {
+                Command::new(exe)
+                    .args(["--manager", name])
+                    .stdout(out)
+                    .stderr(err)
+                    // a ^C is for the payload
+                    .process_group(0)
+                    .spawn()
+            });
+            match started {
+                Ok(child) => own = Some(child),
+                Err(error) => {
+                    warn!("could not start the service manager for {name}: {error}");
+                    return (None, None);
+                }
+            }
         }
+        sleep(POLL);
+    }
+    warn!("the service manager for {name} did not come up; the session has no units");
+    (None, own)
+}
 
-        let (out, err) = output();
-        let opening = match command(&config.open).stdout(out).stderr(err).spawn() {
-            Ok(child) => Some(child),
-            Err(error) => {
-                warn!("could not start {user}'s graphical units: {error}");
+/// The lock on a user's graphical units, held by the session they belong to. Released if this
+/// process dies.
+struct Lock(UnixStream);
+
+impl Lock {
+    fn open(name: &str, user: &UserConfig, names: &[String]) -> Option<Lock> {
+        match manager::request(&user.root, &manager::graphical_request(names)) {
+            Ok(Some((stream, _))) => Some(Lock(stream)),
+            Ok(None) => {
+                warn!(
+                    "could not start {name}'s graphical units: the service manager did not answer"
+                );
                 None
             }
-        };
-        Some(Lock {
-            config,
-            root,
-            user,
-            _file: file,
-            opening,
-        })
-    }
-
-    /// Report a failure to start the units, once. The session goes on without them.
-    fn poll(&mut self) {
-        let Some(child) = self.opening.as_mut() else {
-            return;
-        };
-        if let Ok(Some(status)) = child.try_wait() {
-            self.opening = None;
-            if !status.success() {
-                let code = status_code(status);
-                warn!("starting {}'s graphical units exited {code}", self.user);
+            Err(()) => {
+                warn!("{name}'s graphical units already belong to another session");
+                None
             }
         }
     }
 
-    /// Stop the units, and wait for that.
-    fn close(mut self, config: &Config) {
-        if let Some(mut child) = self.opening.take() {
-            if !matches!(child.try_wait(), Ok(Some(_))) {
-                // TERM, so that it can leave the supervisor's state in order
-                let _ = Command::new(&config.kill)
-                    .arg("-TERM")
-                    .arg(child.id().to_string())
-                    .status();
-                reap_within_grace(&mut child, "the start of the graphical units");
-            }
+    /// Have the units stopped, and wait for that: the manager closes its end when they are.
+    fn close(mut self) {
+        let _ = self.0.shutdown(Shutdown::Write);
+        let _ = self.0.set_read_timeout(Some(POLL * MANAGER_GRACE));
+        if !matches!(self.0.read(&mut [0]), Ok(0)) {
+            warn!("the graphical units did not stop in time");
         }
-
-        let (out, err) = output();
-        match command(&self.config.close).stdout(out).stderr(err).spawn() {
-            Ok(mut child) => reap_within_grace(&mut child, "the stop of the graphical units"),
-            Err(error) => warn!("could not stop {}'s graphical units: {error}", self.user),
-        }
-        let _ = fs::remove_file(self.root.join("graphical.env"));
     }
 }
 
-/// Write the variables in `names` that are set, as a file a shell can source. Only the user may
-/// read it, as with a process's environment.
-fn write_display(path: &Path, names: &[String]) -> io::Result<()> {
-    // removed first, so that the mode is that of a new file
-    let _ = fs::remove_file(path);
-    let mut file = File::options()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)?;
-
-    let mut text = Vec::new();
-    for name in names.iter().filter(|name| is_name(name)) {
-        if let Some(value) = env::var_os(name) {
-            text.extend_from_slice(format!("export {name}=").as_bytes());
-            text.extend_from_slice(&quoted(value.as_bytes()));
-            text.push(b'\n');
-        }
+/// Tell the bus the variables in `names` that are set, for what it starts from now on: it was
+/// running before the session was.
+fn tell_bus(config: &Config, names: &[String]) {
+    let set: Vec<&String> = names
+        .iter()
+        .filter(|name| name.as_str() != "DBUS_SESSION_BUS_ADDRESS")
+        .filter(|name| env::var_os(name).is_some())
+        .collect();
+    if let (Some(argv), Some(_), false) = (
+        &config.bus_environment,
+        env::var_os("DBUS_SESSION_BUS_ADDRESS"),
+        set.is_empty(),
+    ) {
+        let (out, err) = output();
+        let _ = command(argv).args(set).stdout(out).stderr(err).status();
     }
-    file.write_all(&text)
 }
 
 /// A value as one single-quoted shell word.
@@ -642,41 +636,13 @@ fn quoted(value: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Wait for the payload, polling so a failed supervisor is reported when it fails.
-fn await_payload(
-    config: &Config,
-    payload: &mut Child,
-    supervisor: Option<&mut Child>,
-    mut lock: Option<&mut Lock>,
-    user: &str,
-) -> i32 {
+/// Wait for the payload, passing signals on.
+fn await_payload(config: &Config, payload: &mut Child) -> i32 {
     let mut asked = None;
-    let mut supervisor = supervisor;
-    let mut reported = false;
-
     loop {
         if let Ok(Some(status)) = payload.try_wait() {
             return status_code(status);
         }
-
-        if let Some(child) = supervisor.as_deref_mut() {
-            if let Ok(Some(status)) = child.try_wait() {
-                if !reported {
-                    reported = true;
-                    let code = status_code(status);
-                    if code != 0 {
-                        warn!("the supervisor for {user} exited {code}");
-                    }
-                }
-                // reaped; the session continues without a tree
-                supervisor = None;
-            }
-        }
-
-        if let Some(lock) = lock.as_deref_mut() {
-            lock.poll();
-        }
-
         forward_signals(config, payload, &mut asked);
         sleep(POLL);
     }
@@ -684,8 +650,12 @@ fn await_payload(
 
 /// Wait for a child asked to stop, killing it after the grace period.
 fn reap_within_grace(child: &mut Child, what: &str) {
+    reap_within(child, STOP_GRACE, what);
+}
+
+fn reap_within(child: &mut Child, grace: u32, what: &str) {
     let mut waited = 0u32;
-    while waited < STOP_GRACE {
+    while waited < grace {
         if let Ok(Some(_)) = child.try_wait() {
             return;
         }
@@ -701,7 +671,7 @@ fn reap_within_grace(child: &mut Child, what: &str) {
 /// stop the supervisor, by whichever means the implementation named, and make sure it is gone.
 fn stop_supervisor(config: &Config, user: &UserConfig, name: &str, child: &mut Child) {
     if let Ok(Some(_)) = child.try_wait() {
-        // already gone, and already reported by `await_payload` if it mattered
+        // already gone, and already reported if it mattered
         return;
     }
 
@@ -738,6 +708,15 @@ fn session_cgroup(config: &Config) -> Option<PathBuf> {
         return None;
     }
     Some(PathBuf::from(format!("/sys/fs/cgroup{path}")))
+}
+
+/// The session this process is in, relative to /sys/fs/cgroup, or None outside one that is laid
+/// out.
+fn session_path() -> Option<String> {
+    let own = fs::read_to_string("/proc/self/cgroup").ok()?;
+    let own = own.lines().find_map(|line| line.strip_prefix("0::"))?;
+    let session = own.strip_suffix("/session")?;
+    (!session.is_empty()).then(|| session.to_string())
 }
 
 /// Every pid in the cgroup at `dir` and below it.
@@ -794,18 +773,20 @@ fn start_logger(argv: &[String], name: &str) -> io::Result<(PipeWriter, Child)> 
 
 /// Start the session bus, unless the session already has one.
 ///
-/// The socket is `unix:dir=` in the runtime directory, so two sessions of one user do not
-/// collide. Children learn the address by inheritance.
-fn start_bus(argv: &[String]) -> Option<Child> {
+/// It listens at `path`, as `kind`: the manager's at a fixed one (`unix:path=`), and one for a
+/// session without a manager at one of its choice in a directory (`unix:dir=`), so that two
+/// sessions do not collide. Children learn the address by inheritance.
+fn start_bus(argv: &[String], kind: &str, path: &Path) -> Option<Child> {
     if env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some() {
         return None;
     }
 
     let mut daemon = command(argv);
     daemon.arg("--nofork").arg("--print-address");
-    if let Some(dir) = env::var_os("XDG_RUNTIME_DIR") {
-        let mut address = OsString::from("--address=unix:dir=");
-        address.push(dir);
+    if !path.as_os_str().is_empty() {
+        let mut address = OsString::from("--address=");
+        address.push(kind);
+        address.push(path);
         daemon.arg(address);
     }
 
@@ -851,47 +832,116 @@ fn stop_bus(config: &Config, child: &mut Child) {
     reap_within_grace(child, "the session bus");
 }
 
-/// The end of every session: stop the tree, then the bus, let the logger drain, exit with the
-/// payload's status.
-fn finish(
-    config: &Config,
-    tree: Option<(&UserConfig, &str, &mut Child)>,
-    bus: Option<&mut Child>,
-    logger: Option<&mut Child>,
-    status: i32,
-) -> ! {
-    if let Some((user, name, child)) = tree {
-        stop_supervisor(config, user, name, child);
+/// Close this process's end of the logger's pipe and give the logger a moment to finish. It ends
+/// when the last writer closes. Bounded: a bus-activated process may still hold the pipe. Not
+/// killed after: it finishes on its own once that process ends.
+fn drain_logger(child: &mut Child) {
+    if let Ok(mut log) = LOG.lock() {
+        log.take();
     }
 
-    if let Some(child) = bus {
-        stop_bus(config, child);
+    let mut waited = 0u32;
+    while !matches!(child.try_wait(), Ok(Some(_))) && waited < DRAIN_GRACE {
+        sleep(POLL);
+        waited += 1;
     }
+}
 
-    if let Some(child) = logger {
-        // the logger ends when the last writer closes. Bounded: a bus-activated process may
-        // still hold the pipe. Not killed after: it finishes on its own once that process ends.
-        if let Ok(mut log) = LOG.lock() {
-            log.take();
+/// what a session has started, to be stopped with it
+struct Session<'a> {
+    config: &'a Config,
+    /// counts as the session for the user's manager
+    joined: Option<UnixStream>,
+    /// the manager, if it is this session's
+    manager: Option<Child>,
+    /// the bus, if there is no manager to have one
+    bus: Option<Child>,
+    logger: Option<Child>,
+}
+
+impl Session<'_> {
+    /// The end of every session: leave the manager, stop what is this session's, let the logger
+    /// drain, and exit with the payload's status.
+    fn end(mut self, status: i32) -> ! {
+        drop(self.joined.take());
+
+        if let Some(child) = self.manager.as_mut() {
+            let _ = Command::new(&self.config.kill)
+                .arg("-TERM")
+                .arg(child.id().to_string())
+                .status();
+            reap_within(child, MANAGER_GRACE, "the service manager");
         }
 
-        let mut waited = 0u32;
-        while !matches!(child.try_wait(), Ok(Some(_))) && waited < DRAIN_GRACE {
-            sleep(POLL);
-            waited += 1;
+        if let Some(child) = self.bus.as_mut() {
+            stop_bus(self.config, child);
         }
-    }
 
-    // nothing of the session outlives it, the logger included once it has had its time
-    if let Some(session) = SESSION.lock().ok().and_then(|s| s.clone()) {
-        clear_session(config, &session);
-    }
+        if let Some(child) = self.logger.as_mut() {
+            drain_logger(child);
+        }
 
+        // nothing of the session outlives it, the logger included once it has had its time
+        if let Some(session) = SESSION.lock().ok().and_then(|s| s.clone()) {
+            clear_session(self.config, &session);
+        }
+
+        std::process::exit(status);
+    }
+}
+
+/// The parts of a login that are not its payload; see modules/providers/services/login.nix.
+/// Returns when the arguments name none.
+fn other_parts() {
+    let args: Vec<String> = env::args_os()
+        .skip(1)
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let dir = Path::new(CONFIG_DIR);
+
+    let status = match args[..] {
+        // the user's service manager, as the user
+        ["--manager", user, ref rest @ ..] => {
+            let option = |name: &str| {
+                let at = rest.iter().position(|arg| *arg == name)?;
+                rest.get(at + 1).copied()
+            };
+            let linger = option("--linger").and_then(|n| n.parse().ok()).unwrap_or(0);
+            match Config::load(dir) {
+                Ok(config) => manager::run(&config, user, linger, option("--log")),
+                Err(error) => {
+                    warn!("could not read {CONFIG_DIR}: {error}");
+                    1
+                }
+            }
+        }
+        // whether that is up
+        ["--attach", user] => {
+            i32::from(!manager::root(dir, user).is_some_and(|root| manager::attach(&root)))
+        }
+        // a session of the user's ended
+        ["--wake", user] => {
+            i32::from(!manager::root(dir, user).is_some_and(|root| manager::wake(&root)))
+        }
+        // as root
+        ["--broker", user, uid] => match uid.parse() {
+            Ok(uid) => broker::run(user, uid),
+            Err(_) => usage("--broker needs a uid"),
+        },
+        // move a process of this user's to another of their cgroups, through the broker
+        ["--enter", pid, cgroup] => match (current_user(), pid.parse()) {
+            (Some(user), Ok(pid)) => i32::from(!broker::enter(&user, pid, cgroup)),
+            _ => 1,
+        },
+        _ => return,
+    };
     std::process::exit(status);
 }
 
 fn main() {
     catch_signals();
+    other_parts();
     let args = parse_args();
 
     let config = match Config::load(Path::new(CONFIG_DIR)) {
@@ -909,7 +959,7 @@ fn main() {
     }
 
     // before anything else starts, so this program's own warnings go to the log too
-    let mut logger = match (&args.log, user.and_then(|user| user.log.as_deref())) {
+    let logger = match (&args.log, user.and_then(|user| user.log.as_deref())) {
         (Some(name), Some(argv)) => match start_logger(argv, name) {
             Ok((writer, child)) => {
                 if let Ok(mut log) = LOG.lock() {
@@ -937,30 +987,37 @@ fn main() {
         }
     }
 
-    let mut bus = config.bus.as_deref().and_then(start_bus);
-
-    // held until this process ends
-    let (_supervising, shared) = user.map_or((None, false), |user| supervise(&user.root));
-
-    // before the payload, which may use what the login units provide
-    let mut supervisor = user.filter(|_| !shared).and_then(|user| {
-        let (out, err) = output();
-        match command(&user.supervisor).stdout(out).stderr(err).spawn() {
-            Ok(child) => Some(child),
-            Err(error) => {
-                warn!("could not start the supervisor for {}: {error}", args.user);
-                None
-            }
-        }
-    });
-
-    // ends the session, whatever of it has started
-    let mut end = |supervisor: &mut Option<Child>, bus: &mut Option<Child>, status: i32| -> ! {
-        let tree = user
-            .zip(supervisor.as_mut())
-            .map(|(user, child)| (user, args.user.as_str(), child));
-        finish(&config, tree, bus.as_mut(), logger.as_mut(), status)
+    let (joined, own) = match user {
+        Some(user) => join_manager(&args.user, user),
+        None => (None, None),
     };
+    let bus = match (&joined, &config.bus) {
+        (None, Some(argv)) => {
+            let dir = env::var_os("XDG_RUNTIME_DIR").unwrap_or_default();
+            start_bus(argv, "unix:dir=", Path::new(&dir))
+        }
+        _ => None,
+    };
+    let session = Session {
+        config: &config,
+        joined,
+        manager: own,
+        bus,
+        logger,
+    };
+
+    let mut names: Vec<String> = DISPLAY_VARIABLES
+        .iter()
+        .map(|name| name.to_string())
+        .collect();
+    if let Some(user) = user {
+        names.extend(user.variables.keys().cloned());
+    }
+
+    // before the payload, which may have the bus start things before there is a display
+    if session.joined.is_some() {
+        tell_bus(&config, &names);
+    }
 
     let payload_argv0 = args.payload[0].to_string_lossy().into_owned();
     let (out, err) = output();
@@ -973,41 +1030,31 @@ fn main() {
         Ok(child) => child,
         Err(error) => {
             warn!("could not run {payload_argv0}: {error}");
-            end(&mut supervisor, &mut bus, 1);
+            session.end(1);
         }
     };
-
-    let mut names: Vec<String> = DISPLAY_VARIABLES
-        .iter()
-        .map(|name| name.to_string())
-        .collect();
-    if let Some(user) = user {
-        names.extend(user.variables.keys().cloned());
-    }
 
     if let Some(probe) = &args.session_env {
         match await_session(&config, probe, &mut payload, &payload_argv0) {
             Ok(exported) => names.extend(exported),
-            Err(status) => end(&mut supervisor, &mut bus, status),
+            Err(status) => session.end(status),
         }
     }
 
     // after readiness, so the units get what `--session-env` printed
-    let mut lock = user
-        .filter(|_| (supervisor.is_some() || shared) && has_display())
-        .and_then(|user| Lock::open(user.graphical.as_ref()?, &user.root, &args.user, &names));
+    let lock = user
+        .filter(|_| session.joined.is_some() && has_display())
+        .and_then(|user| {
+            let lock = Lock::open(&args.user, user, &names)?;
+            tell_bus(&config, &names);
+            Some(lock)
+        });
 
-    let status = await_payload(
-        &config,
-        &mut payload,
-        supervisor.as_mut(),
-        lock.as_mut(),
-        &args.user,
-    );
+    let status = await_payload(&config, &mut payload);
 
     // the session is over
     if let Some(lock) = lock {
-        lock.close(&config);
+        lock.close();
     }
-    end(&mut supervisor, &mut bus, status);
+    session.end(status);
 }

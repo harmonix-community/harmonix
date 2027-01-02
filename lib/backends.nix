@@ -115,19 +115,21 @@
   # where a user's service tree keeps its state
   userRoot = user: "/run/user-services/${user}";
 
-  # A oneshot per user in `users` that creates their userRoot as root at boot and gives it to
-  # them. `what` names the directory in the unit's description.
+  # `<this> <user>`, as root: creates their userRoot and gives it to them
+  userRootSetup = hlib.shell.write "user-services-dir" ''
+    ${lib.getExe' pkgs.busybox "mkdir"} -p ${hlib.backends.userRoot "\"$1\""}
+    ${lib.getExe' pkgs.busybox "chown"} "$1" ${hlib.backends.userRoot "\"$1\""}
+  '';
+
+  # A oneshot per user in `users` that does that at boot.
   userRootUnits =
-    what: users:
+    users:
     lib.mapAttrs' (
       user: _:
       lib.nameValuePair "user-services-dir--${user}" {
-        description = "${what} for ${user}";
+        description = "service directory for ${user}";
         requires = [ "tmpfiles-setup" ];
-        type.oneshot.command = hlib.shell.write "user-services-dir-${user}" ''
-          ${lib.getExe' pkgs.busybox "mkdir"} -p ${hlib.backends.userRoot user}
-          ${lib.getExe' pkgs.busybox "chown"} ${user} ${hlib.backends.userRoot user}
-        '';
+        type.oneshot.command = "${hlib.backends.userRootSetup} ${user}";
       }
     ) users;
 

@@ -29,10 +29,6 @@ in
   config = lib.mkMerge [
     {
       providers.services.user.implementations.harmonix-rc = rc.userImplementationFor cfg.user.trees;
-
-      providers.services.units = hlib.backends.userRootUnits "service directory" (
-        cfg.user.usersOf "harmonix-rc"
-      );
     }
 
     (lib.mkIf (cfg.backend == "harmonix-rc") {

@@ -6,7 +6,7 @@
 # units it requires, runs the command, and writes a latch in /run/perp-latch once ready.
 # Oneshots use perp's flag.once. Output goes to the unit's logger through rc.log.
 #
-# A user's tree is the same, under /run/user-services/<user>, with perpd started by the session.
+# A user's tree is the same, under /run/user-services/<user>, with perpd started by the user's manager.
 #
 # No notify/s6 or pidfile readiness, no start/stop timeouts.
 {
@@ -81,8 +81,8 @@ let
       fingerprintOf = name: name;
     };
 
-  # What a session runs. A lock, so a second session for the user starts nothing; then a fresh
-  # copy of the tree and no latches from the last session. perpd stops every service on TERM.
+  # What a user's manager runs. A lock, so a second one starts nothing; then a fresh
+  # copy of the tree and no latches from the last run. perpd stops every service on TERM.
   userSupervisor =
     user:
     let
@@ -197,10 +197,6 @@ in
         ctl = userCtl;
         status = user: (userTree user).status;
       };
-
-      providers.services.units = hlib.backends.userRootUnits "service directory" (
-        cfg.user.usersOf "perp"
-      );
     }
 
     (lib.mkIf (cfg.backend == "perp") {

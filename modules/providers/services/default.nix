@@ -653,6 +653,7 @@ in
     ./switch.nix
     ./tmpfiles.nix
     ./users.nix
+    ./login.nix
     (import ./initrd.nix { inherit unitsTypeFor; })
     ./initrd-host.nix
   ];

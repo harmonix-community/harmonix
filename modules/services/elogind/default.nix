@@ -103,6 +103,12 @@ in
       hlib.emulation.sessionCgroups && config.providers.session.backend == "elogind"
     ) (lib.mkDefault "yes");
 
+    # The runtime directory goes with the user's last session, or this long after. Their service
+    # manager needs it while it waits for another session, and then to stop their units.
+    services.elogind.settings.Login.UserStopDelaySec = lib.mkIf (
+      config.providers.services.user.pam != "" && config.providers.session.backend == "elogind"
+    ) (lib.mkDefault "${toString (config.providers.services.user.stopDelay + 10)}s");
+
     services.dbus.enable = true;
     services.dbus.packages = [ cfg.package ];
     providers.devices.rules.packages = [ cfg.package ];

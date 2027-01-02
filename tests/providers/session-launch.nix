@@ -94,7 +94,7 @@
           # a first attempt at this asserted, and which would have made the teardown subtest below
           # pass against a launcher that never exited.
 
-          # said once, not once per poll: `await_payload` latches the report.
+          # said once, not once per poll.
           count = machine.succeed(
               "grep -c 'the supervisor for alice exited' /run/session-launch.log"
           ).strip()
@@ -112,10 +112,9 @@
           # line of its own, which is not here.
           machine.fail("grep -q 'did not stop' /run/session-launch.log")
 
-      with subtest("a session gets a bus of its own, and it goes with the session"):
-          # what `dbus-run-session` used to be wrapped around every session for. The address is
-          # in the runtime directory under a name the daemon chose, not at a fixed path, and the
-          # payload learns it by inheriting it - which is the only way anything does.
+      with subtest("a session gets the bus of its manager, and its own manager ends with it"):
+          # No PAM here, so no manager: the launcher starts one for this session. Its bus is at
+          # the path libraries look at when they are not told an address.
           machine.succeed("install -d -o 3001 -g 100 -m 700 /run/user/3001")
           machine.succeed(
               "setpriv --reuid=3001 --regid=100 --clear-groups "
@@ -126,7 +125,7 @@
           )
 
           machine.wait_until_succeeds(
-              "grep -q '^unix:path=/run/user/3001/dbus-' /tmp/bus-address", timeout=30
+              "grep -q '^unix:path=/run/user/3001/bus' /tmp/bus-address", timeout=30
           )
           machine.succeed("pgrep -u alice -x dbus-daemon")
 

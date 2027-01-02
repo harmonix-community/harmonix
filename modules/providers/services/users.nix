@@ -1,11 +1,11 @@
-# Per-user service trees, and how a login session starts one.
+# Per-user service trees.
 #
-# Each user's units run under that user's own supervisor. The session starts it and stops it,
-# so the units inherit the session's environment.
+# Each user's units run under that user's own supervisor, which their service manager starts at
+# their first login and stops after their last logout; see login.nix.
 #
 # A user's graphical units are behind a lock: their supervisor knows them but leaves them down.
-# The session opens it once it has a display, and closes it before the supervisor stops. Only a
-# user with graphical units, on a machine with a graphical session, has one.
+# A session has the manager open it once it has a display, and close it when it ends. Only a user
+# with graphical units, on a machine with a graphical session, has one.
 {
   config,
   options,
@@ -58,7 +58,7 @@ let
 
   graphical = config.providers.graphical.enable;
 
-  # where the launcher writes the display's variables, for the graphical units
+  # where the manager writes the display's variables, for the graphical units
   displayEnv = user: "${hlib.backends.userRoot user}/graphical.env";
 
   # A graphical unit that reads the display's variables when it starts: its supervisor was
@@ -115,8 +115,9 @@ let
   #
   #   kill                      coreutils' kill, used to send a stop signal
   #   bus                       the session bus daemon, when dbus is enabled
+  #   bus-environment           sets the environment of what the bus starts, by variable name
   #   users/<name>/supervisor   `supervisor.command` for that user
-  #   users/<name>/root         the user's directory, for the locks and the display's variables
+  #   users/<name>/root         the user's directory, for the manager's socket and the display's variables
   #   users/<name>/stop-signal  signal that stops it; see `supervisor.stopSignal`
   #   users/<name>/stop         `supervisor.stop`, if the implementation has one
   #   users/<name>/graphical/   the lock on the user's graphical units, if they have any:
@@ -157,6 +158,11 @@ let
           "--session"
         ]
       } $out/bus
+      cp ${
+        argvFile "session-bus-environment" [
+          "${config.services.dbus.package}/bin/dbus-update-activation-environment"
+        ]
+      } $out/bus-environment
     ''
     + lib.concatMapStrings (
       user:
@@ -267,8 +273,8 @@ in
       type = lib.types.nullOr (lib.types.enum [ ]);
       default = null;
       description = ''
-        The implementation supervising users' units, or null for none. Each user's session
-        starts its own instance. A user follows it unless
+        The implementation supervising users' units, or null for none. Each user has their own
+        instance, from their first login to their last logout. A user follows it unless
         {option}`providers.services.users.<name>.backend` says otherwise.
 
         It may differ from {option}`providers.services.backend`. Only implementations that can
@@ -292,8 +298,7 @@ in
               Given a username, the argv of that user's supervisor. Executed directly, without a
               shell.
 
-              Run by {option}`providers.services.user.sessionLauncher` as the user, inside the
-              session. It must stay in the foreground.
+              Run by the user's service manager, as the user. It must stay in the foreground.
             '';
           };
 
@@ -302,10 +307,10 @@ in
             default = "TERM";
             example = "HUP";
             description = ''
-              Signal the launcher sends the supervisor when the session ends. runit needs `HUP`:
+              Signal the manager sends the supervisor after the last session ends. runit needs `HUP`:
               on `TERM`, `runsvdir` exits and leaves its services running.
 
-              The launcher sends SIGKILL if the process is still running five seconds later.
+              The manager sends SIGKILL if the process is still running five seconds later.
             '';
           };
 
@@ -313,11 +318,11 @@ in
             type = with lib.types; nullOr (functionTo (listOf str));
             default = null;
             description = ''
-              Given a username, a command that stops that user's supervisor. Run as the user when
-              the session ends, instead of sending {option}`supervisor.stopSignal`.
+              Given a username, a command that stops that user's supervisor. Run as the user after
+              the last session ends, instead of sending {option}`supervisor.stopSignal`.
 
-              Needed when the launcher's child is not the supervisor itself, as with systemd. The
-              launcher still sends SIGKILL to its child after five seconds.
+              Needed when the manager's child is not the supervisor itself, as with systemd. The
+              manager still sends SIGKILL to its child after five seconds.
             '';
           };
 
@@ -325,7 +330,7 @@ in
             type = with lib.types; functionTo (listOf str);
             description = ''
               Given a username, a command that starts that user's graphical units, which their
-              supervisor leaves down. Run as the user once the session has a display. It waits for
+              supervisor leaves down. Run as the user once a session has a display. It waits for
               the supervisor to be up, and may return before the units are ready. It fails if
               units could not be started.
 
@@ -411,21 +416,23 @@ in
 
         In order, it:
 
-        1. starts a session bus, if {option}`services.dbus.enable` is set and there is none;
-        2. starts the user's supervisor, and with it their login units;
-        3. starts the payload;
-        4. runs `--session-env` until it succeeds, and exports the `NAME=VALUE` lines it prints;
-        5. if `WAYLAND_DISPLAY` or `DISPLAY` is now set, starts the user's graphical units;
-        6. when the payload exits, stops the graphical units, the supervisor, then the bus.
+        1. joins the user's service manager, which PAM started at login, and with it the session
+           bus and the login units;
+        2. starts the payload;
+        3. runs `--session-env` until it succeeds, and exports the `NAME=VALUE` lines it prints;
+        4. if `WAYLAND_DISPLAY` or `DISPLAY` is now set, starts the user's graphical units;
+        5. when the payload exits, stops the graphical units.
 
-        A user has one supervisor, which the session that started it also stops. Other sessions
-        of theirs share its login units. The graphical units belong to one session at a time, the
-        first with a display.
+        A session that did not go through PAM may find no manager. It starts one, and stops it
+        when it ends.
+
+        A user's sessions share one manager, one bus and the login units. The graphical units
+        belong to one session at a time, the first with a display.
 
         The exit status is the payload's.
 
         - `--user` defaults to the user the launcher runs as.
-        - `--log` pipes the payload's, supervisor's and bus's output to the user's
+        - `--log` pipes the payload's output to the user's
           {option}`providers.services.users.<name>.log.command`, with `%n` set to that name.
           Without one, output is left where it was.
         - `--session-env` is a program run with no arguments, e.g.
@@ -481,7 +488,9 @@ in
     users = lib.mkOption {
       default = { };
       description = ''
-        Per-user service trees. They start and stop with the user's session.
+        Per-user service trees. A user's starts at their first login, at a terminal, over SSH or
+        from a display manager, and stops {option}`providers.services.user.stopDelay` seconds
+        after their last logout.
 
         A user's units are `units.login` or `units.graphical`, under one supervisor. They may
         only require each other: the user's supervisor cannot see system units. A login unit
@@ -519,8 +528,9 @@ in
                 QT_QPA_PLATFORMTHEME = "qt5ct";
               };
               description = ''
-                Environment variables for this user's whole session: the payload, the supervisor,
-                and everything they start. Set before any of them starts.
+                Environment variables for this user's units, and for the sessions the session
+                launcher starts: the payload and everything it starts. A login shell at a terminal
+                or over SSH does not get them.
 
                 Values may reference other variables, as in `environment.d(5)`: `$NAME`,
                 `''${NAME}`, `''${NAME:+text}` and `''${NAME:-text}`. Nothing else is expanded.
@@ -533,8 +543,12 @@ in
               default = { };
               description = ''
                 This user's units that need no display, such as an ssh agent or a sound server.
-                They start with the session, before its payload. See
-                {option}`providers.services.units`.
+                They start at the user's first login, of any kind, and stop after their last
+                logout. See {option}`providers.services.units`.
+
+                They belong to no session in particular. They get the environment PAM set up for
+                the login, and {option}`providers.services.users.<name>.sessionVariables`. A
+                session manager does not count them as part of a session, so neither does polkit.
               '';
             };
 
@@ -568,11 +582,11 @@ in
                 reads stdout and stderr, merged, on its standard input.
 
                 Each of the user's units gets its own, with `%n` replaced with the unit's name. A
-                unit opts out with its `log`. A session started with `--log` gets one too, with
-                `%n` replaced with that name, for the payload's, the supervisor's and the session
-                bus's output.
+                unit opts out with its `log`. The user's service manager gets one as `manager`,
+                for its own output, the supervisor's and the session bus's. A session started with
+                `--log` gets one too, with `%n` replaced with that name.
 
-                `null` leaves output where it was: the user's supervisor's, and the session's in
+                `null` leaves output where it was: the units' on the console, and the session's in
                 the display manager's log.
               '';
             };
@@ -600,6 +614,8 @@ in
     environment.etc = lib.mkIf (cfg.users != { }) {
       "harmonix/session-launch".source = launcherConfig;
     };
+
+    providers.services.units = hlib.backends.userRootUnits cfg.users;
 
     # command substitutions in session variables are kept as literal text
     warnings =
@@ -651,7 +667,7 @@ in
 
           A user's login units may require only each other, and their graphical units both kinds.
           The user's supervisor cannot see system units: anything needed from the system must be
-          running before the session starts.
+          running before the user logs in.
         '';
       }
 
