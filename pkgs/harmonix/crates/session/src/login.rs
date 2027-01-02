@@ -211,7 +211,11 @@ fn start(config: &Config, account: &Account, root: &Path) -> Option<String> {
                     .iter()
                     .map(|arg| arg.replace("%u", &account.name))
                     .collect();
-                crate::command(&argv)
+                let mut command = crate::command(&argv);
+                // the user's, where root must not leave anything: on a terminal, systemctl would
+                // make $XDG_RUNTIME_DIR/systemd, which the user's systemd then cannot write to
+                command.env_remove("XDG_RUNTIME_DIR");
+                command
             }
             None => {
                 let mut command = Command::new(env::current_exe().ok()?);

@@ -85,6 +85,7 @@ let
           (lib.getExe' config.init.systemd.package "systemctl")
           "start"
           "--no-block"
+          "--no-ask-password"
           "user-session@%u.service"
         ]
       } $out/start
