@@ -105,11 +105,10 @@ let
           "${config.services.dbus.package}/bin/dbus-update-activation-environment"
         ]
       } $out/bus-environment
-    ''
-    + lib.optionalString (config.environment.graphicalSessions != { }) ''
       cp ${
         argvFile "session-bus-run" [
-          "${pkgs.dbus}/bin/dbus-run-session"
+          "${config.services.dbus.package}/bin/dbus-run-session"
+          "--dbus-daemon=${config.services.dbus.package}/bin/dbus-daemon"
           "--"
         ]
       } $out/bus-run

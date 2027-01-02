@@ -135,7 +135,7 @@ mod tests {
     fn only_sessions() {
         assert_eq!(session_of("/c1/session"), Some("/c1"));
         assert_eq!(
-            session_of("/user/manager-a/delegated/login/x"),
+            session_of("/user/manager-a/delegated/x"),
             Some("/user/manager-a")
         );
         // the first, so that a user's own `delegated` below it counts for nothing

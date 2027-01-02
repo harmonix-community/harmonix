@@ -1,5 +1,5 @@
 //! A session's cgroup, S: the login is in `S/session`, and `S/delegated` is the user's, where
-//! their units make their own, in `login` and `graphical`.
+//! their units make their own.
 //!
 //! elogind lays its sessions out like that, sessiond only makes S, and without a session manager
 //! harmonix makes it, as user/session-<pid>. A user's service manager gets one of its own, as

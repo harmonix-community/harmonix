@@ -183,7 +183,7 @@ in
 
       if not systemd:
           with subtest("the manager is in no session's cgroup"):
-              assert cgroup_of("agent") == "/user/manager-alice/delegated/login/agent", cgroup_of("agent")
+              assert cgroup_of("agent") == "/user/manager-alice/delegated/agent", cgroup_of("agent")
 
       with subtest("a login at a terminal shares it, and outlives the first"):
           agent = pid_of("agent")
@@ -216,7 +216,7 @@ in
           assert pid_of("agent") == agent, "a graphical session restarted a login unit"
           if not systemd:
               session = machine.succeed("cat /tmp/cg-b").strip().removeprefix("0::").removesuffix("/session")
-              assert cgroup_of("panel") == f"{session}/delegated/graphical/panel", cgroup_of("panel")
+              assert cgroup_of("panel") == f"{session}/delegated/panel", cgroup_of("panel")
           machine.succeed("pkill -u alice -x -f 'sleep 3600'")
           machine.wait_until_fails("pgrep -f '[h]armonix-daemon-panel'", timeout=timedelta(seconds=60))
           machine.succeed("pgrep -u alice -x -f 'sleep 3601'")

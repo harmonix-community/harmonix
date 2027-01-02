@@ -140,10 +140,10 @@ in
           assert pid_of("agent") == agent, "starting the graphical units restarted a login unit"
 
       ${lib.optionalString (!systemd) ''
-        with subtest("login and graphical units are in their own subgroups of the session"):
+        with subtest("login units are in the manager's cgroup, and graphical ones in the session's"):
             for where, unit in [
-                ("manager-alice/delegated/login", "agent"),
-                (r"session-\d+/delegated/graphical", "panel"),
+                ("manager-alice/delegated", "agent"),
+                (r"session-\d+/delegated", "panel"),
             ]:
                 pid = pid_of(unit).split()[0]
                 cgroup = machine.succeed(f"cat /proc/{pid}/cgroup").strip()

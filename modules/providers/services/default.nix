@@ -550,9 +550,9 @@ let
                 example = "maint";
                 description = ''
                   The group from {option}`providers.services.cgroups` this unit's cgroup is
-                  made in, as `<parent>/<unit>`. A user's units go in their session's cgroup
-                  instead, as `<session>/delegated/<login or graphical>/<unit>`, except under systemd, whose user
-                  manager places them.
+                  made in, as `<parent>/<unit>`. A user's units go in `delegated/<unit>` of their
+                  service manager's cgroup or, for graphical ones, of the session with the display,
+                  except under systemd, whose user manager places them.
                 '';
               };
 

@@ -94,14 +94,14 @@
 
       with subtest("each user's units run, as that user"):
           for user in ["alice", "bob"]:
-              machine.wait_until_succeeds(f"test -f /run/svc-test/{user}-agent.user", timeout=90)
+              machine.wait_until_succeeds(f"test -s /run/svc-test/{user}-agent.user", timeout=90)
               assert machine.succeed(f"cat /run/svc-test/{user}-agent.user").strip() == user
 
       with subtest("bob's unit runs in his manager's delegated cgroup"):
           # finit places system units itself but gives sessions nothing; harmonix does that part
           pid = machine.succeed("pgrep -u bob -f 'sleep 100002'").strip()
           cgroup = machine.succeed(f"cat /proc/{pid}/cgroup").strip()
-          assert re.fullmatch("0::/user/manager-bob/delegated/login/bob-agent", cgroup), cgroup
+          assert re.fullmatch("0::/user/manager-bob/delegated/bob-agent", cgroup), cgroup
 
       with subtest("each user's tree is reported through its own implementation"):
           for user in ["alice", "bob"]:

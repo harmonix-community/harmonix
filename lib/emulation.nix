@@ -43,7 +43,7 @@ let
 
   # Shell lines that set $s to this process's session cgroup, relative to /sys/fs/cgroup, or to
   # "" outside one. A session's processes are in <session>/session and its user's units in
-  # <session>/delegated/<group>/<unit>.
+  # <session>/delegated/<unit>.
   #
   # Login units are in the user's manager's cgroup, which is laid out the same. Graphical units are
   # in the session with the display, which the manager names in `session-cgroup`.
@@ -61,8 +61,8 @@ let
     s=''${at:-$s}
   '';
 
-  # sets $cg to the cgroup $1 names: a path relative to /sys/fs/cgroup, or `session:<group>/<unit>`
-  # for a user's unit. Exits outside a session.
+  # sets $cg to the cgroup $1 names: a path relative to /sys/fs/cgroup, or `session:<kind>/<unit>`
+  # for a user's unit, the kind being `login` or `graphical`. Exits outside a session.
   resolve = ''
     case $1 in
       session:*)
@@ -71,7 +71,7 @@ let
           *) ${sessionOf} ;;
         esac
         [ -n "$s" ] || exit 0
-        cg=${root}$s/delegated/''${1#session:}
+        cg=${root}$s/delegated/''${1#session:*/}
         ;;
       *) cg=${root}/$1 ;;
     esac
@@ -114,10 +114,10 @@ let
     exec ${kill} "$1"
   '';
 
-  # A unit's cgroup: relative to /sys/fs/cgroup for a system unit, `session:<group>/<unit>` for a
-  # user's (<session>/delegated/<group>/<unit>, found when it starts), or null when it has none
-  # here. `user` names the user whose tree the unit is in, null for the system's. The group is
-  # `login` or `graphical`, whichever of the user's units it is in.
+  # A unit's cgroup: relative to /sys/fs/cgroup for a system unit, `session:<kind>/<unit>` for a
+  # user's (<session>/delegated/<unit>, found when it starts), or null when it has none here.
+  # `user` names the user whose tree the unit is in, null for the system's. The kind, `login` or
+  # `graphical`, is whichever of the user's units it is in, and says which session.
   cgroupOf =
     {
       user ? null,
@@ -152,9 +152,8 @@ let
         ${if lib.hasPrefix "session:graphical/" path then graphicalSessionOf else sessionOf}
         # moving from <session>/session takes write access to <session>'s cgroup.procs
         if [ -n "$s" ] && [ -w ${root}"$s"/cgroup.procs ]; then
-          cg=${root}$s/delegated/${lib.removePrefix "session:" path}
-          # the group's own cgroup, which passes the session's controllers on to its units
-          ${busybox "mkdir"} -p "''${cg%/*}"
+          cg=${root}$s/delegated/${baseNameOf path}
+          # pass the session's controllers on to its units
           for c in $(${busybox "cat"} "''${cg%/*}/cgroup.controllers"); do
             echo "+$c" > "''${cg%/*}/cgroup.subtree_control" 2>/dev/null
           done

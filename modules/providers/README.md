@@ -80,8 +80,8 @@
   `pam_limits`: it also runs `harmonix-session pam`, which sets the user's `sessionVariables` and starts their
   supervisor, with what those set up. A login without PAM can have the same from `harmonix-session run <user>
   <command>`. Whichever backend, each session's cgroup holds `session`, the login, and `delegated`, the user's, where
-  their graphical units go, in `delegated/graphical`. The supervisor belongs to no session. Its cgroup,
-  `user/manager-<name>`, is laid out the same, with the login units in `delegated/login`:
+  their graphical units go. The supervisor belongs to no session. Its cgroup,
+  `user/manager-<name>`, is laid out the same, with the login units in `delegated`:
 
 ```
   services.elogind.enable = true;      # backend = "elogind"
