@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  modules,
   hlib,
   ...
 }:
@@ -9,7 +10,10 @@ let
   cfg = config.services.fprintd;
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = [
+    ./providers.services.nix
+    modules.polkit
+  ];
 
   options.services.fprintd = {
     enable = lib.mkOption {

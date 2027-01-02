@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  modules,
   hlib,
   ...
 }:
@@ -9,6 +10,8 @@ let
   cfg = config.services.flatpak;
 in
 {
+  imports = [ modules.polkit ];
+
   options.services.flatpak = {
     enable = lib.mkOption {
       type = lib.types.bool;

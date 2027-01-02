@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  modules,
   pkgs,
   hlib,
   ...
@@ -9,7 +10,10 @@ let
   cfg = config.services.power-profiles-daemon;
 in
 {
-  imports = [ ./providers.services.nix ];
+  imports = [
+    ./providers.services.nix
+    modules.polkit
+  ];
 
   options.services.power-profiles-daemon = {
     enable = lib.mkOption {
