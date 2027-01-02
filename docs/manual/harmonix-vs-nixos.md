@@ -29,6 +29,20 @@ In harmonix, defining a service is similar to defining a systemd unit under NixO
 
 Finit cannot supervise a user's services. To run them, set `providers.services.user.backend` to an implementation that can: `dinit`, `harmonix-rc`, `openrc`, `perp`, `runit`, `s6-rc` or `systemd`. It may differ from the system's.
 
+A user's units are split in two. `units.login` start with the session, and `units.graphical` once the compositor is ready, much as NixOS' user units do with `default.target` and `graphical-session.target`:
+
+```nix
+{ lib, pkgs, ... }:
+{
+  providers.services.users.alice.units = {
+    login.mpd.type.service.command = "${lib.getExe pkgs.mpd} --no-daemon";
+    graphical.waybar.type.service.command = lib.getExe pkgs.waybar;
+  };
+}
+```
+
+Sessions are started by the login manager's session entry, so a login on a TTY or over SSH starts neither.
+
 ## Modules
 
 By default, NixOS and all of its modules are automatically imported into the global configuration attribute set. A benefit to this approach is that users do not need to maintain a list of module imports, but this comes at a significant cost to evaluation times. Harmonix opts for a minimal set of defaults, requiring the end user to either maintain their own import list or to configure and enable a configuration profile. As a result, harmonix evaluation times are much faster in comparison to similarly configured NixOS systems.

@@ -101,6 +101,14 @@ let
         "finit"
       ];
     };
+
+    # the login and graphical trees. Only implementations with a user supervisor.
+    user-scopes = {
+      file = ./core/user-scopes.nix;
+      without = [
+        "finit"
+      ];
+    };
   };
 
   # one row of the matrix: the same test file, instantiated once per implementation

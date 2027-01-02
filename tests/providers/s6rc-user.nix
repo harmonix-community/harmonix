@@ -70,7 +70,7 @@
         requires = [ "tmpfiles-setup" ];
       };
 
-      providers.services.users.alice.units = {
+      providers.services.users.alice.units.login = {
         agent = {
           type.service.command = daemon "alice-agent" "123456";
         };
@@ -111,7 +111,7 @@
 
           # the live directory is s6-rc-init's, run beside s6-svscan once its control fifo
           # appeared - so its existence says the two halves of the supervisor met.
-          machine.wait_until_succeeds("test -d /run/user-services/alice/live", timeout=90)
+          machine.wait_until_succeeds("test -d /run/user-services/alice/login/live", timeout=90)
 
       with subtest("her units are running, owned by her"):
           machine.wait_until_succeeds("test -f /run/svc-test/alice-agent.user", timeout=90)
@@ -144,7 +144,7 @@
 
           # and the live directory with it, so the next session starts from nothing rather than
           # finding a database s6-rc-init would refuse to initialise again.
-          machine.fail("test -d /run/user-services/alice/live")
+          machine.fail("test -d /run/user-services/alice/login/live")
 
       machine.shutdown()
     '';

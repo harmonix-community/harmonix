@@ -6,7 +6,8 @@
 # units it requires, runs the command, and writes a latch in /run/perp-latch once ready.
 # Oneshots use perp's flag.once. Output goes to the unit's logger through rc.log.
 #
-# A user's tree is the same, under /run/user-services/<user>, with perpd started by the session.
+# A user's trees are the same, under /run/user-services/<user>/<scope>, each with a perpd started
+# by the session.
 #
 # No notify/s6 or pidfile readiness, no start/stop timeouts.
 {
@@ -60,21 +61,16 @@ let
 
   # ---- a user's tree ----
 
-  inherit (hlib.backends) userRoot;
-
   userTree =
-    user:
-    let
-      u = cfg.users.${user};
-    in
+    tree:
     treeFor {
-      label = "user-${user}";
-      base = "${userRoot user}/perp";
-      control = "${userRoot user}/perp-control";
-      latchDir = "${userRoot user}/latch";
-      inherit (u) units;
-      logCommands = u.log.commands;
-      cgroups = { inherit user; };
+      label = "user-${tree.id}";
+      base = "${tree.root}/perp";
+      control = "${tree.root}/perp-control";
+      latchDir = "${tree.root}/latch";
+      inherit (tree) units;
+      logCommands = tree.log.commands;
+      cgroups = { inherit (tree) user scope; };
       # users' units are not switched
       fingerprintOf = name: name;
     };
@@ -82,20 +78,20 @@ let
   # What a session runs. A lock, so a second session for the user starts nothing; then a fresh
   # copy of the tree and no latches from the last session. perpd stops every service on TERM.
   userSupervisor =
-    user:
+    tree:
     let
-      t = userTree user;
-      root = userRoot user;
+      t = userTree tree;
+      inherit (tree) root;
     in
     toString (
-      hlib.shell.write "perp-user-${user}" ''
+      hlib.shell.write "perp-user-${tree.id}" ''
         set -e
         ${keepPath}
         ${toolsPath}
         mkdir -p ${root}
         exec 9>${root}/lock
         if ! ${lib.getExe' pkgs.busybox "flock"} -n 9; then
-          echo "perp: a tree for ${user} is already running" >&2
+          echo "perp: a tree for ${tree.id} is already running" >&2
           exit 1
         fi
         chmod -R u+w ${root}/perp 2>/dev/null || :
@@ -108,12 +104,12 @@ let
 
   # `<verb> <unit>`, translated to perpctl's up and down
   userCtl =
-    user:
+    tree:
     toString (
-      hlib.shell.write "perp-user-ctl-${user}" ''
+      hlib.shell.write "perp-user-ctl-${tree.id}" ''
         verb="$1"
         shift
-        ctl() { ${bin "perpctl"} -b ${userRoot user}/perp "$@" > /dev/null; }
+        ctl() { ${bin "perpctl"} -b ${tree.root}/perp "$@" > /dev/null; }
         case "$verb" in
           start) ctl u "$@" ;;
           stop) ctl d "$@" ;;
@@ -121,7 +117,7 @@ let
             ctl d "$@"
             ctl u "$@"
             ;;
-          status) exec ${(userTree user).status} ;;
+          status) exec ${(userTree tree).status} ;;
           *)
             echo "perp: unknown verb $verb" >&2
             exit 2
@@ -145,9 +141,9 @@ in
   config = lib.mkMerge [
     {
       providers.services.user.implementations.perp = {
-        supervisor.command = user: [ (userSupervisor user) ];
+        supervisor.command = tree: [ (userSupervisor tree) ];
         ctl = userCtl;
-        status = user: (userTree user).status;
+        status = tree: (userTree tree).status;
       };
 
       providers.services.units = hlib.backends.userRootUnits "service directory" (

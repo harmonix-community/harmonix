@@ -112,11 +112,17 @@
       )
     );
 
-  # where a user's service tree keeps its state
+  # a user's trees, in the order a session starts them; see providers.services.users
+  userScopes = [
+    "login"
+    "graphical"
+  ];
+
+  # where a user's service trees keep their state, each in a directory named for its scope
   userRoot = user: "/run/user-services/${user}";
 
-  # A oneshot per user in `users` that creates their userRoot as root at boot and gives it to
-  # them. `what` names the directory in the unit's description.
+  # A oneshot per user in `users` that creates their userRoot, and each tree's directory in it,
+  # as root at boot and gives them to the user. `what` names them in the unit's description.
   userRootUnits =
     what: users:
     lib.mapAttrs' (
@@ -125,8 +131,13 @@
         description = "${what} for ${user}";
         requires = [ "tmpfiles-setup" ];
         type.oneshot.command = hlib.shell.write "user-services-dir-${user}" ''
-          ${lib.getExe' pkgs.busybox "mkdir"} -p ${hlib.backends.userRoot user}
-          ${lib.getExe' pkgs.busybox "chown"} ${user} ${hlib.backends.userRoot user}
+          root=${hlib.backends.userRoot user}
+          for dir in "$root" ${
+            lib.concatMapStringsSep " " (scope: ''"$root"/${scope}'') hlib.backends.userScopes
+          }; do
+            ${lib.getExe' pkgs.busybox "mkdir"} -p "$dir"
+            ${lib.getExe' pkgs.busybox "chown"} ${user} "$dir"
+          done
         '';
       }
     ) users;

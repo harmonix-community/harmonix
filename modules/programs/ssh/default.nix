@@ -297,7 +297,7 @@ in
       ];
 
       providers.services.users = lib.genAttrs agentUsers (_: {
-        units.ssh-agent = {
+        units.login.ssh-agent = {
           description = "ssh authentication agent";
 
           # the agent needs nothing from the system

@@ -52,7 +52,7 @@ in
           "%n"
         ];
 
-        units = {
+        units.login = {
           agent.type.service.command = chatty "agent";
 
           quiet = {

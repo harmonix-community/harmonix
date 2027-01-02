@@ -49,9 +49,9 @@ let
 
   # ---- the user role ----
   #
-  # Each user's session starts its own dinit instance, with any PID 1.
-  userDir = user: "dinit-user/${user}";
-  socketDir = user: "/run/user-services/${user}";
+  # Each user's session starts a dinit instance per tree, with any PID 1.
+  userDir = tree: "dinit-user/${tree.user}/${tree.scope}";
+  socketOf = tree: "${tree.root}/dinitctl";
 
   # Each unit's state via `dinitctl status`, not list's undocumented glyphs. `sockArgs` picks
   # the system or a user's instance.
@@ -79,24 +79,22 @@ let
       ''
     );
 
-  # A user's unit files, plus a `boot` root that only waits-for them, so one failing unit does
-  # not fail the session.
-  # A user's unit files, plus a `boot` root that only waits-for them, so one failing unit does
-  # not fail the session.
+  # A tree's unit files, plus a `boot` root that only waits-for them, so one failing unit does
+  # not fail the tree.
   userFiles =
-    user: u:
+    tree:
     lib.mapAttrs'
       (
         name: service:
-        lib.nameValuePair "${userDir user}/${name}" {
-          source = unitFile "${user}-${name}.env" name service;
+        lib.nameValuePair "${userDir tree}/${name}" {
+          source = unitFile "${tree.user}-${name}.env" name service;
         }
       )
       (
         dinitLib.servicesFor {
-          inherit (u) units;
-          logCommands = u.log.commands;
-          cgroups = { inherit user; };
+          inherit (tree) units;
+          logCommands = tree.log.commands;
+          cgroups = { inherit (tree) user scope; };
 
           # Keep output in memory (dinit's default discards it). Read with `dinitctl catlog
           # <unit>`. Lasts as long as the session.
@@ -108,7 +106,7 @@ let
         }
       )
     // {
-      "${userDir user}/boot".source = dinitLib.bootFor u.units;
+      "${userDir tree}/boot".source = dinitLib.bootFor tree.units;
     };
 
   # every file in /etc/dinit.d, but `boot` and `default`
@@ -371,22 +369,22 @@ in
     # dinit supervising users' trees, with any PID 1 (including dinit)
     {
       providers.services.user.implementations.dinit = {
-        ctl = user: "${lib.getExe' config.init.dinit.package "dinitctl"} -p ${socketDir user}/dinitctl";
-        status = user: statusScript "dinit-status-${user}" "-p ${socketDir user}/dinitctl";
-        supervisor.command = user: [
+        ctl = tree: "${lib.getExe' config.init.dinit.package "dinitctl"} -p ${socketOf tree}";
+        status = tree: statusScript "dinit-status-${tree.id}" "-p ${socketOf tree}";
+        supervisor.command = tree: [
           "${config.init.dinit.package}/bin/dinit"
           "--user"
           "-d"
-          "/etc/${userDir user}"
+          "/etc/${userDir tree}"
           "-p"
-          "${socketDir user}/dinitctl"
+          (socketOf tree)
           "boot"
         ];
       };
 
-      environment.etc = lib.concatMapAttrs userFiles dinitUsers;
+      environment.etc = lib.mergeAttrsList (map userFiles (cfg.user.treesBy "dinit"));
 
-      # `-d` above gives each user their own directory; dinit's default search path is shared,
+      # `-d` above gives each tree its own directory; dinit's default search path is shared,
       # and also includes the home directory.
       providers.services.units = hlib.backends.userRootUnits "control socket directory" dinitUsers;
     }

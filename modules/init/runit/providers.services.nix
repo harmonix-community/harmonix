@@ -22,10 +22,9 @@ let
   systemScanDir = "/run/runit/service";
   systemLatchDir = "/run/providers-services";
 
-  # a user's directory, created as root at boot (same as the dinit backend)
-  inherit (hlib.backends) userRoot;
-  userScanDir = user: "${userRoot user}/service";
-  userLatchDir = user: "${userRoot user}/latch";
+  # in the tree's directory, created as root at boot (same as the dinit backend)
+  userScanDir = tree: "${tree.root}/service";
+  userLatchDir = tree: "${tree.root}/latch";
 
   serviceDir = serviceTree {
     label = "system";
@@ -61,17 +60,15 @@ let
 
   # ---- the user scope ----
   #
-  # A user's tree runs under its own runsvdir in /run/user-services/<user>.
-  userUnits = u: lib.filterAttrs (_: unit: unit.enable) u.units;
-
+  # Each of a user's trees runs under its own runsvdir in /run/user-services/<user>/<scope>.
   userServiceDir =
-    user: u:
+    tree:
     serviceTree {
-      label = "user-${user}";
-      units = userUnits u;
-      latchDir = userLatchDir user;
-      logCommands = u.log.commands;
-      cgroups = { inherit user; };
+      label = "user-${tree.id}";
+      inherit (tree) units;
+      latchDir = userLatchDir tree;
+      logCommands = tree.log.commands;
+      cgroups = { inherit (tree) user scope; };
     };
 
   # What a session runs: copy the tree to a writable place, then exec runsvdir.
@@ -80,9 +77,9 @@ let
   # user cannot remove the first one's tree. The second runsvdir finds every service locked and
   # does nothing.
   userSupervisor =
-    user: u:
+    tree:
     toString (
-      hlib.shell.write "runit-user-supervisor-${user}" ''
+      hlib.shell.write "runit-user-supervisor-${tree.id}" ''
         set -e
         inherited=''${PATH-}
         export PATH=${
@@ -92,14 +89,14 @@ let
           ]
         }:$PATH
 
-        ${mkdir} -p ${userLatchDir user} ${userScanDir user}
+        ${mkdir} -p ${userLatchDir tree} ${userScanDir tree}
 
         # clear the last session's latches, or units would not wait for their dependencies
-        rm -f ${userLatchDir user}/*.ready
+        rm -f ${userLatchDir tree}/*.ready
 
         # drop services the user no longer has, unless another session's runsv still runs one
-        units=" ${lib.concatStringsSep " " (lib.attrNames (userUnits u))} "
-        for dir in ${userScanDir user}/*/; do
+        units=" ${lib.concatStringsSep " " (lib.attrNames tree.units)} "
+        for dir in ${userScanDir tree}/*/; do
           [ -d "$dir" ] || continue
           case "$units" in
             *" $(basename "$dir") "*) continue ;;
@@ -109,27 +106,27 @@ let
 
         ${lib.concatStringsSep "\n" (
           lib.mapAttrsToList (name: _: ''
-            ${mkdir} -p ${userScanDir user}/${name}
-            cp -fL ${userServiceDir user u}/${name}/run ${userScanDir user}/${name}/run
-            chmod u+w ${userScanDir user}/${name}/run
+            ${mkdir} -p ${userScanDir tree}/${name}
+            cp -fL ${userServiceDir tree}/${name}/run ${userScanDir tree}/${name}/run
+            chmod u+w ${userScanDir tree}/${name}/run
             ${
-              if (u.log.commands.${name} or null) != null then
+              if (tree.log.commands.${name} or null) != null then
                 ''
-                  ${mkdir} -p ${userScanDir user}/${name}/log
-                  cp -fL ${userServiceDir user u}/${name}/log/run ${userScanDir user}/${name}/log/run
-                  chmod u+w ${userScanDir user}/${name}/log/run
+                  ${mkdir} -p ${userScanDir tree}/${name}/log
+                  cp -fL ${userServiceDir tree}/${name}/log/run ${userScanDir tree}/${name}/log/run
+                  chmod u+w ${userScanDir tree}/${name}/log/run
                 ''
               else
                 # a logger left by an earlier generation
-                "rm -rf ${userScanDir user}/${name}/log"
+                "rm -rf ${userScanDir tree}/${name}/log"
             }
-          '') (userUnits u)
+          '') tree.units
         )}
 
         # no `-P`: run scripts already use setsid
         # units inherit this PATH: runit only, which runsvdir needs to exec runsv
         export PATH=${lib.makeBinPath [ pkgs.runit ]}''${inherited:+:$inherited}
-        exec ${pkgs.runit}/bin/runsvdir ${userScanDir user}
+        exec ${pkgs.runit}/bin/runsvdir ${userScanDir tree}
       ''
     );
 
@@ -137,12 +134,12 @@ let
   # runsv, which stops its service.
   userStopSignal = "HUP";
 
-  # `sv <verb> <unit>` with SVDIR set to the user's tree
+  # `sv <verb> <unit>` with SVDIR set to the tree
   userCtl =
-    user:
+    tree:
     toString (
-      hlib.shell.write "runit-user-ctl-${user}" ''
-        export SVDIR=${userScanDir user}
+      hlib.shell.write "runit-user-ctl-${tree.id}" ''
+        export SVDIR=${userScanDir tree}
         exec ${sv} "$@"
       ''
     );
@@ -162,10 +159,10 @@ in
   config = lib.mkMerge [
     {
       providers.services.user.implementations.runit = {
-        supervisor.command = user: [ (userSupervisor user cfg.users.${user}) ];
+        supervisor.command = tree: [ (userSupervisor tree) ];
         supervisor.stopSignal = userStopSignal;
         ctl = userCtl;
-        status = user: statusScript "user-${user}" (userScanDir user);
+        status = tree: statusScript "user-${tree.id}" (userScanDir tree);
       };
 
       providers.services.units = hlib.backends.userRootUnits "service directory" (

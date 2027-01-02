@@ -41,7 +41,7 @@ let
       units,
       logCommands,
       fingerprintOf,
-      # the scope hlib.emulation places units in (`{ }` for the system, `{ user = name; }` for a
+      # the scope hlib.emulation places units in (`{ }` for the system, `{ user, scope }` for a
       # user's tree), or null for none
       cgroups ? null,
     }:

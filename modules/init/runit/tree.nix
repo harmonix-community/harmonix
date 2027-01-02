@@ -40,7 +40,7 @@ let
     else
       "${chpst} -u ${unit.user}${lib.optionalString (unit.group != null) ":${unit.group}"} ";
 
-  # `cgroups`: the scope hlib.emulation places units in (`{ }` for the system, `{ user = name; }`
+  # `cgroups`: the scope hlib.emulation places units in (`{ }` for the system, `{ user, scope }`
   # for a user's tree), or null for none
   runScript =
     cgroups: latchDir: name: unit:

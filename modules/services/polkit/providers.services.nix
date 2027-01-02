@@ -10,11 +10,11 @@ let
   cfg = config.services.polkit;
 in
 {
-  # the agent, in every user's tree, as a submodule extension: listing the users would recurse
+  # the agent, in every user's graphical tree, as a submodule extension: listing the users would recurse
   options.providers.services.users = lib.mkOption {
     type = lib.types.attrsOf (
       lib.types.submodule {
-        config.units.polkit-agent = lib.mkIf (cfg.enable && cfg.agent.enable) {
+        config.units.graphical.polkit-agent = lib.mkIf (cfg.enable && cfg.agent.enable) {
           description = "polkit authentication agent";
           type.service.command = cfg.agent.command;
         };

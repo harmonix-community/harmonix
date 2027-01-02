@@ -55,9 +55,10 @@
         requires = [ "tmpfiles-setup" ];
       };
 
-      providers.services.users.alice.units.alice-agent.type.service.command =
+      providers.services.users.alice.units.login.alice-agent.type.service.command =
         daemon "alice-agent" "100001";
-      providers.services.users.bob.units.bob-agent.type.service.command = daemon "bob-agent" "100002";
+      providers.services.users.bob.units.login.bob-agent.type.service.command =
+        daemon "bob-agent" "100002";
     };
 
   testScript =
@@ -73,7 +74,7 @@
       machine.wait_for_console_text("entering runlevel 2")
 
       with subtest("each user's tree is written for their own supervisor"):
-          machine.succeed("test -e /etc/dinit-user/alice/alice-agent")
+          machine.succeed("test -e /etc/dinit-user/alice/login/alice-agent")
           machine.fail("test -e /etc/dinit-user/bob")
 
       machine.succeed("install -d -o 3001 -g 100 -m 700 /home/alice")
@@ -104,7 +105,7 @@
           # finit places system units itself but gives sessions nothing; harmonix does that part
           pid = machine.succeed("pgrep -u bob -f 'sleep 100002'").strip()
           cgroup = machine.succeed(f"cat /proc/{pid}/cgroup").strip()
-          assert re.fullmatch(r"0::/user/session-\d+/delegated/bob-agent", cgroup), cgroup
+          assert re.fullmatch(r"0::/user/session-\d+/delegated/login/bob-agent", cgroup), cgroup
 
       with subtest("each user's tree is reported through its own implementation"):
           for user in ["alice", "bob"]:

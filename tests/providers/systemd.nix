@@ -55,11 +55,11 @@
 
       providers.services.user.backend = "systemd";
 
-      providers.services.users.alice.units.agent = {
+      providers.services.users.alice.units.login.agent = {
         type.service.command = userDaemon "agent";
       };
 
-      providers.services.users.alice.units.disabled = {
+      providers.services.users.alice.units.login.disabled = {
         enable = false;
         type.service.command = userDaemon "disabled";
       };

@@ -36,7 +36,7 @@ in
       };
 
       # two, one requiring the other, so the tree has an edge to take down
-      providers.services.users.alice.units = {
+      providers.services.users.alice.units.login = {
         agent.type.service.command = coreLib.daemon "agent";
 
         helper = {

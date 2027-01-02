@@ -8,6 +8,8 @@
   standardOutput,
   # a user's tree, whose units the manager places in its own slices
   userTree ? false,
+  # a unit whose stop stops every unit rendered, or null
+  partOf ? null,
 }:
 let
   inherit (hlib.units)
@@ -60,6 +62,8 @@ let
         "Requires=${lib.concatStringsSep " " deps}"
         "After=${lib.concatStringsSep " " deps}"
       ]
+
+      ++ lib.optional (partOf != null) "PartOf=${partOf}"
 
       # Restart forever, like the other backends. Belongs in [Unit]; in [Service] it is ignored.
       ++ lib.optional (kindOf unit == "service") "StartLimitIntervalSec=0"

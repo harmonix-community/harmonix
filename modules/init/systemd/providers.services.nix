@@ -36,11 +36,15 @@ let
   # A user's manager cannot open root's outputs, such as /dev/kmsg, so its units inherit the
   # manager's own, which pid 1 opened.
   renderUserUnit =
+    tree:
     (import ./tree.nix {
       inherit pkgs lib hlib;
       standardOutput = "inherit";
       userTree = true;
-    }).renderUnit;
+      partOf = if tree.scope == "graphical" then graphicalTarget else null;
+    }).renderUnit
+      tree.units
+      tree.log.commands;
 
   bootSide = hlib.shutdown.bootSideOf cfg.units;
 
@@ -272,7 +276,7 @@ let
         while read -r unit _load active sub _rest; do
           # skip this backend's internal units
           case "$unit" in
-            ${rootTarget} | ${latchService} | ${managerUnit}*) continue ;;
+            ${rootTarget} | ${graphicalTarget} | ${latchService} | ${managerUnit}*) continue ;;
           esac
 
           name=''${unit#${prefix}}
@@ -397,34 +401,106 @@ let
     (managerFor user)
   ];
 
-  userUnits =
-    user: u:
-    lib.mapAttrs' (
-      name: unit: lib.nameValuePair (unitOf name unit) (renderUserUnit u.units u.log.commands name unit)
-    ) (lib.filterAttrs (_: unit: unit.enable) u.units)
-    // {
-      ${rootTarget} = rootText;
-    };
+  # ---- the graphical tree ----
+  #
+  # A user has one `systemd --user`, so their graphical tree is a target in it, started when the
+  # session has a display.
+  graphicalTarget = "${prefix}graphical.target";
+
+  targetOf = tree: if tree.scope == "graphical" then graphicalTarget else rootTarget;
+
+  graphicalText = ''
+    [Unit]
+    Description=harmonix graphical session
+  '';
+
+  # What of the session's environment the graphical units get. The manager is a system unit, so
+  # it inherits nothing from the session.
+  displayVariables = [
+    "WAYLAND_DISPLAY"
+    "DISPLAY"
+  ];
+
+  graphicalVariables =
+    user:
+    lib.unique (
+      displayVariables
+      ++ [
+        "XAUTHORITY"
+        "DBUS_SESSION_BUS_ADDRESS"
+        "XDG_CURRENT_DESKTOP"
+        "XDG_SESSION_DESKTOP"
+        "XDG_SESSION_TYPE"
+        "XDG_SESSION_ID"
+      ]
+      ++ lib.attrNames cfg.users.${user}.sessionVariables
+    );
+
+  # Starts the target, then holds until TERM, and stops it. Not `systemctl start --wait`: that
+  # talks to the manager over the session bus, which it is not on, rather than its own socket.
+  graphicalSupervisor =
+    tree:
+    userScript "systemd-user-graphical" tree.user ''
+      # the login tree's supervisor is starting the manager
+      until ${systemctl} --user show-environment >/dev/null 2>&1; do
+        ${lib.getExe' pkgs.busybox "sleep"} 0.1
+      done
+
+      # the units by name too: systemctl waits only for the units it is given
+      stop() {
+        ${systemctl} --user stop ${graphicalTarget} ${lib.escapeShellArgs (lib.mapAttrsToList unitOf tree.units)}
+        ${systemctl} --user unset-environment ${lib.concatStringsSep " " displayVariables}
+        kill $! 2>/dev/null
+        exit 0
+      }
+      trap stop TERM
+
+      set --
+      ${lib.concatMapStrings (name: ''
+        [ -z "''${${name}+set}" ] || set -- "$@" ${name}
+      '') (graphicalVariables tree.user)}
+      ${systemctl} --user import-environment "$@" || exit 1
+      ${systemctl} --user start ${graphicalTarget} || exit 1
+
+      while :; do
+        ${lib.getExe' pkgs.busybox "sleep"} infinity &
+        wait $!
+      done
+    '';
 
   userUnitDir =
-    user: u:
+    user:
     let
-      units = userUnits user u;
+      trees = cfg.user.treesOf user;
+      unitsIn =
+        tree:
+        lib.mapAttrs' (
+          name: unit: lib.nameValuePair (unitOf name unit) (renderUserUnit tree name unit)
+        ) tree.units;
     in
     pkgs.runCommandLocal "harmonix-systemd-units-${user}" { } ''
-      mkdir -p $out "$out/${rootTarget}.wants"
+      mkdir -p $out "$out/${rootTarget}.wants" "$out/${graphicalTarget}.wants"
 
       ${lib.concatStrings (
-        lib.mapAttrsToList (
-          file: text: "ln -s ${pkgs.writeText "harmonix-user-unit-${user}-${file}" text} $out/${file}\n"
-        ) units
+        lib.mapAttrsToList
+          (file: text: "ln -s ${pkgs.writeText "harmonix-user-unit-${user}-${file}" text} $out/${file}\n")
+          (
+            lib.mergeAttrsList (map unitsIn trees)
+            // {
+              ${rootTarget} = rootText;
+              ${graphicalTarget} = graphicalText;
+            }
+          )
       )}
 
       ln -s ${rootTarget} $out/default.target
 
-      ${lib.concatMapStrings (u': ''
-        ln -s ../${u'} "$out/${rootTarget}.wants/${u'}"
-      '') (lib.filter (u': u' != rootTarget) (lib.attrNames units))}
+      ${lib.concatMapStrings (
+        tree:
+        lib.concatMapStrings (file: ''
+          ln -s ../${file} "$out/${targetOf tree}.wants/${file}"
+        '') (lib.attrNames (unitsIn tree))
+      ) trees}
     '';
 
   # systemctl and inspection tools only. The full package's udevadm, loginctl and
@@ -560,7 +636,7 @@ in
           printf '%s\n' "$listed" |
             while read -r unit _rest; do
               case "$unit" in
-                ${rootTarget} | ${latchService} | ${managerUnit}*) continue ;;
+                ${rootTarget} | ${graphicalTarget} | ${latchService} | ${managerUnit}*) continue ;;
               esac
 
               name=''${unit#${prefix}}
@@ -678,8 +754,8 @@ in
         });
       '';
 
-      environment.etc = lib.concatMapAttrs (user: u: {
-        "${userDir user}".source = userUnitDir user u;
+      environment.etc = lib.concatMapAttrs (user: _: {
+        "${userDir user}".source = userUnitDir user;
       }) systemdUsers;
 
       environment.systemPackages = [
@@ -706,15 +782,17 @@ in
 
     {
       providers.services.user.implementations.systemd = {
-        # see managerStart
-        supervisor.command = managerStart;
-        supervisor.stop = managerStop;
+        # the login tree is the manager, and the graphical tree a target in it
+        supervisor.command =
+          tree:
+          if tree.scope == "graphical" then [ "${graphicalSupervisor tree}" ] else managerStart tree.user;
+        supervisor.stop = tree: if tree.scope == "graphical" then null else managerStop tree.user;
 
         # maps the configuration's unit name to systemd's
         ctl =
-          user:
+          tree:
           toString (
-            userScript "systemd-user-ctl" user ''
+            userScript "systemd-user-ctl" tree.user ''
               ${loaded "--user"}
 
               unit=$(loaded_file "$2")
@@ -723,11 +801,18 @@ in
             ''
           );
 
+        # the manager lists every unit it has, so each tree's are picked out
         status =
-          user:
+          tree:
           toString (
-            userScript "systemd-user-status" user ''
-              exec ${stateScript "systemd-user-state" "--user"}
+            userScript "systemd-user-status-${tree.scope}" tree.user ''
+              ${stateScript "systemd-user-state" "--user"} | while IFS= read -r line; do
+                case "''${line%%[[:space:]]*}" in
+                  ${lib.concatStringsSep " | " (map lib.escapeShellArg (lib.attrNames tree.units ++ [ "" ]))})
+                    printf '%s\n' "$line"
+                    ;;
+                esac
+              done
             ''
           );
       };

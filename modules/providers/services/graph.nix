@@ -98,13 +98,15 @@ let
   roots = lib.attrNames (lib.filterAttrs (_: isRoot) enabled);
   firstDown = lib.attrNames (lib.filterAttrs (_: isFirstDown) enabled);
 
-  # A user's tree as a separate subgraph, with no edges to the system's. Ids are prefixed per
-  # user, since two users may have units with the same name.
+  userTrees = lib.concatMap cfg.user.treesOf (lib.attrNames cfg.users);
+
+  # Each of a user's trees as a separate subgraph, with no edges to the others. Ids are prefixed
+  # per tree, since two users may have units with the same name.
   userTree =
-    user: u:
+    tree:
     let
-      units = lib.filterAttrs (_: v: v.enable) u.units;
-      prefix = idOf "s_" user + "_";
+      inherit (tree) units;
+      prefix = idOf "s_" tree.id + "_";
       nid = idOf prefix;
 
       # the tree's entry point. `g_` keeps it apart from a unit named `session`.
@@ -112,9 +114,9 @@ let
       treeRoots = lib.attrNames (lib.filterAttrs (_: isRoot) units);
     in
     [
-      "  subgraph ${prefix}tree[\"${user} · ${toString (lib.length (lib.attrNames units))} units\"]"
+      "  subgraph ${prefix}tree[\"${tree.user} · ${tree.scope} · ${toString (lib.length (lib.attrNames units))} units\"]"
       "    direction LR"
-      "    ${sessionId}((session)):::entry"
+      "    ${sessionId}((${if tree.scope == "graphical" then "display" else "session"})):::entry"
     ]
     ++ lib.mapAttrsToList (
       name: unit: "    ${shapeFor (kindOf unit) (nid name) ''"${name}<br/>${kindOf unit}"''}"
@@ -152,11 +154,11 @@ let
     ++ map (e: "  ${unitId e.from} --> ${unitId e.to}") (reducedEdges enabled)
     ++ [ "" ]
 
-    ++ lib.concatLists (lib.mapAttrsToList userTree cfg.users)
+    ++ lib.concatMap userTree userTrees
     ++ [ "" ]
 
     # Invisible links, a layout hint only. Without them user trees overlap the system graph.
-    ++ map (user: "  ${idOf "s_" user}_g_session ~~~ ${startId}") (lib.attrNames cfg.users)
+    ++ map (tree: "  ${idOf "s_" tree.id}_g_session ~~~ ${startId}") userTrees
     ++ [ "" ]
   );
 in

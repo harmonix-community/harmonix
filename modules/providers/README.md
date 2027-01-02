@@ -41,6 +41,17 @@
   use, `devices-settled` whichever device manager - and `providers.services.lib.present` keeps the names this machine
   has, so a unit can name one without failing where there is none.
 
+  A user's units are in two trees, each a graph of its own. `login` starts with the session, before its payload, and
+  `graphical` once the compositor is ready, with its `WAYLAND_DISPLAY`. They stop with the session and the compositor.
+  A unit cannot require one in the other tree:
+
+```
+  providers.services.users.alice.units = {
+    login.ssh-agent.type.service.command = "${pkgs.openssh}/bin/ssh-agent -D -a /run/user/1000/ssh-agent";
+    graphical.waybar.type.service.command = lib.getExe pkgs.waybar;
+  };
+```
+
 - `providers.privileges` - a high level abstraction over `sudo` (`sudo-rs`, `doas`, `please`, etc...), for example:
 
 ```
@@ -63,7 +74,8 @@
 
 - `providers.session` - the session manager (`elogind`, `sessiond`, or `none`, harmonix's own), chosen by enabling its
   module. Login services put `providers.session.pam` in their PAM session stack. Whichever backend, each session's
-  cgroup holds `session`, the login, and `delegated`, the user's, where their units go:
+  cgroup holds `session`, the login, and `delegated`, the user's, where their units go, in `delegated/login` and
+  `delegated/graphical`:
 
 ```
   services.elogind.enable = true;      # backend = "elogind"
