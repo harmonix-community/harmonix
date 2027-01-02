@@ -34,7 +34,6 @@
     environment.systemPackages = with pkgs; [
       acl
       attr
-      findutils
       getent
       getconf
       less
@@ -42,12 +41,8 @@
       ncurses
       procps
       su
-      time
       util-linux
-      which
-
-      gawk
-      gnugrep
+      busybox
     ];
 
     environment.pathsToLink = [
