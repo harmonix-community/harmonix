@@ -15,7 +15,7 @@ in
     example = lib.literalExpression "pkgs.busybox";
     description = ''
       The core utilities on the system PATH, such as `pkgs.coreutils`, `uutils`, `busybox` or
-      `toybox`. harmonix's own scripts use busybox whatever this is.
+      `toybox`.
     '';
   };
 
