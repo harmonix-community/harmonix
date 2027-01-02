@@ -170,12 +170,6 @@ let
           ]
         }:$PATH
 
-        exec 9>${userRoot user}/lock
-        if ! flock -n 9; then
-          echo "openrc: ${user}'s services already run in another session" >&2
-          exit 1
-        fi
-
         # outside a login session there may be no runtime directory
         export XDG_RUNTIME_DIR=''${XDG_RUNTIME_DIR:-${userRoot user}}
         # the user's own home, not whatever HOME the manager was started with

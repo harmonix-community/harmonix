@@ -220,10 +220,8 @@
       # alpha and beta are put back. A session needs polkit to start her manager at all, so
       # from there this subtest fails for a reason that has nothing to do with it.
       with subtest("a user's tree is started by her session, and not before"):
-          # the directory half of $XDG_RUNTIME_DIR. It needs root, so it is boot work rather
-          # than something the session can do for itself.
-          machine.wait_until_succeeds("test -d /run/user/3001", timeout=90)
-          assert machine.succeed("stat -c %U /run/user/3001").strip() == "alice"
+          # what the session manager does at login
+          machine.succeed("install -d -o 3001 -g 100 -m 700 /run/user/3001")
 
           # her manager is a system unit, because only pid 1 can make the cgroup it needs - but
           # one nothing wants, so it stays stopped until a session asks for it. A manager
@@ -232,12 +230,10 @@
           machine.fail("systemctl is-active harmonix-user-manager@alice.service")
           machine.fail("test -e /run/user/3001/agent.user")
 
-          # what greetd does: the launcher, as her, with the session as its payload. No
-          # --session-env, there being no compositor here to wait for.
           machine.succeed(
-              "setpriv --reuid=3001 --regid=100 --clear-groups "
+              "harmonix-session run alice "
               "${nodes.machine.config.providers.services.user.sessionLauncher} "
-              "--user alice -- sleep infinity >/run/session-launch.log 2>&1 &"
+              "-- sleep infinity >/run/session-launch.log 2>&1 &"
           )
 
           # the launcher reports what it could not do on stderr and nowhere else, so it is kept
@@ -269,13 +265,6 @@
           # stop it as one that had gone away
           machine.succeed("/run/current-system/bin/switch-to-configuration test")
           machine.succeed("systemctl is-active harmonix-user-manager@alice.service")
-
-      # Ending the session is deliberately not asserted here. Stopping a manager is the one
-      # part of the user role this backend cannot express through the contract as it stands -
-      # `user.implementations.systemd.supervisor` has only `command`, and the launcher stops a supervisor by
-      # signalling the process it spawned, which a unit pid 1 owns is not. What stands in for
-      # it is a shell shim, and that shim is what a `supervisor.stop` option would delete. The
-      # teardown assertion belongs with that change rather than pinning the shim in place.
 
       with subtest("stopping a unit the way a switch does not take its dependents down"):
           # the one place `Requires=` diverges from the contract: an *explicit* stop does

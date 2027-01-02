@@ -1,12 +1,13 @@
-# A user's service manager, from their first login to some seconds after their last logout.
+# A user's login, and their service manager from their first login to some seconds after their last
+# logout. `harmonix-session` (pkgs/harmonix/crates/session) does all of it.
 #
-# PAM runs `hook` for every login that opens a session: at a terminal, over SSH or from a display
-# manager. It notes the session and makes sure the user's manager is up before the login goes on.
-# The manager (pkgs/harmonix/crates/session-launch, manager.rs) owns the user's session bus and
-# supervisor, and ends itself once no session is left.
+# PAM runs it for every login that opens a session: at a terminal, over SSH or from a display
+# manager. At the start it lays out the session's cgroup, notes the session, sets the user's
+# variables and makes sure their manager is up before the login goes on. At the end it clears up
+# and tells the manager, which ends itself once no session is left.
 #
-# It belongs to no session, so it has a cgroup of its own: user/manager-<name>, laid out as a
-# session's, and removed with everything in it when the manager ends.
+# The manager belongs to no session, so it has a cgroup of its own: user/manager-<name>, laid out
+# as a session's, and removed with everything in it when the manager ends.
 {
   config,
   pkgs,
@@ -17,125 +18,134 @@
 let
   cfg = config.providers.services;
 
-  session = config.providers.session.implementations.${config.providers.session.backend};
-
-  busybox = lib.getExe' pkgs.busybox;
-  launcher = cfg.user.sessionLauncher;
+  inherit (config.providers.session) backend;
   systemd = cfg.backend == "systemd";
+
+  package = hlib.packages.harmonix.harmonix-session;
+  session = lib.getExe package;
 
   # the users who have something to start
   users = lib.filter (user: cfg.user.implementationOf user != null) (lib.attrNames cfg.users);
 
-  # the STATE of manager.rs: for each user, `sessions`, a file per session named after the process
-  # that opened it, `env`, the last login's environment, and `broker`
-  state = "/run/harmonix-user-sessions";
+  # STATE in lib.rs
+  state = "/run/harmonix-sessions";
 
-  # Runs a user's manager and what it needs root for, until it ends. As root, outside any session.
-  runManager = hlib.shell.write "harmonix-user-manager" ''
-    user=$1
-    dir=${state}/$user
-
-    # one at a time, to the end of the cleanup below. Not for what this starts: closed in each.
-    exec 9> "$dir/lock"
-    ${busybox "flock"} -n 9 || exit 0
-
-    . "$dir/env"
-    IFS=: read -r _ _ uid gid _ HOME SHELL <<EOF
-    $(${busybox "grep"} "^$user:" /etc/passwd)
-    EOF
-    export HOME SHELL USER="$user" LOGNAME="$user"
-
-    ${hlib.emulation.managerCgroup.enter}
-    ${lib.optionalString (session.holdRuntimeDir != null) ''${session.holdRuntimeDir} "$uid" 1 9>&-''}
-
-    broker=
-    ${lib.optionalString hlib.emulation.sessionCgroups ''
-      ${launcher} --broker "$user" "$uid" 9>&- &
-      broker=$!
-    ''}
-    ${lib.getExe' pkgs.util-linux "setpriv"} --reuid "$uid" --regid "$gid" --init-groups -- \
-      ${launcher} --manager "$user" --linger ${toString cfg.user.stopDelay} --log manager 9>&- &
-    manager=$!
-
-    trap 'kill -TERM $manager' TERM INT HUP
-    while kill -0 $manager 2>/dev/null; do
-      wait $manager
-    done
-
-    [ -z "$broker" ] || kill -KILL $broker
-    ${busybox "rm"} -f "$dir/broker"
-    ${hlib.emulation.managerCgroup.leave}
-    ${lib.optionalString (session.holdRuntimeDir != null) ''${session.holdRuntimeDir} "$uid" -1 9>&-''}
-    exit 0
-  '';
-
-  start =
-    if systemd then
-      # a process of a login's would be stopped with the unit the login is in
-      ''${lib.getExe' config.init.systemd.package "systemctl"} start --no-block "user-session@$user.service"''
+  # how login.rs is to treat sessions' cgroups, or null for not at all
+  cgroups =
+    if hlib.emulation.sessionCgroups then
+      config.providers.session.implementations.${backend}.cgroup
+    else if systemd && backend != "none" then
+      "found"
     else
-      ''${busybox "env"} -i ${busybox "setsid"} ${runManager} "$user" </dev/null >"$out" 2>&1 &'';
+      null;
 
-  # The manager's start and the session's count, from PAM: pam_exec, as root, its parent the
-  # process that opens and closes the session.
-  hook = hlib.shell.write "harmonix-user-session" ''
-    umask 022
-    user=$PAM_USER
-    case $user in
-      ${lib.concatMapStringsSep " | " lib.escapeShellArg users}) ;;
-      *) exit 0 ;;
-    esac
-    dir=${state}/$user
+  # One argument per line, unquoted. An argument cannot contain a newline.
+  argvFile = name: argv: pkgs.writeText name (lib.concatStringsSep "\n" argv);
 
-    case $PAM_TYPE in
-      open_session)
-        ${busybox "mkdir"} -p "$dir/sessions"
-        : > "$dir/sessions/$PPID"
-        # made at boot too, which an early login does not wait for
-        ${hlib.backends.userRootSetup} "$user"
+  # NAME=VALUE, one per line
+  settingsFile =
+    name: settings:
+    pkgs.writeText name (
+      lib.concatStringsSep "\n" (lib.mapAttrsToList (key: value: "${key}=${toString value}") settings)
+    );
 
-        # What the user's units get, as the login services set it up, without what is only true of
-        # this session.
-        (
-          unset DISPLAY WAYLAND_DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS \
-            XDG_CURRENT_DESKTOP XDG_SEAT XDG_VTNR \
-            SSH_CONNECTION SSH_CLIENT SSH_TTY SSH_AUTH_INFO_0 \
-            XDG_SESSION_ID XDG_SESSION_TYPE XDG_SESSION_CLASS XDG_SESSION_DESKTOP \
-            PAM_USER PAM_RUSER PAM_RHOST PAM_SERVICE PAM_TTY PAM_TYPE
-          umask 077
-          export -p > "$dir/env.$PPID"
-          ${busybox "mv"} -f "$dir/env.$PPID" "$dir/env"
-        )
-
-        # where a unit without a logger writes, as the system's do
-        out=/dev/console
-        { : > "$out"; } 2>/dev/null || out=/dev/null
-
-        # the login waits for the manager, but not for ever: one that is stopping has to finish
-        # before the next starts
-        deadline=$(($(${busybox "date"} +%s) + 15))
-        until ${launcher} --attach "$user"; do
-          if [ "$(${busybox "date"} +%s)" -ge "$deadline" ]; then
-            echo "harmonix: the service manager for $user did not come up" > "$out"
-            break
-          fi
-          ${start}
-          ${busybox "sleep"} 0.2
-        done
-        ;;
-      close_session)
-        ${busybox "rm"} -f "$dir/sessions/$PPID"
-        # the manager then sees the session is gone
-        ${launcher} --wake "$user"
-        ;;
-    esac
-    exit 0
-  '';
-
-  # a login's own programs find the bus by this
-  busEnvironment = pkgs.writeText "harmonix-session-bus.conf" ''
-    DBUS_SESSION_BUS_ADDRESS OVERRIDE=unix:path=''${XDG_RUNTIME_DIR}/bus
-  '';
+  # /etc/harmonix/session, one value per file:
+  #
+  #   kill                      used to send a supervisor its stop signal, by name
+  #   setpriv                   runs the manager as its user
+  #   stop-delay                `stopDelay`
+  #   start                     starts a user's manager, `%u` being their name. Without it,
+  #                             harmonix-session forks the manager itself.
+  #   cgroups                   what is done to a session's cgroup; see cgroup.rs
+  #   cgroup-settings           the `user` group's settings, for sessions that are not in it
+  #   unit-groups               top-level cgroups that hold units, not sessions, one per line
+  #   rundir-count              there when pam_rundir has the runtime directory
+  #   bus                       the session bus daemon, when dbus is enabled
+  #   bus-environment           sets the environment of what the bus starts, by variable name
+  #   bus-run                   runs a command with a bus of its own
+  #   users/<name>/supervisor   `supervisor.command` for that user
+  #   users/<name>/root         the user's directory, for the manager's socket and the display's variables
+  #   users/<name>/stop-signal  signal that stops it; see `supervisor.stopSignal`
+  #   users/<name>/stop         `supervisor.stop`, if the implementation has one
+  #   users/<name>/graphical/   the lock on the user's graphical units, if they have any:
+  #     open, close             `graphical.open` and `graphical.close` for that user
+  #   users/<name>/variables    the user's `sessionVariables`
+  #   users/<name>/log          the user's `log.command`, if any
+  sessionConfig = pkgs.runCommandLocal "harmonix-session-config" { } (
+    ''
+      mkdir -p $out/users
+      printf '%s' ${lib.getExe' pkgs.busybox "kill"} > $out/kill
+      printf '%s' ${lib.getExe' pkgs.util-linux "setpriv"} > $out/setpriv
+      printf '%s' ${toString cfg.user.stopDelay} > $out/stop-delay
+      printf '%s\n' ${lib.escapeShellArgs hlib.emulation.unitGroups} > $out/unit-groups
+    ''
+    + lib.optionalString systemd ''
+      # a process of a login's would be stopped with the unit the login is in
+      cp ${
+        argvFile "start" [
+          (lib.getExe' config.init.systemd.package "systemctl")
+          "start"
+          "--no-block"
+          "user-session@%u.service"
+        ]
+      } $out/start
+    ''
+    + lib.optionalString (cgroups != null) ''
+      printf '%s' ${cgroups} > $out/cgroups
+      cp ${settingsFile "cgroup-settings" (cfg.cgroups.user or { })} $out/cgroup-settings
+    ''
+    + lib.optionalString (backend == "none") ''
+      touch $out/rundir-count
+    ''
+    + lib.optionalString config.services.dbus.enable ''
+      cp ${
+        argvFile "session-bus" [
+          "${config.services.dbus.package}/bin/dbus-daemon"
+          "--session"
+        ]
+      } $out/bus
+      cp ${
+        argvFile "session-bus-environment" [
+          "${config.services.dbus.package}/bin/dbus-update-activation-environment"
+        ]
+      } $out/bus-environment
+    ''
+    + lib.optionalString (config.environment.graphicalSessions != { }) ''
+      cp ${
+        argvFile "session-bus-run" [
+          "${pkgs.dbus}/bin/dbus-run-session"
+          "--"
+        ]
+      } $out/bus-run
+    ''
+    + lib.concatMapStrings (
+      user:
+      let
+        u = cfg.users.${user};
+        impl = cfg.user.implementationOf user;
+      in
+      ''
+        mkdir -p $out/users/${user}
+        cp ${argvFile "supervisor-${user}" (impl.supervisor.command user)} $out/users/${user}/supervisor
+        printf '%s' ${hlib.backends.userRoot user} > $out/users/${user}/root
+        printf '%s' ${lib.escapeShellArg impl.supervisor.stopSignal} > $out/users/${user}/stop-signal
+      ''
+      + lib.optionalString (impl.supervisor.stop != null) ''
+        cp ${argvFile "supervisor-stop-${user}" (impl.supervisor.stop user)} $out/users/${user}/stop
+      ''
+      + lib.optionalString (cfg.user.trees.${user}.graphical != [ ]) ''
+        mkdir $out/users/${user}/graphical
+        cp ${argvFile "graphical-open-${user}" (impl.graphical.open user)} $out/users/${user}/graphical/open
+        cp ${argvFile "graphical-close-${user}" (impl.graphical.close user)} $out/users/${user}/graphical/close
+      ''
+      + lib.optionalString (u.sessionVariables != { }) ''
+        cp ${settingsFile "session-variables-${user}" u.sessionVariables} $out/users/${user}/variables
+      ''
+      + lib.optionalString (u.log.command != null) ''
+        cp ${argvFile "log-${user}" u.log.command} $out/users/${user}/log
+      ''
+    ) users
+  );
 in
 {
   options.providers.services.user = {
@@ -153,26 +163,36 @@ in
       '';
     };
 
-    runManager = lib.mkOption {
-      type = lib.types.package;
+    session = lib.mkOption {
+      type = lib.types.str;
       internal = true;
       readOnly = true;
-      default = runManager;
-      description = "Given a username, runs their service manager until it ends. As root.";
+      default = session;
+      description = "`harmonix-session`, for implementations.";
     };
 
     pam = lib.mkOption {
       type = lib.types.lines;
       internal = true;
       readOnly = true;
-      default = lib.optionalString (users != [ ]) (
-        lib.optionalString config.services.dbus.enable ''
-          session [success=ignore default=1] pam_succeed_if.so quiet user in ${lib.concatStringsSep ":" users}
-          session optional pam_env.so conffile=${busEnvironment} readenv=0
-        ''
-        + "session optional pam_exec.so quiet ${hook}"
+      # pam_exec cannot set variables, so harmonix-session writes them down for pam_env
+      default = lib.optionalString (cgroups != null || users != [ ]) (
+        lib.concatStringsSep "\n" (
+          [ "session optional pam_exec.so quiet ${session} pam" ]
+          ++ lib.concatMap (user: [
+            "session [success=ignore default=1] pam_succeed_if.so quiet user = ${user}"
+            "session optional pam_env.so conffile=/dev/null readenv=1 envfile=${state}/${user}/variables"
+          ]) users
+        )
       );
-      description = "The PAM session lines that start and count for users' service managers.";
+      description = "The PAM session lines that start and end a login.";
     };
+  };
+
+  config = {
+    environment.etc."harmonix/session".source = sessionConfig;
+
+    # for logins that do not go through PAM: `harmonix-session run <user> <command>...`, as root
+    environment.systemPackages = [ package ];
   };
 }

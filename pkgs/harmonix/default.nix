@@ -55,6 +55,6 @@ in
   harmonix-initrd = crate "initrd" { };
   harmonix-power = crate "power" { };
   harmonix-rc = crate "rc" { };
-  harmonix-session-launch = crate "session-launch" { };
+  harmonix-session = crate "session" { doCheck = true; };
   harmonix-wait = crate "wait" { };
 }

@@ -56,7 +56,7 @@ let
     ) cfg.users
   );
 
-  graphical = config.providers.graphical.enable;
+  graphical = config.environment.graphicalSessions != { };
 
   # where the manager writes the display's variables, for the graphical units
   displayEnv = user: "${hlib.backends.userRoot user}/graphical.env";
@@ -110,22 +110,10 @@ let
       graphical = lib.attrNames (lib.filterAttrs (_: unit: unit.enable) behindLock);
     };
 
-  # The launcher (pkgs/harmonix/crates/session-launch) reads its configuration from
-  # /etc/harmonix/session-launch, one value per file:
-  #
-  #   kill                      coreutils' kill, used to send a stop signal
-  #   bus                       the session bus daemon, when dbus is enabled
-  #   bus-environment           sets the environment of what the bus starts, by variable name
-  #   users/<name>/supervisor   `supervisor.command` for that user
-  #   users/<name>/root         the user's directory, for the manager's socket and the display's variables
-  #   users/<name>/stop-signal  signal that stops it; see `supervisor.stopSignal`
-  #   users/<name>/stop         `supervisor.stop`, if the implementation has one
-  #   users/<name>/graphical/   the lock on the user's graphical units, if they have any:
-  #     open, close             `graphical.open` and `graphical.close` for that user
-  #   users/<name>/variables    the user's `sessionVariables`, one NAME=VALUE per line
-  #   users/<name>/log          the user's `log.command`, if any
-  #   unit-groups               top-level cgroups that hold units, not sessions, one per line
-  launcherPackage = hlib.packages.harmonix.harmonix-session-launch;
+  # A bare executable path, so it can be used directly as a command.
+  sessionLauncher = pkgs.runCommandLocal "harmonix-graphical-session" { } ''
+    ln -s ${lib.getExe' hlib.packages.harmonix.harmonix-session "harmonix-graphical-session"} $out
+  '';
 
   implementationOf = cfg.user.implementationOf;
 
@@ -134,105 +122,16 @@ let
     lib.filterAttrs (user: _: implementationOf user == null) cfg.users
   );
 
-  # One NAME=VALUE per line. The launcher expands variable references, not commands.
-  variablesFile =
-    vars:
-    pkgs.writeText "session-variables" (
-      lib.concatStringsSep "\n" (lib.mapAttrsToList (name: value: "${name}=${value}") vars)
-    );
-
-  # One argument per line, unquoted. An argument cannot contain a newline.
-  argvFile = name: argv: pkgs.writeText name (lib.concatStringsSep "\n" argv);
-
-  launcherConfig = pkgs.runCommandLocal "session-launch-config" { } (
-    ''
-      mkdir -p $out/users
-      printf '%s' ${lib.getExe' pkgs.busybox "kill"} > $out/kill
-      printf '%s\n' ${lib.escapeShellArgs hlib.emulation.unitGroups} > $out/unit-groups
-    ''
-    # The session bus. The launcher adds the remaining flags.
-    + lib.optionalString config.services.dbus.enable ''
-      cp ${
-        argvFile "session-bus" [
-          "${config.services.dbus.package}/bin/dbus-daemon"
-          "--session"
-        ]
-      } $out/bus
-      cp ${
-        argvFile "session-bus-environment" [
-          "${config.services.dbus.package}/bin/dbus-update-activation-environment"
-        ]
-      } $out/bus-environment
-    ''
-    + lib.concatMapStrings (
-      user:
-      let
-        u = cfg.users.${user};
-        impl = implementationOf user;
-      in
-      ''
-        mkdir -p $out/users/${user}
-      ''
-      + lib.optionalString (impl != null) ''
-        cp ${argvFile "supervisor-${user}" (impl.supervisor.command user)} $out/users/${user}/supervisor
-        printf '%s' ${hlib.backends.userRoot user} > $out/users/${user}/root
-        printf '%s' ${lib.escapeShellArg impl.supervisor.stopSignal} > $out/users/${user}/stop-signal
-      ''
-      + lib.optionalString (impl != null && impl.supervisor.stop != null) ''
-        cp ${argvFile "supervisor-stop-${user}" (impl.supervisor.stop user)} $out/users/${user}/stop
-      ''
-      + lib.optionalString (impl != null && cfg.user.trees.${user}.graphical != [ ]) ''
-        mkdir $out/users/${user}/graphical
-        cp ${argvFile "graphical-open-${user}" (impl.graphical.open user)} $out/users/${user}/graphical/open
-        cp ${argvFile "graphical-close-${user}" (impl.graphical.close user)} $out/users/${user}/graphical/close
-      ''
-      + lib.optionalString (u.sessionVariables != { }) ''
-        cp ${variablesFile u.sessionVariables} $out/users/${user}/variables
-      ''
-      + lib.optionalString (u.log.command != null) ''
-        cp ${argvFile "log-${user}" u.log.command} $out/users/${user}/log
-      ''
-    ) (lib.attrNames cfg.users)
-  );
-
-  # A bare executable path, so it can be used directly as a command.
-  launcher = pkgs.runCommandLocal "session-launch" { } ''
-    ln -s ${lib.getExe launcherPackage} $out
-  '';
-
-  # Finds the compositor's `wayland-N` socket. Compositors pick the first free N, so it is
-  # looked up, and its absence means the compositor is not ready. `*.*` skips the lock files.
-  # Takes the first in glob order, which is wrong if the user has two graphical sessions.
-  waylandSessionEnv = hlib.shell.write "wayland-session-env" ''
-    [ -n "''${XDG_RUNTIME_DIR:-}" ] || exit 1
-
-    socket=
-    for s in "$XDG_RUNTIME_DIR"/wayland-*; do
-      case ''${s##*/} in
-        *.*) continue ;;
-      esac
-      [ -e "$s" ] || continue
-      socket=''${s##*/}
-      break
-    done
-
-    [ -n "$socket" ] || exit 1
-
-    echo "WAYLAND_DISPLAY=$socket"
-  '';
-
-  # A session entry's `Exec=`: through the launcher when user trees exist, otherwise
-  # `dbus-run-session`.
+  # A session entry's `Exec=`.
   sessionCommand =
     {
       payload,
       desktopNames,
       type ? "wayland",
-      sessionEnv ? null,
       log ? null,
     }:
     let
-      # Before the launcher, so the payload and the user's supervisor both inherit them.
+      # Before the launcher, so the payload and the user's graphical units both get them.
       # Unquoted: `Exec=` only knows double quotes, and escapeShellArgs would single-quote
       # these for their `=`. Safe while the names are plain words, which is checked.
       plain = s: builtins.match "[A-Za-z0-9_-]+" s != null;
@@ -241,30 +140,17 @@ let
           "sessionCommand: desktopNames and type must be non-empty words of letters, digits, `-` and `_`"
           "${pkgs.busybox}/bin/env XDG_CURRENT_DESKTOP=${lib.concatStringsSep ":" desktopNames} XDG_SESSION_DESKTOP=${lib.head desktopNames} XDG_SESSION_TYPE=${type} ";
     in
-    if cfg.users != { } then
-      env
-      + lib.escapeShellArgs (
-        [ "${launcher}" ]
-        ++ lib.optionals (log != null) [
-          "--log"
-          log
-        ]
-        ++ lib.optionals (sessionEnv != null) [
-          "--session-env"
-          "${sessionEnv}"
-        ]
-        ++ [ "--" ]
-        ++ payload
-      )
-    else
-      env
-      + lib.escapeShellArgs (
-        [
-          "${pkgs.dbus}/bin/dbus-run-session"
-          "--"
-        ]
-        ++ payload
-      );
+    env
+    + lib.escapeShellArgs (
+      [ "${cfg.user.sessionLauncher}" ]
+      ++ lib.optional (type == "wayland") "--wayland"
+      ++ lib.optionals (log != null) [
+        "--log"
+        log
+      ]
+      ++ [ "--" ]
+      ++ payload
+    );
 in
 {
   options.providers.services = {
@@ -398,45 +284,42 @@ in
       description = ''
         Each user's tree, as their supervisor is given it. `units` has the login and the graphical
         units, and `graphical` the names of those to leave down until `graphical.open`. Without a
-        graphical session ({option}`providers.graphical.enable`) it has no graphical units.
+        graphical session ({option}`environment.graphicalSessions`) it has no graphical units.
       '';
     };
 
     user.sessionLauncher = lib.mkOption {
       type = lib.types.package;
       readOnly = true;
-      default = launcher;
-      defaultText = lib.literalMD "a generated binary";
+      default = sessionLauncher;
+      defaultText = lib.literalMD "`harmonix-graphical-session`";
       description = ''
-        What a login session runs instead of running its payload directly:
+        What starts a compositor or window manager in a login session, and ties the user's
+        graphical units to it:
 
         ```
-        sessionLauncher [--user <name>] [--session-env <program>] [--log <name>] -- <payload> [args...]
+        harmonix-graphical-session [--wayland] [--log <name>] -- <payload> [args...]
         ```
 
         In order, it:
 
-        1. joins the user's service manager, which PAM started at login, and with it the session
-           bus and the login units;
-        2. starts the payload;
-        3. runs `--session-env` until it succeeds, and exports the `NAME=VALUE` lines it prints;
-        4. if `WAYLAND_DISPLAY` or `DISPLAY` is now set, starts the user's graphical units;
-        5. when the payload exits, stops the graphical units.
+        1. starts the payload;
+        2. with `--wayland`, waits for the payload to listen on a `wayland-N` socket, and sets
+           `WAYLAND_DISPLAY` to it. Another session's socket is not taken for it;
+        3. if `WAYLAND_DISPLAY` or `DISPLAY` is now set, starts the user's graphical units;
+        4. when the payload exits, stops them.
 
-        A session that did not go through PAM may find no manager. It starts one, and stops it
-        when it ends.
+        The rest of the session comes with the login, through PAM: the session bus, the login
+        units and {option}`providers.services.users.<name>.sessionVariables`. In a session that
+        did not go through PAM, the payload runs without the user's units, with a bus of its own.
 
-        A user's sessions share one manager, one bus and the login units. The graphical units
-        belong to one session at a time, the first with a display.
+        The graphical units belong to one session at a time, the first with a display.
 
-        The exit status is the payload's.
+        The exit status is the payload's. What it leaves running is killed when the login ends.
 
-        - `--user` defaults to the user the launcher runs as.
-        - `--log` pipes the payload's output to the user's
-          {option}`providers.services.users.<name>.log.command`, with `%n` set to that name.
-          Without one, output is left where it was.
-        - `--session-env` is a program run with no arguments, e.g.
-          {option}`providers.services.user.waylandSessionEnv`.
+        `--log` pipes the payload's output to the user's
+        {option}`providers.services.users.<name>.log.command`, with `%n` set to that name.
+        Without one, output is left where it was.
       '';
     };
 
@@ -453,35 +336,16 @@ in
         Exec=''${config.providers.services.user.sessionCommand {
           payload = [ (lib.getExe cfg.package) ];
           desktopNames = [ "sway" "wlroots" ];
-          sessionEnv = config.providers.services.user.waylandSessionEnv;
           log = "sway";
         }}
         ```
 
         `payload` is an argv. `desktopNames` is the entry's `DesktopNames=`, as a list. With
         `type` (`"wayland"`, the default, or `"x11"`), it sets `XDG_CURRENT_DESKTOP`,
-        `XDG_SESSION_DESKTOP` and `XDG_SESSION_TYPE` for the whole session. `sessionEnv` and
-        `log` map to the launcher's `--session-env` and `--log`, and are omitted when null.
+        `XDG_SESSION_DESKTOP` and `XDG_SESSION_TYPE` for the whole session. `log` is the
+        {option}`providers.services.user.sessionLauncher`'s `--log`, omitted when null.
 
-        With {option}`providers.services.users` set, the payload runs under the session
-        launcher. Otherwise it runs under `dbus-run-session`, and `sessionEnv` and `log` are
-        ignored.
-
-        X sessions need no `sessionEnv`: the display manager sets `DISPLAY` beforehand.
-      '';
-    };
-
-    user.waylandSessionEnv = lib.mkOption {
-      type = lib.types.package;
-      readOnly = true;
-      default = waylandSessionEnv;
-      defaultText = lib.literalMD "a generated script";
-      description = ''
-        A `--session-env` for Wayland compositors. It succeeds once a `wayland-N` socket exists
-        in `$XDG_RUNTIME_DIR`, and prints `WAYLAND_DISPLAY`.
-
-        It takes the lowest-numbered socket, so it is only correct while the user has one
-        graphical session.
+        An X session has its display from the start: the display manager sets `DISPLAY`.
       '';
     };
 
@@ -514,7 +378,7 @@ in
             };
 
             # Without systemd's user manager, home-manager's environment.d variables are never
-            # read. This sets them for the whole session, e.g. so `QT_QPA_PLATFORMTHEME` reaches
+            # read. This sets them for the whole login, e.g. so `QT_QPA_PLATFORMTHEME` reaches
             # apps the compositor starts.
             options.sessionVariables = lib.mkOption {
               # accepts home-manager's int and path values, e.g. XCURSOR_SIZE = 32
@@ -528,13 +392,17 @@ in
                 QT_QPA_PLATFORMTHEME = "qt5ct";
               };
               description = ''
-                Environment variables for this user's units, and for the sessions the session
-                launcher starts: the payload and everything it starts. A login shell at a terminal
-                or over SSH does not get them.
+                Environment variables for this user's units and logins: at a terminal, over SSH
+                and from a display manager. PAM sets them, whatever the user's shell.
 
                 Values may reference other variables, as in `environment.d(5)`: `$NAME`,
                 `''${NAME}`, `''${NAME:+text}` and `''${NAME:-text}`. Nothing else is expanded.
                 Command substitutions are not run.
+
+                PAM cannot set a value with a `#`. Units and graphical sessions still get it, and
+                logins at a terminal and over SSH do not.
+
+                `SSH_AUTH_SOCK` is not set over SSH, where it would hide a forwarded agent.
               '';
             };
 
@@ -562,7 +430,7 @@ in
                 {option}`providers.services.units`.
 
                 Left out on a machine without a graphical session; see
-                {option}`providers.graphical.sessions`. A name may not also be in `units.login`.
+                {option}`environment.graphicalSessions`. A name may not also be in `units.login`.
               '';
             };
 
@@ -611,13 +479,6 @@ in
   };
 
   config = {
-    environment.etc = lib.mkIf (cfg.users != { }) {
-      "harmonix/session-launch".source = launcherConfig;
-    };
-
-    providers.services.units = hlib.backends.userRootUnits cfg.users;
-
-    # command substitutions in session variables are kept as literal text
     warnings =
       lib.optionals (!graphical) (
         lib.mapAttrsToList (
@@ -625,24 +486,28 @@ in
           "providers.services.users.${user}.units.graphical has units"
           + " (${lib.concatStringsSep ", " (lib.attrNames u.units.graphical)}), but no graphical"
           + " session is enabled, so they are left out. Enable a compositor or window manager, or"
-          + " add the session to providers.graphical.sessions if it has no module."
+          + " add the session to environment.graphicalSessions if it has no module."
         ) (lib.filterAttrs (_: u: u.units.graphical != { }) cfg.users)
       )
       ++ lib.concatLists (
         lib.mapAttrsToList (
           user: u:
-          lib.mapAttrsToList
-            (
-              name: _:
-              "providers.services.users.${user}.sessionVariables.${name} contains a command"
-              + " substitution, which the session launcher does not evaluate - there is no shell in"
-              + " it. The value is used as written. Compute it in Nix instead."
-            )
-            (
-              lib.filterAttrs (
-                _: value: lib.hasInfix "$(" (toString value) || lib.hasInfix "`" (toString value)
-              ) u.sessionVariables
-            )
+          lib.concatLists (
+            lib.mapAttrsToList (
+              name: value:
+              let
+                option = "providers.services.users.${user}.sessionVariables.${name}";
+              in
+              lib.optional (lib.hasInfix "$(" value || lib.hasInfix "`" value) (
+                "${option} contains a command substitution, which nothing evaluates: no shell runs."
+                + " The value is used as written. Compute it in Nix instead."
+              )
+              ++ lib.optional (lib.hasInfix "#" value) (
+                "${option} contains a `#`, which PAM cannot set. ${user}'s units and graphical"
+                + " sessions get it, and their logins at a terminal and over SSH do not."
+              )
+            ) u.sessionVariables
+          )
         ) cfg.users
       );
 

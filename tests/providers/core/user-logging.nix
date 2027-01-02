@@ -71,13 +71,12 @@ in
       machine.start()
       wait_booted()
 
-      machine.succeed("install -d -o 3001 -g 100 -m 700 /home/alice")
-      machine.wait_until_succeeds("test -d /run/user-services/alice || test -d /run/user/3001", timeout=90)
+      machine.succeed("install -d -o 3001 -g 100 -m 700 /home/alice /run/user/3001")
 
       machine.succeed(
-          "setpriv --reuid=3001 --regid=100 --clear-groups "
+          "harmonix-session run alice "
           "${nodes.machine.config.providers.services.user.sessionLauncher} "
-          "--user alice -- sleep infinity >/run/session-launch.log 2>&1 &"
+          "-- sleep infinity >/run/session-launch.log 2>&1 &"
       )
 
       with subtest("a user's unit logs to its own file"):

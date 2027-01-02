@@ -4,11 +4,11 @@
 //! above two sessions. The manager has a cgroup of its own, beside the sessions, while the
 //! graphical units belong in the session with the display.
 //!
-//! Runs as root, one per user, beside the manager. It moves only processes that run as the user,
-//! only from and to a cgroup laid out as a session (`<session>/session` and
+//! Runs as root, in the process that started the manager; see login.rs. It moves only processes
+//! that run as the user, only from and to a cgroup laid out as a session (`<session>/session` and
 //! `<session>/delegated`) whose `delegated` the user owns.
 
-use crate::manager::STATE;
+use crate::STATE;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{chown, MetadataExt, PermissionsExt};
@@ -107,7 +107,7 @@ pub fn run(name: &str, uid: u32) -> i32 {
     let listener = match listener {
         Ok(listener) => listener,
         Err(error) => {
-            warn!("{}: {error}", path.display());
+            warning!("{}: {error}", path.display());
             return 1;
         }
     };

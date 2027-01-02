@@ -22,7 +22,6 @@ let
     Exec=${
       config.providers.services.user.sessionCommand {
         payload = [ (lib.getExe cfg.package) ];
-        sessionEnv = config.providers.services.user.waylandSessionEnv;
         inherit desktopNames;
         log = "mango";
       }
@@ -76,7 +75,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    providers.graphical.sessions.mango.type = "wayland";
+    environment.graphicalSessions.mango.type = "wayland";
 
     environment.systemPackages = [
       cfg.package

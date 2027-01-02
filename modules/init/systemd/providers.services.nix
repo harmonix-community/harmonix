@@ -358,20 +358,12 @@ let
     exec ${scfg.package}/lib/systemd/systemd --user
   '';
 
-  # the unit that creates the runtime directory; the manager is ordered after it
-  runtimeDirUnit = user: "user-runtime-dir--${user}";
-
   managerText = ''
     [Unit]
     Description=harmonix user service manager for %i
 
     # survive `systemctl isolate`, as user@.service does
     IgnoreOnIsolate=yes
-
-    # the runtime directory first. Not `BindsTo=` as user@.service uses, which would stop the
-    # manager when the directory unit exits.
-    Requires=${prefix}${runtimeDirUnit "%i"}.service
-    After=${prefix}${runtimeDirUnit "%i"}.service
 
     [Service]
     User=%i
@@ -407,8 +399,7 @@ let
 
     [Service]
     Type=exec
-    # without this unit's own variables, which the user's units would inherit
-    ExecStart=${lib.getExe' pkgs.busybox "env"} -i ${cfg.user.runManager} %i
+    ExecStart=${cfg.user.session} manager %i
     Slice=user-%i.slice
 
     # TERM only the manager, so it stops the user's units in order
@@ -780,24 +771,6 @@ in
         systemdTools
         polkitActions
       ];
-
-      # /run/user/<uid>, which `systemd --user` needs. elogind usually creates it via PAM; this
-      # covers sessions that skip PAM. Idempotent.
-      providers.services.units = lib.mapAttrs' (
-        user: _:
-        lib.nameValuePair (runtimeDirUnit user) {
-          description = "runtime directory for ${user}";
-          requires = [ "tmpfiles-setup" ];
-          type.oneshot.command = hlib.shell.write "user-runtime-dir-${user}" ''
-            uid=$(${lib.getExe' pkgs.busybox "id"} -u ${lib.escapeShellArg user}) || exit 1
-            ${lib.getExe' pkgs.busybox "mkdir"} -p /run/user/"$uid"
-            # as pam_rundir makes it: it creates the directories below as the user, in group root
-            ${lib.getExe' pkgs.busybox "chmod"} 0775 /run/user
-            ${lib.getExe' pkgs.busybox "chown"} ${lib.escapeShellArg user} /run/user/"$uid"
-            ${lib.getExe' pkgs.busybox "chmod"} 0700 /run/user/"$uid"
-          '';
-        }
-      ) systemdUsers;
     })
 
     {

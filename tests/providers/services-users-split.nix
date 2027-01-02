@@ -87,22 +87,15 @@
           machine.fail("test -e /etc/finit.d/agent--alice.conf")
           machine.fail("test -e /etc/finit.d/agent.conf")
 
-      with subtest("the socket directory is hers before any session starts"):
-          # the one part of this which needs root, and so the one part left at boot
-          machine.wait_until_succeeds("test -d /run/user-services/alice", timeout=90)
-          assert machine.succeed("stat -c %U /run/user-services/alice").strip() == "alice"
-
       with subtest("nothing of hers is running yet"):
           # which is the point of the rule: her units belong to a session, and there is not one
           machine.fail("dinitctl -p /run/user-services/alice/dinitctl status agent")
           machine.fail("test -f /run/svc-test/alice-agent.user")
 
       with subtest("a session starts her supervisor"):
-          # what greetd does: run the launcher as the user, with the session as its payload. No
-          # `--session-env`, there being no compositor here to wait for.
           machine.succeed(
-              "setpriv --reuid=3001 --regid=100 --clear-groups "
-              "${nodes.machine.config.providers.services.user.sessionLauncher} --user alice -- sleep infinity >/dev/null 2>&1 &"
+              "harmonix-session run alice "
+              "${nodes.machine.config.providers.services.user.sessionLauncher} -- sleep infinity >/dev/null 2>&1 &"
           )
           machine.wait_until_succeeds(
               "dinitctl -p /run/user-services/alice/dinitctl status agent | grep -q STARTED",
@@ -110,6 +103,7 @@
           )
 
       with subtest("her units are running, owned by her"):
+          assert machine.succeed("stat -c %U /run/user-services/alice").strip() == "alice"
           machine.wait_until_succeeds("test -f /run/svc-test/alice-agent.user", timeout=90)
           machine.wait_until_succeeds("test -f /run/svc-test/alice-helper.user", timeout=90)
           assert machine.succeed("cat /run/svc-test/alice-agent.user").strip() == "alice"

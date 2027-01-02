@@ -95,11 +95,6 @@ let
         ${keepPath}
         ${toolsPath}
         mkdir -p ${root}
-        exec 9>${root}/lock
-        if ! ${lib.getExe' pkgs.busybox "flock"} -n 9; then
-          echo "perp: a tree for ${user} is already running" >&2
-          exit 1
-        fi
         chmod -R u+w ${root}/perp 2>/dev/null || :
         rm -rf ${root}/perp ${root}/latch
         cp -rL ${t.tree} ${root}/perp

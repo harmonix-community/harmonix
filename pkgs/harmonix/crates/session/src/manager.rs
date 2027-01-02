@@ -1,13 +1,13 @@
 //! A user's service manager: one per user, whatever the number of their sessions.
 //!
 //! It owns the session bus and the supervisor of the user's units, and runs for as long as the
-//! user has a session: one PAM opened, which leaves a file in `SESSIONS` (see
-//! modules/providers/services/login.nix), or one connected to its socket. It stops `--linger`
-//! seconds after the last.
+//! user has a session: PAM opened it, and login.rs noted it. It stops `stop-delay` seconds after
+//! the last.
 //!
-//! The socket takes one request per connection, which lasts as long as the connection does:
+//! The socket takes one request per connection:
 //!
-//!   session                 count this connection as a session
+//!   attach                  only ask for the answer, once the manager is up. Also wakes it to
+//!                           look at the sessions.
 //!   graphical <cgroup> <n>  open the lock on the graphical units, whose environment is the n
 //!                           bytes that follow, and close it when the client's end closes. Only
 //!                           one connection may have it.
@@ -15,26 +15,23 @@
 //! The answer is `ok <bus address>` or `busy `.
 
 use crate::{
-    command, expand, output, quoted, read_field, reap_within_grace, session_path, start_bus,
-    start_logger, status_code, stop_bus, stop_supervisor, Config, UserConfig, LOG, PENDING,
+    cgroup, command, drain_logger, login, output, quoted, reap_within_grace, send, start_logger,
+    status_code, write_private, Config, UserConfig, PENDING, SIGTERM, WAKE,
 };
-use std::collections::HashSet;
 use std::env;
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::Shutdown;
 use std::os::fd::IntoRawFd;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
-
-/// what PAM knows of each user's sessions, and the broker's socket
-pub const STATE: &str = "/run/harmonix-user-sessions";
 
 /// How long a client waits for an answer. The manager gives it once its bus is up, or, if it was
 /// stopping, once it has started again. A client that gave up sooner would only ask again, and to
@@ -54,18 +51,13 @@ const WATCH: Duration = Duration::from_millis(200);
 /// how long a new manager waits for its first session
 const FIRST: Duration = Duration::from_secs(10);
 
-const ESRCH: i32 = 3;
-
-extern "C" {
-    fn kill(pid: i32, signum: i32) -> i32;
-}
-
 fn socket(root: &Path) -> PathBuf {
     root.join("manager.sock")
 }
 
 /// Ask the user's manager for `request`. Returns the connection and the bus's address, or None
 /// when there is no manager or it is stopping, and Err when another session has what was asked.
+#[allow(clippy::result_unit_err)]
 pub fn request(root: &Path, request: &[u8]) -> Result<Option<(UnixStream, String)>, ()> {
     let ask = || -> io::Result<(UnixStream, String)> {
         let mut stream = UnixStream::connect(socket(root))?;
@@ -86,18 +78,20 @@ pub fn request(root: &Path, request: &[u8]) -> Result<Option<(UnixStream, String
     }
 }
 
-/// Whether the user's manager is up and takes sessions.
-pub fn attach(root: &Path) -> bool {
-    matches!(request(root, b"session\n"), Ok(Some(_)))
+/// The bus address of the user's manager, or None when it is not up.
+pub fn attach(root: &Path) -> Option<String> {
+    Some(request(root, b"attach\n").ok()??.1)
 }
 
-/// Have the manager look at the sessions, without waiting for it: one that came and went.
-pub fn wake(root: &Path) -> bool {
-    UnixStream::connect(socket(root)).is_ok_and(|mut stream| stream.write_all(b"session\n").is_ok())
+/// Have the manager look at the sessions, without waiting for it.
+pub fn wake(root: &Path) {
+    if let Ok(mut stream) = UnixStream::connect(socket(root)) {
+        let _ = stream.write_all(b"attach\n");
+    }
 }
 
 enum Ask {
-    Session,
+    Attach,
     Graphical {
         cgroup: Option<String>,
         environment: Vec<u8>,
@@ -119,7 +113,7 @@ fn listen_to(id: u64, stream: UnixStream, events: &Sender<Event>) -> io::Result<
 
     let words: Vec<&str> = line.split_whitespace().collect();
     let ask = match words[..] {
-        ["session"] => Ask::Session,
+        ["attach"] => Ask::Attach,
         ["graphical", cgroup, length] => {
             let length = length.parse().map_err(io::Error::other)?;
             let mut environment = Vec::new();
@@ -180,8 +174,6 @@ struct Manager<'a> {
     user: &'a UserConfig,
     name: &'a str,
     linger: Duration,
-    /// the connections that count as sessions
-    sessions: HashSet<u64>,
     graphical: Option<Graphical>,
     /// asked, and not yet answered
     waiting: Vec<(u64, Ask, UnixStream)>,
@@ -190,9 +182,10 @@ struct Manager<'a> {
     signalled: bool,
 }
 
-pub fn run(config: &Config, name: &str, linger: u64, log: Option<&str>) -> i32 {
+/// Run the manager of the user this process runs as.
+pub fn run(config: &Config, name: &str) -> i32 {
     let Some(user) = config.users.get(name) else {
-        warn!("no service tree is declared for {name}");
+        warning!("no service tree is declared for {name}");
         return 1;
     };
 
@@ -201,7 +194,7 @@ pub fn run(config: &Config, name: &str, linger: u64, log: Option<&str>) -> i32 {
         Ok(file) if file.try_lock().is_ok() => file,
         Ok(_) => return 0,
         Err(error) => {
-            warn!("{}: {error}", user.root.join("manager.lock").display());
+            warning!("{}: {error}", user.root.join("manager.lock").display());
             return 1;
         }
     };
@@ -210,24 +203,17 @@ pub fn run(config: &Config, name: &str, linger: u64, log: Option<&str>) -> i32 {
         let _ = env::set_current_dir(home);
     }
 
-    let logger = log.zip(user.log.as_deref()).and_then(|(log, argv)| {
-        let (writer, child) = start_logger(argv, log)
-            .map_err(|error| warn!("could not start the logger for {name}: {error}"))
-            .ok()?;
-        *LOG.lock().ok()? = Some(writer);
-        Some(child)
-    });
-
-    for (variable, value) in &user.variables {
-        env::set_var(variable, expand(value));
-    }
+    let logger = user
+        .log
+        .as_deref()
+        .and_then(|argv| start_logger(argv, "manager"));
 
     let path = socket(&user.root);
     let _ = fs::remove_file(&path);
     let listener = match UnixListener::bind(&path) {
         Ok(listener) => listener,
         Err(error) => {
-            warn!("{}: {error}", path.display());
+            warning!("{}: {error}", path.display());
             return 1;
         }
     };
@@ -237,7 +223,7 @@ pub fn run(config: &Config, name: &str, linger: u64, log: Option<&str>) -> i32 {
         thread::spawn(move || listen(listener, events));
     }
     if let Ok((mut reader, writer)) = UnixStream::pair() {
-        crate::WAKE.store(writer.into_raw_fd(), Ordering::SeqCst);
+        WAKE.store(writer.into_raw_fd(), Ordering::SeqCst);
         thread::spawn(move || {
             while reader.read_exact(&mut [0]).is_ok() {
                 let _ = events.send(Event::Signal);
@@ -249,8 +235,7 @@ pub fn run(config: &Config, name: &str, linger: u64, log: Option<&str>) -> i32 {
         config,
         user,
         name,
-        linger: Duration::from_secs(linger),
-        sessions: HashSet::new(),
+        linger: Duration::from_secs(config.stop_delay),
         graphical: None,
         waiting: Vec::new(),
         seen: false,
@@ -270,7 +255,7 @@ pub fn run(config: &Config, name: &str, linger: u64, log: Option<&str>) -> i32 {
 
     let _ = fs::remove_file(&path);
     if let Some(mut logger) = logger {
-        crate::drain_logger(&mut logger);
+        drain_logger(&mut logger);
     }
     0
 }
@@ -284,7 +269,7 @@ impl Manager<'_> {
             .config
             .bus
             .as_deref()
-            .and_then(|argv| start_bus(argv, "unix:path=", &socket));
+            .and_then(|argv| start_bus(argv, &socket));
         let own = runtime.as_deref().and_then(identity);
 
         // for a supervisor that pid 1 starts, and so does not inherit it: systemd's
@@ -292,7 +277,7 @@ impl Manager<'_> {
             .filter_map(|(name, _)| name.into_string().ok())
             .collect();
         if let Err(error) = write_private(&self.user.root.join("login.env"), &shell_exports(&all)) {
-            warn!("could not write the environment of {}: {error}", self.name);
+            warning!("could not write the environment of {}: {error}", self.name);
         }
 
         let (out, err) = output();
@@ -300,7 +285,7 @@ impl Manager<'_> {
             .stdout(out)
             .stderr(err)
             .spawn()
-            .map_err(|error| warn!("could not start the supervisor for {}: {error}", self.name))
+            .map_err(|error| warning!("could not start the supervisor for {}: {error}", self.name))
             .ok();
 
         let started = Instant::now();
@@ -323,7 +308,7 @@ impl Manager<'_> {
                 if let Ok(Some(status)) = child.try_wait() {
                     let code = status_code(status);
                     if code != 0 {
-                        warn!("the supervisor for {} exited {code}", self.name);
+                        warning!("the supervisor for {} exited {code}", self.name);
                     }
                     // the session goes on without a tree
                     supervisor = None;
@@ -371,7 +356,7 @@ impl Manager<'_> {
             stop_supervisor(self.config, self.user, self.name, child);
         }
         if let Some(child) = bus.as_mut() {
-            stop_bus(self.config, child);
+            stop_bus(child);
             env::remove_var("DBUS_SESSION_BUS_ADDRESS");
         }
         stop
@@ -382,7 +367,6 @@ impl Manager<'_> {
         match event {
             Event::Request(id, ask, stream) => self.waiting.push((id, ask, stream)),
             Event::Gone(id) => {
-                self.sessions.remove(&id);
                 self.waiting.retain(|(waiting, ..)| *waiting != id);
                 if self.graphical.as_ref().is_some_and(|g| g.id == id) {
                     return self.graphical.take();
@@ -395,10 +379,7 @@ impl Manager<'_> {
 
     /// Whether the user has a session, as far as this manager can tell.
     fn live(&self) -> bool {
-        !self.sessions.is_empty()
-            || self.graphical.is_some()
-            || !self.waiting.is_empty()
-            || pam_session(self.name)
+        self.graphical.is_some() || !self.waiting.is_empty() || login::has_session(self.name)
     }
 
     fn answer(&mut self, id: u64, ask: Ask, mut stream: UnixStream, bus: Option<&Child>) {
@@ -423,8 +404,6 @@ impl Manager<'_> {
                 opening,
                 moved_bus,
             });
-        } else {
-            self.sessions.insert(id);
         }
 
         let bus = env::var("DBUS_SESSION_BUS_ADDRESS").unwrap_or_default();
@@ -442,14 +421,14 @@ impl Manager<'_> {
     ) -> Option<(Option<Child>, bool)> {
         let root = &self.user.root;
         if let Err(error) = write_private(&root.join("graphical.env"), environment) {
-            warn!(
+            warning!(
                 "could not write the display's variables for {}: {error}",
                 self.name
             );
             return None;
         }
 
-        let own = session_path();
+        let own = cgroup::session();
         let mut moved_bus = false;
         if let Some(cgroup) = cgroup {
             if own.as_ref() == Some(&cgroup) || crate::broker::available(self.name) {
@@ -467,7 +446,9 @@ impl Manager<'_> {
                 .stdout(out)
                 .stderr(err)
                 .spawn()
-                .map_err(|error| warn!("could not start {}'s graphical units: {error}", self.name))
+                .map_err(|error| {
+                    warning!("could not start {}'s graphical units: {error}", self.name)
+                })
                 .ok()
         });
         Some((opening, moved_bus))
@@ -478,10 +459,7 @@ impl Manager<'_> {
         if let Some(mut child) = graphical.opening.take() {
             if !matches!(child.try_wait(), Ok(Some(_))) {
                 // TERM, so that it can leave the supervisor's state in order
-                let _ = Command::new(&self.config.kill)
-                    .arg("-TERM")
-                    .arg(child.id().to_string())
-                    .status();
+                send(child.id(), SIGTERM);
                 reap_within_grace(&mut child, "the start of the graphical units");
             }
         }
@@ -490,12 +468,12 @@ impl Manager<'_> {
             let (out, err) = output();
             match command(&config.close).stdout(out).stderr(err).spawn() {
                 Ok(mut child) => reap_within_grace(&mut child, "the stop of the graphical units"),
-                Err(error) => warn!("could not stop {}'s graphical units: {error}", self.name),
+                Err(error) => warning!("could not stop {}'s graphical units: {error}", self.name),
             }
         }
 
         // before the session kills what is left in its cgroup
-        if let Some((bus, own)) = bus.filter(|_| graphical.moved_bus).zip(session_path()) {
+        if let Some((bus, own)) = bus.filter(|_| graphical.moved_bus).zip(cgroup::session()) {
             crate::broker::enter(self.name, bus.id(), &format!("{own}/session"));
         }
 
@@ -516,9 +494,75 @@ impl Graphical {
             self.opening = None;
             if !status.success() {
                 let code = status_code(status);
-                warn!("starting {name}'s graphical units exited {code}");
+                warning!("starting {name}'s graphical units exited {code}");
             }
         }
+    }
+}
+
+/// stop the supervisor, by whichever means the implementation named, and make sure it is gone.
+fn stop_supervisor(config: &Config, user: &UserConfig, name: &str, child: &mut Child) {
+    if let Ok(Some(_)) = child.try_wait() {
+        // already gone, and already reported if it mattered
+        return;
+    }
+
+    match &user.stop {
+        Some(argv) => {
+            let _ = command(argv).status();
+        }
+        None => {
+            let _ = Command::new(&config.kill)
+                .arg(format!("-{}", user.stop_signal))
+                .arg(child.id().to_string())
+                .status();
+        }
+    }
+
+    reap_within_grace(child, &format!("the supervisor for {name}"));
+}
+
+/// Start the session bus, listening at `path`. Children learn the address by inheritance.
+fn start_bus(argv: &[String], path: &Path) -> Option<Child> {
+    let mut daemon = command(argv);
+    daemon.arg("--nofork").arg("--print-address");
+    let mut address = OsString::from("--address=unix:path=");
+    address.push(path);
+    daemon.arg(address);
+
+    let (_, err) = output();
+    let mut child = match daemon.stdout(Stdio::piped()).stderr(err).spawn() {
+        Ok(child) => child,
+        Err(error) => {
+            warning!("could not start the session bus: {error}");
+            return None;
+        }
+    };
+
+    // the daemon prints its address once listening, which is the readiness check
+    let mut address = String::new();
+    let read = child
+        .stdout
+        .take()
+        .map(|stdout| BufReader::new(stdout).read_line(&mut address));
+
+    let address = address.trim_end();
+    if !matches!(read, Some(Ok(n)) if n > 0) || address.is_empty() {
+        warning!("the session bus exited without an address; the session has no bus");
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
+    }
+
+    env::set_var("DBUS_SESSION_BUS_ADDRESS", address);
+    Some(child)
+}
+
+/// stop the bus, after the tree, and wait for it.
+fn stop_bus(child: &mut Child) {
+    if let Ok(None) = child.try_wait() {
+        send(child.id(), SIGTERM);
+        reap_within_grace(child, "the session bus");
     }
 }
 
@@ -532,35 +576,6 @@ fn runtime_dir() -> Option<PathBuf> {
 fn identity(dir: &Path) -> Option<(u64, u64)> {
     let metadata = fs::metadata(dir).ok()?;
     Some((metadata.dev(), metadata.ino()))
-}
-
-/// Whether PAM has a session open for the user. Each is a file named after the process that
-/// opened it, which closes it too, unless it was killed.
-fn pam_session(name: &str) -> bool {
-    let Ok(sessions) = fs::read_dir(Path::new(STATE).join(name).join("sessions")) else {
-        return false;
-    };
-    sessions
-        .flatten()
-        .filter_map(|entry| entry.file_name().to_str()?.parse::<i32>().ok())
-        .any(|pid| {
-            // SAFETY: signal 0 sends nothing
-            pid > 0
-                && (unsafe { kill(pid, 0) } == 0
-                    || io::Error::last_os_error().raw_os_error() != Some(ESRCH))
-        })
-}
-
-/// Write a file only the user may read, as with a process's environment.
-fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
-    // removed first, so that the mode is that of a new file
-    let _ = fs::remove_file(path);
-    File::options()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)?
-        .write_all(contents)
 }
 
 /// The variables in `names` that are set, as text a shell can source.
@@ -581,14 +596,8 @@ fn shell_exports(names: &[String]) -> Vec<u8> {
 /// The request to open the graphical units' lock, with the variables in `names` for them.
 pub fn graphical_request(names: &[String]) -> Vec<u8> {
     let environment = shell_exports(names);
-    let cgroup = session_path().unwrap_or_else(|| "-".into());
+    let cgroup = cgroup::session().unwrap_or_else(|| "-".into());
     let mut request = format!("graphical {cgroup} {}\n", environment.len()).into_bytes();
     request.extend_from_slice(&environment);
     request
-}
-
-/// The directory of the user's locks and socket, from the configuration at `dir`: for a caller
-/// that needs nothing else of it.
-pub fn root(dir: &Path, name: &str) -> Option<PathBuf> {
-    read_field(&dir.join("users").join(name).join("root")).map(PathBuf::from)
 }

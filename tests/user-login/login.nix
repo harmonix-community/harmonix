@@ -57,7 +57,7 @@ in
       };
 
       # no module provides this test's session
-      providers.graphical.sessions.test.type = "wayland";
+      environment.graphicalSessions.test.type = "wayland";
 
       providers.services.user.backend = config.providers.services.backend;
 
@@ -65,7 +65,13 @@ in
       providers.services.user.stopDelay = 12;
 
       providers.services.users.alice = {
-        sessionVariables.GREETING = "hello";
+        sessionVariables = {
+          GREETING = "hello";
+          # for PAM to get through
+          QUOTED = "it's \"$GREETING\", \\ and = so on ";
+          PATH = "$HOME/own:$PATH";
+          SSH_AUTH_SOCK = "$XDG_RUNTIME_DIR/agent";
+        };
         units.login.agent.type.service.command = daemon "agent";
         units.graphical.panel.type.service.command = daemon "panel";
       };
@@ -82,6 +88,10 @@ in
 
       manager = "${manager}"
       systemd = ${if systemd then "True" else "False"}
+      # without a cgroup of its own, as under systemd, a session cannot be
+      swept = not systemd
+
+      QUOTED = "it's \"hello\", \\ and = so on "
 
       SSH = (
           "ssh -n -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
@@ -118,7 +128,7 @@ in
 
       def wait_stopped():
           machine.wait_until_fails("pgrep -u alice", timeout=timedelta(seconds=90))
-          machine.wait_until_fails("pgrep -f '[-]-(manager|broker) alice'", timeout=timedelta(seconds=30))
+          machine.wait_until_fails("pgrep -f '[h]armonix-session (manager|serve)'", timeout=timedelta(seconds=30))
 
 
       machine.start()
@@ -145,6 +155,9 @@ in
           variables = environment("agent")
           print(variables)
           assert variables["GREETING"] == "hello"
+          assert variables["QUOTED"] == QUOTED, variables
+          assert variables["SSH_AUTH_SOCK"] == "/run/user/3001/agent", variables
+          assert variables["PATH"].count("/home/alice/own") == 1, variables["PATH"]
           assert variables["HOME"] == "/home/alice"
           assert variables["USER"] == "alice"
           assert variables["XDG_RUNTIME_DIR"] == "/run/user/3001"
@@ -160,6 +173,11 @@ in
           login = machine.succeed("cat /tmp/out-a")
           address = "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/3001/bus"
           assert address in login, login
+          assert "GREETING=hello\n" in login, login
+          assert f"QUOTED={QUOTED}\n" in login, login
+          assert login.count("/home/alice/own") == 1, login
+          # it would hide a forwarded agent
+          assert "SSH_AUTH_SOCK" not in login, login
           assert variables["DBUS_SESSION_BUS_ADDRESS"].startswith("unix:path=/run/user/3001/bus")
           ssh("dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetId")
 
@@ -175,8 +193,12 @@ in
           machine.wait_until_tty_matches("1", "Password: ", timeout=15)
           machine.send_chars("hunter2\n")
           machine.sleep(3)
-          machine.send_chars("echo $DBUS_SESSION_BUS_ADDRESS > /tmp/tty\n")
-          machine.wait_until_succeeds("grep -q /run/user/3001/bus /tmp/tty", timeout=30)
+          machine.send_chars("env > /tmp/tty\n")
+          machine.wait_until_succeeds("grep -q BUS_ADDRESS=.*/run/user/3001/bus /tmp/tty", timeout=30)
+          login = machine.succeed("cat /tmp/tty")
+          assert f"QUOTED={QUOTED}\n" in login, login
+          assert "SSH_AUTH_SOCK=/run/user/3001/agent\n" in login, login
+          assert login.count("/home/alice/own") == 1, login
 
           end("a")
           machine.sleep(16)
@@ -187,7 +209,7 @@ in
               "b",
               "cat /proc/self/cgroup > /tmp/cg-b; "
               "WAYLAND_DISPLAY=wayland-7 ${nodes.machine.config.providers.services.user.sessionLauncher}"
-              " -- sleep 3600 & sleep 1",
+              " -- sh -c 'setsid sleep 3601 & exec sleep 3600' & sleep 1",
           )
           variables = environment("panel")
           assert variables["WAYLAND_DISPLAY"] == "wayland-7", variables
@@ -197,7 +219,13 @@ in
               assert cgroup_of("panel") == f"{session}/delegated/graphical/panel", cgroup_of("panel")
           machine.succeed("pkill -u alice -x -f 'sleep 3600'")
           machine.wait_until_fails("pgrep -f '[h]armonix-daemon-panel'", timeout=timedelta(seconds=60))
+          machine.succeed("pgrep -u alice -x -f 'sleep 3601'")
           end("b")
+          if swept:
+              # what a compositor leaves goes with its login
+              machine.wait_until_fails("pgrep -u alice -x -f 'sleep 3601'", timeout=timedelta(seconds=30))
+          else:
+              machine.succeed("pkill -u alice -x -f 'sleep 3601'")
           machine.sleep(3)
           assert pid_of("agent") == agent, "closing the lock stopped a login unit"
 

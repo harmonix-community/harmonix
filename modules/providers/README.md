@@ -45,7 +45,8 @@
   session bus, at their first login of any kind, and it stops `providers.services.user.stopDelay` seconds after the last
   logout. Login units start with it. The graphical ones are the one exception to units starting on their own: they are
   behind a lock, which a graphical session opens once it has a display and closes when it ends. They may require login
-  units, and not the other way round:
+  units, and not the other way round. Without an entry in `environment.graphicalSessions`, which compositors and window
+  managers add, they are left out and there is no lock:
 
 ```
   providers.services.users.alice.units = {
@@ -74,17 +75,10 @@
   services.sissylog.users = [ "bob" ]; # bob's units and sessions go to syslog instead
 ```
 
-- `providers.graphical` - which graphical sessions the machine has. Compositors and window managers register theirs. With
-  none, users' graphical units are left out and there is no lock:
-
-```
-  providers.graphical.sessions.niri.type = "wayland";  # by modules.niri
-  providers.graphical.sessions.dwm.type = "x11";       # one of your own
-```
-
 - `providers.session` - the session manager (`elogind`, `sessiond`, or `none`, harmonix's own), chosen by enabling its
   module. Login services put `providers.session.pam` in their PAM session stack, after `pam_env`, `pam_loginuid` and
-  `pam_limits`: it also starts the user's supervisor, with what those set up. Whichever backend, each session's cgroup
+  `pam_limits`: it also runs `harmonix-session pam`, which sets the user's `sessionVariables` and starts their
+  supervisor, with what those set up. A login without PAM can have the same from `harmonix-session run <user> <command>`. Whichever backend, each session's cgroup
   holds `session`, the login, and `delegated`, the user's, where their graphical units go, in `delegated/graphical`.
   The supervisor belongs to no session. Its cgroup, `user/manager-<name>`, is laid out the same, with the login units in
   `delegated/login`:

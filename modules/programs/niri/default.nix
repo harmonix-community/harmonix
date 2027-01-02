@@ -15,7 +15,6 @@ let
       (lib.getExe cfg.package)
       "--session"
     ];
-    sessionEnv = config.providers.services.user.waylandSessionEnv;
     inherit desktopNames;
     log = "niri";
   };
@@ -64,7 +63,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    providers.graphical.sessions.niri.type = "wayland";
+    environment.graphicalSessions.niri.type = "wayland";
 
     environment.systemPackages = [
       cfg.package

@@ -110,11 +110,6 @@
       machine.start()
       machine.wait_for_console_text("entering runlevel 2")
 
-      with subtest("her directory is hers before any session starts"):
-          # the one part of this which needs root, and so the one part left at boot
-          machine.wait_until_succeeds("test -d /run/user-services/alice", timeout=90)
-          assert machine.succeed("stat -c %U /run/user-services/alice").strip() == "alice"
-
       with subtest("nothing of hers is running yet"):
           # her units belong to a session, and there is not one
           machine.fail("test -f /run/svc-test/alice-agent.user")
@@ -130,12 +125,10 @@
           )
 
       with subtest("a session starts her supervisor"):
-          # what greetd does: the launcher, as her, with the session as its payload. No
-          # --session-env, there being no compositor here to wait for.
           machine.succeed(
-              "setpriv --reuid=3001 --regid=100 --clear-groups "
+              "harmonix-session run alice "
               "${nodes.machine.config.providers.services.user.sessionLauncher} "
-              "--user alice -- sleep infinity >/run/session-launch.log 2>&1 &"
+              "-- sleep infinity >/run/session-launch.log 2>&1 &"
           )
           machine.wait_until_succeeds("pgrep -u alice -x runsvdir", timeout=90)
 
@@ -144,6 +137,7 @@
           machine.wait_until_succeeds("test -d /run/user-services/alice/service/agent/supervise", timeout=90)
 
       with subtest("her units are running, owned by her"):
+          assert machine.succeed("stat -c %U /run/user-services/alice").strip() == "alice"
           machine.wait_until_succeeds("test -f /run/svc-test/alice-agent.user", timeout=90)
           machine.wait_until_succeeds("test -f /run/svc-test/alice-helper.user", timeout=90)
           assert machine.succeed("cat /run/svc-test/alice-agent.user").strip() == "alice"

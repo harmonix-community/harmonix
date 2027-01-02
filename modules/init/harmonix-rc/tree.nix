@@ -164,11 +164,6 @@ in
           hlib.shell.write "harmonix-rc-user-${user}" ''
             set -e
             ${lib.getExe' pkgs.busybox "mkdir"} -p ${userLatchDir user}
-            exec 9>${userRoot user}/lock
-            if ! ${lib.getExe' pkgs.busybox "flock"} -n 9; then
-              echo "harmonix-rc: a tree for ${user} is already running" >&2
-              exit 1
-            fi
             ${lib.getExe' pkgs.busybox "rm"} -f ${userLatchDir user}/*.ready ${userLatchDir user}/*.stop ${userLatchDir user}/*.pid ${userLatchDir user}/init
             exec ${harmonixRc} init ${manifest user}
           ''

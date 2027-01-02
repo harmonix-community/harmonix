@@ -101,14 +101,6 @@ let
         }:$PATH
 
         # A second session for the same user is refused, leaving the first one's tree intact.
-        # A lock, not s6-svscan's control fifo, which outlives it.
-        mkdir -p ${userRoot user}
-        exec 9>${userRoot user}/lock
-        if ! ${lib.getExe' pkgs.busybox "flock"} -n 9; then
-          echo "s6-rc: a supervision tree for ${user} is already running" >&2
-          exit 1
-        fi
-
         # Start clean: s6-rc-init refuses an existing live directory, and a leftover scan
         # directory would start every unit at once. chmod first, as leftovers may be read-only.
         chmod -R u+w ${userRoot user}/db ${userLive user} ${userScanDir user} 2>/dev/null || :

@@ -38,11 +38,12 @@ in
         Command to execute once {option}`user` is logged in on `tty1`.
       '';
       example = lib.literalExpression ''
-        hlib.shell.wrap "autologin.sh" [
-          "''${pkgs.dbus}/bin/dbus-run-session"
-          "--"
-          (lib.getExe pkgs.labwc)
-        ]
+        hlib.shell.write "autologin" "exec ''${
+          config.providers.services.user.sessionCommand {
+            payload = [ (lib.getExe pkgs.labwc) ];
+            desktopNames = [ "labwc" ];
+          }
+        }"
       '';
     };
   };

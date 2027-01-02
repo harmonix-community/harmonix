@@ -2,7 +2,7 @@
 #
 # The compositor here is a script that takes a while to create its socket, as a real one does. So
 # there is a stretch of every session where the login units must be up and the graphical ones must
-# not.
+# not. Another compositor of the user's has its sockets there from the start.
 {
   pkgs,
   lib,
@@ -28,7 +28,7 @@ let
 
   compositor = shell.write "compositor" ''
     until [ -e ${markerDir}/compositor-go ]; do ${busybox "sleep"} 0.2; done
-    : > "$XDG_RUNTIME_DIR/wayland-7"
+    ${lib.getExe pkgs.socat} UNIX-LISTEN:"$XDG_RUNTIME_DIR"/wayland-7,fork /dev/null &
     exec ${busybox "sleep"} 3600
   '';
 in
@@ -41,7 +41,7 @@ in
       imports = [ (import ./base.nix { inherit backend coreLib; }) ];
 
       # no module provides this test's session
-      providers.graphical.sessions.test.type = "wayland";
+      environment.graphicalSessions.test.type = "wayland";
 
       providers.services.user.backend = config.providers.services.backend;
 
@@ -87,6 +87,7 @@ in
     let
       inherit (nodes.machine.config.providers.services) user;
       systemd = nodes.machine.config.providers.services.backend == "systemd";
+      socat = lib.getExe pkgs.socat;
     in
     ''
       import re
@@ -96,12 +97,10 @@ in
 
 
       def session(arguments, variables=""):
-          # login without PAM: what its session line does, done by hand
           machine.succeed(
-              "${lib.optionalString (!systemd) "harmonix-session-cgroup alice "}"
-              "setpriv --reuid=3001 --regid=100 --clear-groups "
-              "env -u DISPLAY -u WAYLAND_DISPLAY HOME=/home/alice XDG_RUNTIME_DIR=/run/user/3001 "
-              f"{variables} ${user.sessionLauncher} --user alice {arguments} >>/run/session-launch.log 2>&1 &"
+              "env -u DISPLAY -u WAYLAND_DISPLAY XDG_RUNTIME_DIR=/run/user/3001 "
+              "harmonix-session run alice "
+              f"env {variables} ${user.sessionLauncher} {arguments} >>/run/session-launch.log 2>&1 &"
           )
 
 
@@ -110,8 +109,22 @@ in
 
       machine.succeed("install -d -o 3001 -g 100 -m 700 /home/alice /run/user/3001")
 
+      # a compositor of another session, and the socket of one that is gone
+      as_alice = (
+          "setpriv --reuid=3001 --regid=100 --clear-groups "
+          "env HOME=/home/alice XDG_RUNTIME_DIR=/run/user/3001 "
+      )
+      for number in [0, 1]:
+          machine.succeed(
+              as_alice + f"${socat} UNIX-LISTEN:/run/user/3001/wayland-{number},fork /dev/null"
+              " >/dev/null 2>&1 &"
+          )
+          machine.wait_until_succeeds(f"test -S /run/user/3001/wayland-{number}", timeout=30)
+      machine.succeed("pkill -KILL -u alice -f '[w]ayland-0'")
+      machine.succeed("test -S /run/user/3001/wayland-0")
+
       with subtest("the login units are up before the compositor is"):
-          session("--session-env ${user.waylandSessionEnv} -- ${compositor}")
+          session("--wayland -- ${compositor}")
           machine.wait_until_succeeds("test -e ${markerDir}/agent.display", timeout=120)
           machine.sleep(5)
           assert pid_of("panel") is None, "a graphical unit started without a display"
@@ -128,19 +141,16 @@ in
 
       ${lib.optionalString (!systemd) ''
         with subtest("login and graphical units are in their own subgroups of the session"):
-            for group, unit in [("login", "agent"), ("graphical", "panel")]:
+            for where, unit in [
+                ("manager-alice/delegated/login", "agent"),
+                (r"session-\d+/delegated/graphical", "panel"),
+            ]:
                 pid = pid_of(unit).split()[0]
                 cgroup = machine.succeed(f"cat /proc/{pid}/cgroup").strip()
-                assert re.fullmatch(
-                    rf"0::/user/session-\d+/delegated/{group}/{unit}", cgroup
-                ), cgroup
+                assert re.fullmatch(rf"0::/user/{where}/{unit}", cgroup), cgroup
       ''}
       with subtest("initctl reports and stops both kinds"):
           # as alice: systemd lets nobody else, root included, talk to her manager
-          as_alice = (
-              "setpriv --reuid=3001 --regid=100 --clear-groups "
-              "env HOME=/home/alice XDG_RUNTIME_DIR=/run/user/3001 "
-          )
           for unit in ["agent", "panel", "applet"]:
               machine.wait_until_succeeds(
                   as_alice + f"initctl list | grep -E '^alice +{unit} +running$'", timeout=60
@@ -155,12 +165,17 @@ in
           machine.succeed("rm -f ${markerDir}/stopped")
 
       with subtest("the graphical units stop first, and nothing is left"):
+          machine.succeed("pkill -u alice -f '[w]ayland-1,'")
+          ${lib.optionalString systemd ''
+            # no cgroup to find what the compositor left
+            machine.succeed("pkill -u alice -f '[w]ayland-7,'")
+          ''}
           machine.succeed("pkill -u alice -x -f '.*sleep 3600'")
           machine.wait_until_fails("pgrep -u alice", timeout=timedelta(seconds=90))
           assert marker("stopped").split() == ["panel", "agent"], marker("stopped")
 
       with subtest("a session without a display starts only the login units"):
-          machine.succeed("rm -f ${markerDir}/*.display /run/user/3001/wayland-7")
+          machine.succeed("rm -f ${markerDir}/*.display /run/user/3001/wayland-*")
           session("-- sleep 3600")
           machine.wait_until_succeeds("test -e ${markerDir}/agent.display", timeout=120)
           machine.sleep(5)

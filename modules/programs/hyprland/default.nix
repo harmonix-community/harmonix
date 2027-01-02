@@ -17,7 +17,6 @@ let
     Exec=${
       config.providers.services.user.sessionCommand {
         payload = [ (lib.getExe' cfg.package "start-hyprland") ];
-        sessionEnv = config.providers.services.user.waylandSessionEnv;
         inherit desktopNames;
         log = "hyprland";
       }
@@ -69,7 +68,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    providers.graphical.sessions.hyprland.type = "wayland";
+    environment.graphicalSessions.hyprland.type = "wayland";
 
     environment.systemPackages = [
       cfg.package

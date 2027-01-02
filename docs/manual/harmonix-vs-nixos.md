@@ -43,9 +43,11 @@ A user's units are split in two. `units.login` start when the user logs in, and 
 
 Any login starts `units.login`: on a TTY, over SSH or from a display manager. Later logins share them and the session bus, and both stop a few seconds after the last logout (`providers.services.user.stopDelay`). `sudo`, `su` and cron jobs do not count as logins.
 
+`providers.services.users.<name>.sessionVariables` is set for the units and in every login, by PAM.
+
 `units.graphical` start only from a graphical session, and only in one session at a time. An SSH login does not start them, even with X11 forwarding.
 
-`units.graphical` needs a graphical session to be installed. Harmonix's compositor and window manager modules declare theirs. For one without a module, set `providers.graphical.sessions.<name>.type` to `"x11"` or `"wayland"`, and start it with the command `providers.services.user.sessionCommand` makes, as the modules do. That works in a session entry and in `.xinitrc`.
+`units.graphical` needs a graphical session to be installed. Harmonix's compositor and window manager modules declare theirs. For one without a module, set `environment.graphicalSessions.<name>.type` to `"x11"` or `"wayland"`, and start it with the command `providers.services.user.sessionCommand` makes, as the modules do. That works in a session entry and in `.xinitrc`.
 
 ## Modules
 

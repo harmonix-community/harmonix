@@ -20,7 +20,6 @@ let
     Exec=${
       config.providers.services.user.sessionCommand {
         payload = [ (lib.getExe cfg.package) ] ++ cfg.extraArgs;
-        sessionEnv = config.providers.services.user.waylandSessionEnv;
         inherit desktopNames;
         log = "labwc";
       }
@@ -80,7 +79,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    providers.graphical.sessions.labwc.type = "wayland";
+    environment.graphicalSessions.labwc.type = "wayland";
 
     environment.systemPackages = [
       cfg.package

@@ -210,9 +210,11 @@ in
       description = ''
         Whether to run `ssh-agent` in each normal user's session.
 
-        The agent listens on {file}`$XDG_RUNTIME_DIR/ssh-agent`, and {env}`SSH_AUTH_SOCK` is
-        exported into the session. It starts and stops with the session, so keys do not outlive
-        a logout. Independent of {option}`programs.ssh.enable`.
+        The agent listens on {file}`$XDG_RUNTIME_DIR/ssh-agent`, and {env}`SSH_AUTH_SOCK` names
+        it in the user's logins. One that comes with a forwarded agent keeps that. All the user's
+        logins share the agent, and it stops {option}`providers.services.user.stopDelay` seconds
+        after the last, so keys do not outlive a logout by more. Independent of
+        {option}`programs.ssh.enable`.
       '';
     };
 
@@ -222,7 +224,7 @@ in
       example = "1h";
       description = ''
         How long the agent keeps a key before forgetting it, as `ssh-agent -t` takes it, or
-        null to keep keys until the session ends.
+        null to keep keys until the agent stops.
       '';
     };
 
@@ -309,10 +311,16 @@ in
           };
         };
 
-        # session-wide, exported once by the session launcher; a terminal that proxies the
-        # agent inherits it
+        # in every login but SSH's, where it would hide a forwarded agent
         sessionVariables.SSH_AUTH_SOCK = agentSocket;
       });
+
+      # and there, when none was forwarded
+      environment.etc."profile.d/ssh-agent.sh".text = ''
+        if [ -z "''${SSH_AUTH_SOCK:-}" ] && [ -S "''${XDG_RUNTIME_DIR:-}/ssh-agent" ]; then
+          export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-agent"
+        fi
+      '';
     })
 
     # independent of `startAgent`: ssh and ssh-add prompt whether or not an agent runs

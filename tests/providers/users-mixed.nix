@@ -80,15 +80,11 @@
       machine.succeed("install -d -o 3001 -g 100 -m 700 /home/alice")
       machine.succeed("install -d -o 3002 -g 100 -m 700 /home/bob")
 
-      machine.wait_until_succeeds("test -d /run/user-services/alice", timeout=90)
-      machine.wait_until_succeeds("test -d /run/user-services/bob", timeout=90)
-
       with subtest("each session starts its user's supervisor"):
-          for uid, user in [(3001, "alice"), (3002, "bob")]:
+          for user in ["alice", "bob"]:
               machine.succeed(
                   # login without PAM: what its session line does, done by hand
-                  f"harmonix-session-cgroup {user} setpriv --reuid={uid} --regid=100 --clear-groups "
-                  f"${launcher} --user {user} -- sleep infinity >/run/session-{user}.log 2>&1 &"
+                  f"harmonix-session run {user} ${launcher} -- sleep infinity >/run/session-{user}.log 2>&1 &"
               )
 
           machine.wait_until_succeeds("pgrep -u alice -x dinit", timeout=90)
@@ -101,11 +97,11 @@
               machine.wait_until_succeeds(f"test -f /run/svc-test/{user}-agent.user", timeout=90)
               assert machine.succeed(f"cat /run/svc-test/{user}-agent.user").strip() == user
 
-      with subtest("bob's unit runs in his session's delegated cgroup"):
+      with subtest("bob's unit runs in his manager's delegated cgroup"):
           # finit places system units itself but gives sessions nothing; harmonix does that part
           pid = machine.succeed("pgrep -u bob -f 'sleep 100002'").strip()
           cgroup = machine.succeed(f"cat /proc/{pid}/cgroup").strip()
-          assert re.fullmatch(r"0::/user/session-\d+/delegated/login/bob-agent", cgroup), cgroup
+          assert re.fullmatch("0::/user/manager-bob/delegated/login/bob-agent", cgroup), cgroup
 
       with subtest("each user's tree is reported through its own implementation"):
           for user in ["alice", "bob"]:
