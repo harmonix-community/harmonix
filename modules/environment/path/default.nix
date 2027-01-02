@@ -48,13 +48,10 @@
     environment.pathsToLink = [
       "/bin"
       "/etc/xdg"
-      "/etc/gtk-2.0"
-      "/etc/gtk-3.0"
       # NOTE: We need `/lib' to be among `pathsToLink' for NSS modules to work.
       "/lib" # FIXME: remove and update debug-info.nix
-      "/sbin"
 
-      # TODO: trim this list down?
+      # TODO: move those to repsective modules.
       "/share/themes"
       "/share/vulkan"
       "/share/thumbnailers"
