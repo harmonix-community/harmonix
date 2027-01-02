@@ -180,6 +180,16 @@ let
         exec ${sv} "$@"
       ''
     );
+
+  # what this backend does for one user's tree
+  userSupervisorFor = user: {
+    command = [ (userSupervisor user cfg.user.trees.${user}) ];
+    stopSignal = userStopSignal;
+    graphical.open = [ "${graphicalOpen user}" ];
+    graphical.close = [ "${graphicalClose user}" ];
+    ctl = userCtl user;
+    status = statusScript "user-${user}" (userScanDir user);
+  };
 in
 {
   options.providers.services = {
@@ -187,24 +197,25 @@ in
       type = lib.types.enum [ "runit" ];
     };
 
-    # it has a per-user mode: `user.implementations.runit` below
+    # it has a per-user mode, for the users whose backend it is
     user.backend = lib.mkOption {
       type = lib.types.nullOr (lib.types.enum [ "runit" ]);
+    };
+    users = lib.mkOption {
+      type = lib.types.attrsOf (
+        lib.types.submodule (
+          { name, config, ... }:
+          {
+            config = lib.mkIf (config.backend == "runit") {
+              supervisor = userSupervisorFor name;
+            };
+          }
+        )
+      );
     };
   };
 
   config = lib.mkMerge [
-    {
-      providers.services.user.implementations.runit = {
-        supervisor.command = user: [ (userSupervisor user cfg.user.trees.${user}) ];
-        supervisor.stopSignal = userStopSignal;
-        graphical.open = user: [ "${graphicalOpen user}" ];
-        graphical.close = user: [ "${graphicalClose user}" ];
-        ctl = userCtl;
-        status = user: statusScript "user-${user}" (userScanDir user);
-      };
-    }
-
     (lib.mkIf (cfg.backend == "runit") {
       providers.services.features.native = {
         # stopping is TERM then KILL on a fixed schedule

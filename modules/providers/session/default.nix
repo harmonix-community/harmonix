@@ -6,7 +6,6 @@
 }:
 let
   cfg = config.providers.session;
-  impl = cfg.implementations.${cfg.backend};
 in
 {
   options.providers.session = {
@@ -23,31 +22,27 @@ in
       '';
     };
 
-    implementations = lib.mkOption {
-      type = lib.types.attrsOf (
-        lib.types.submodule {
-          options.pam = lib.mkOption {
-            type = lib.types.lines;
-            description = "The manager's PAM session lines.";
-          };
-
-          options.cgroup = lib.mkOption {
-            type = lib.types.enum [
-              "none"
-              "made"
-              "laid-out"
-            ];
-            description = ''
-              What the manager does with a session's cgroup: `none`, harmonix makes it; `made`,
-              the manager makes it and harmonix lays it out; `laid-out`, the manager makes it and
-              lays it out.
-            '';
-          };
-        }
-      );
-      default = { };
+    pamModule = lib.mkOption {
+      type = lib.types.str;
+      default = "${pkgs.pam_rundir}/lib/security/pam_rundir.so";
+      defaultText = lib.literalExpression ''"''${pkgs.pam_rundir}/lib/security/pam_rundir.so"'';
       internal = true;
-      description = "Each session backend, by name. For implementations.";
+      description = "The backend's PAM session module.";
+    };
+
+    cgroup = lib.mkOption {
+      type = lib.types.enum [
+        "none"
+        "made"
+        "laid-out"
+      ];
+      default = "none";
+      internal = true;
+      description = ''
+        What the backend does with a session's cgroup: `none`, harmonix makes it; `made`, the
+        backend makes it and harmonix lays it out; `laid-out`, the backend makes it and lays it
+        out.
+      '';
     };
 
     pam = lib.mkOption {
@@ -61,17 +56,12 @@ in
         set so far. The user's `sessionVariables` are set here too, and may refer to them.
       '';
       default = lib.concatLines (
-        [ impl.pam ]
+        [ "session optional ${cfg.pamModule}" ]
         ++ lib.optional (config.providers.services.user.pam != "") config.providers.services.user.pam
       );
       defaultText = lib.literalMD ''
-        the backend's lines, then harmonix's: see `harmonix-session`
+        the backend's line, then harmonix's
       '';
     };
-  };
-
-  config.providers.session.implementations.none = {
-    pam = "session optional ${pkgs.pam_rundir}/lib/security/pam_rundir.so";
-    cgroup = "none";
   };
 }

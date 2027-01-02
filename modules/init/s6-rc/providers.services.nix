@@ -256,6 +256,15 @@ let
       !attached
     ) "${lib.getExe' hlib.packages.s6.s6 "s6-svscanctl"} -t ${scanDir} || :"}
   '';
+
+  # what this backend does for one user's tree
+  userSupervisorFor = user: {
+    command = [ (userSupervisor user cfg.user.trees.${user}) ];
+    graphical.open = [ "${graphicalOpen user}" ];
+    graphical.close = [ "${graphicalClose user}" ];
+    ctl = userCtl user;
+    status = userStatus user cfg.user.trees.${user};
+  };
 in
 {
   options.providers.services = {
@@ -263,24 +272,25 @@ in
       type = lib.types.enum [ "s6-rc" ];
     };
 
-    # it has a per-user mode: `user.implementations.s6-rc` below
+    # it has a per-user mode, for the users whose backend it is
     user.backend = lib.mkOption {
       type = lib.types.nullOr (lib.types.enum [ "s6-rc" ]);
+    };
+    users = lib.mkOption {
+      type = lib.types.attrsOf (
+        lib.types.submodule (
+          { name, config, ... }:
+          {
+            config = lib.mkIf (config.backend == "s6-rc") {
+              supervisor = userSupervisorFor name;
+            };
+          }
+        )
+      );
     };
   };
 
   config = lib.mkMerge [
-    {
-      # stopped by the default TERM; see userSigterm
-      providers.services.user.implementations.s6-rc = {
-        supervisor.command = user: [ (userSupervisor user cfg.user.trees.${user}) ];
-        graphical.open = user: [ "${graphicalOpen user}" ];
-        graphical.close = user: [ "${graphicalClose user}" ];
-        ctl = userCtl;
-        status = user: userStatus user cfg.user.trees.${user};
-      };
-    }
-
     (lib.mkIf (cfg.backend == "s6-rc") {
       providers.services.features.native = {
         # `timeout-up` and `timeout-down`, per unit

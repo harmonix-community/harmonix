@@ -177,8 +177,6 @@ pub struct Config {
     pub stop_delay: u64,
     /// what to do with a session's cgroup, or None where that is the init's business
     pub cgroups: Option<cgroup::Sessions>,
-    /// whether the runtime directory goes by pam_rundir's count; see login.rs
-    pub rundir_count: bool,
 }
 
 /// A file's contents without the trailing newline, or None if missing (distinct from empty).
@@ -256,7 +254,6 @@ impl Config {
                 .and_then(|delay| delay.parse().ok())
                 .unwrap_or(0),
             cgroups: cgroup::Sessions::load(dir),
-            rundir_count: dir.join("rundir-count").exists(),
         })
     }
 }

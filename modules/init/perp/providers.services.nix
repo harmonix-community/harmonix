@@ -170,6 +170,15 @@ let
         esac
       ''
     );
+
+  # what this backend does for one user's tree
+  userSupervisorFor = user: {
+    command = [ (userSupervisor user) ];
+    graphical.open = [ "${graphicalOpen user}" ];
+    graphical.close = [ "${graphicalClose user}" ];
+    ctl = userCtl user;
+    inherit (userTree user) status;
+  };
 in
 {
   options.providers.services = {
@@ -177,23 +186,25 @@ in
       type = lib.types.enum [ "perp" ];
     };
 
-    # it has a per-user mode: `user.implementations.perp` below
+    # it has a per-user mode, for the users whose backend it is
     user.backend = lib.mkOption {
       type = lib.types.nullOr (lib.types.enum [ "perp" ]);
+    };
+    users = lib.mkOption {
+      type = lib.types.attrsOf (
+        lib.types.submodule (
+          { name, config, ... }:
+          {
+            config = lib.mkIf (config.backend == "perp") {
+              supervisor = userSupervisorFor name;
+            };
+          }
+        )
+      );
     };
   };
 
   config = lib.mkMerge [
-    {
-      providers.services.user.implementations.perp = {
-        supervisor.command = user: [ (userSupervisor user) ];
-        graphical.open = user: [ "${graphicalOpen user}" ];
-        graphical.close = user: [ "${graphicalClose user}" ];
-        ctl = userCtl;
-        status = user: (userTree user).status;
-      };
-    }
-
     (lib.mkIf (cfg.backend == "perp") {
       providers.services.features.native = {
         startTimeout = false;

@@ -413,9 +413,7 @@ pub fn manage(config: &Config, name: &str) -> i32 {
         let (name, uid) = (account.name.clone(), account.uid);
         thread::spawn(move || broker::run(&name, uid));
     }
-    if config.rundir_count {
-        hold_runtime_dir(account.uid, 1);
-    }
+    let held = hold_runtime_dir(account.uid, 1);
 
     let exe = env::current_exe().unwrap_or_default();
     let child = account
@@ -442,16 +440,18 @@ pub fn manage(config: &Config, name: &str) -> i32 {
         cgroup::kill(&own);
         cgroup::remove(&own);
     }
-    if config.rundir_count {
+    if held {
         hold_runtime_dir(account.uid, -1);
     }
     status
 }
 
 /// Count the manager as a session for pam_rundir, which would remove the runtime directory with
-/// the last one: +1, and -1 to end that. It counts in a file it locks.
-fn hold_runtime_dir(uid: u32, by: i64) {
-    let count = || -> io::Result<()> {
+/// the last one: +1, and -1 to end that. Returns whether it is counted. It is not when the
+/// directory is another session manager's: pam_rundir counts in a file, which then is not there or
+/// has no session in it.
+fn hold_runtime_dir(uid: u32, by: i64) -> bool {
+    let count = || -> io::Result<bool> {
         let mut file = File::options()
             .read(true)
             .write(true)
@@ -460,24 +460,24 @@ fn hold_runtime_dir(uid: u32, by: i64) {
         let mut text = String::new();
         file.read_to_string(&mut text)?;
         // not a number when pam_rundir has given up on the directory
-        let Ok(count) = text.parse::<i64>() else {
-            return Ok(());
+        let Some(count) = text.parse::<i64>().ok().filter(|count| *count > 0) else {
+            return Ok(false);
         };
-        let count = (count + by).max(0);
+        let count = count + by;
         file.set_len(0)?;
         file.seek(SeekFrom::Start(0))?;
         file.write_all(count.to_string().as_bytes())?;
         if count == 0 {
             fs::remove_dir_all(format!("/run/user/{uid}"))?;
         }
-        Ok(())
+        Ok(true)
     };
-    // missing when the session did not come from pam_rundir
-    if let Err(error) = count() {
+    count().unwrap_or_else(|error| {
         if error.kind() != io::ErrorKind::NotFound {
             warning!("/run/user/.{uid}: {error}");
         }
-    }
+        false
+    })
 }
 
 /// The manager itself, as the user.

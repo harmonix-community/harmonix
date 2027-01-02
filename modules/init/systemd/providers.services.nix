@@ -520,6 +520,33 @@ let
       export XDG_RUNTIME_DIR=/run/user/$uid
       ${body}
     '';
+
+  # what this backend does for one user's tree
+  userSupervisorFor = user: {
+    # see managerStart
+    command = managerStart user;
+    stop = managerStop user;
+
+    graphical.open = [ "${graphicalOpen user}" ];
+    graphical.close = [ "${graphicalClose user}" ];
+
+    # maps the configuration's unit name to systemd's
+    ctl = toString (
+      userScript "systemd-user-ctl" user ''
+        ${loaded "--user"}
+
+        unit=$(loaded_file "$2")
+        [ -n "$unit" ] || unit="${prefix}$2.service"
+        exec ${systemctl} --user "$1" "$unit"
+      ''
+    );
+
+    status = toString (
+      userScript "systemd-user-status" user ''
+        exec ${stateScript "systemd-user-state" "--user"}
+      ''
+    );
+  };
 in
 {
   options.providers.services = {
@@ -527,9 +554,21 @@ in
       type = lib.types.enum [ "systemd" ];
     };
 
-    # it has a per-user mode: `user.implementations.systemd` below
+    # it has a per-user mode, for the users whose backend it is
     user.backend = lib.mkOption {
       type = lib.types.nullOr (lib.types.enum [ "systemd" ]);
+    };
+    users = lib.mkOption {
+      type = lib.types.attrsOf (
+        lib.types.submodule (
+          { name, config, ... }:
+          {
+            config = lib.mkIf (config.backend == "systemd") {
+              supervisor = userSupervisorFor name;
+            };
+          }
+        )
+      );
     };
   };
 
@@ -773,37 +812,5 @@ in
       ];
     })
 
-    {
-      providers.services.user.implementations.systemd = {
-        # see managerStart
-        supervisor.command = managerStart;
-        supervisor.stop = managerStop;
-
-        graphical.open = user: [ "${graphicalOpen user}" ];
-        graphical.close = user: [ "${graphicalClose user}" ];
-
-        # maps the configuration's unit name to systemd's
-        ctl =
-          user:
-          toString (
-            userScript "systemd-user-ctl" user ''
-              ${loaded "--user"}
-
-              unit=$(loaded_file "$2")
-              [ -n "$unit" ] || unit="${prefix}$2.service"
-              exec ${systemctl} --user "$1" "$unit"
-            ''
-          );
-
-        status =
-          user:
-          toString (
-            userScript "systemd-user-status" user ''
-              exec ${stateScript "systemd-user-state" "--user"}
-            ''
-          );
-      };
-
-    }
   ];
 }

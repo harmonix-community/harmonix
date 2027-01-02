@@ -17,9 +17,6 @@
 let
   cfg = config.providers.services;
 
-  # a user's logger from providers.logging, or null
-  userLogger = config.providers.logging.lib.userCommand;
-
   # `f user group units` for each user's `login` and `graphical` units, as one list
   concatGroups =
     f:
@@ -115,11 +112,9 @@ let
     ln -s ${lib.getExe' hlib.packages.harmonix.harmonix-session "harmonix-graphical-session"} $out
   '';
 
-  implementationOf = cfg.user.implementationOf;
-
   # users whose backend cannot supervise a tree, as `user (backend)`
   unsupervised = lib.mapAttrsToList (user: u: "${user} (${toString u.backend})") (
-    lib.filterAttrs (user: _: implementationOf user == null) cfg.users
+    lib.filterAttrs (_: u: u.supervisor.command == null) cfg.users
   );
 
   # A session entry's `Exec=`.
@@ -165,103 +160,6 @@ in
 
         It may differ from {option}`providers.services.backend`. Only implementations that can
         run as a user are accepted.
-      '';
-    };
-
-    user.implementations = lib.mkOption {
-      internal = true;
-      default = { };
-      description = ''
-        What each implementation with a per-user mode does for a user's tree, by implementation
-        name. Set by the implementation when imported, not by a machine. An implementation not
-        listed cannot supervise a user's tree.
-      '';
-      type = lib.types.attrsOf (
-        lib.types.submodule {
-          options.supervisor.command = lib.mkOption {
-            type = lib.types.functionTo (lib.types.listOf lib.types.str);
-            description = ''
-              Given a username, the argv of that user's supervisor. Executed directly, without a
-              shell.
-
-              Run by the user's service manager, as the user. It must stay in the foreground.
-            '';
-          };
-
-          options.supervisor.stopSignal = lib.mkOption {
-            type = lib.types.str;
-            default = "TERM";
-            example = "HUP";
-            description = ''
-              Signal the manager sends the supervisor after the last session ends. runit needs `HUP`:
-              on `TERM`, `runsvdir` exits and leaves its services running.
-
-              The manager sends SIGKILL if the process is still running five seconds later.
-            '';
-          };
-
-          options.supervisor.stop = lib.mkOption {
-            type = with lib.types; nullOr (functionTo (listOf str));
-            default = null;
-            description = ''
-              Given a username, a command that stops that user's supervisor. Run as the user after
-              the last session ends, instead of sending {option}`supervisor.stopSignal`.
-
-              Needed when the manager's child is not the supervisor itself, as with systemd. The
-              manager still sends SIGKILL to its child after five seconds.
-            '';
-          };
-
-          options.graphical.open = lib.mkOption {
-            type = with lib.types; functionTo (listOf str);
-            description = ''
-              Given a username, a command that starts that user's graphical units, which their
-              supervisor leaves down. Run as the user once a session has a display. It waits for
-              the supervisor to be up, and may return before the units are ready. It fails if
-              units could not be started.
-
-              The units are `graphical` in {option}`providers.services.user.trees`. Not used when
-              there are none.
-            '';
-          };
-
-          options.graphical.close = lib.mkOption {
-            type = with lib.types; functionTo (listOf str);
-            description = ''
-              Given a username, a command that stops that user's graphical units and returns once
-              they have stopped. {option}`graphical.open` may be run again after it.
-            '';
-          };
-
-          options.status = lib.mkOption {
-            type = with lib.types; nullOr (functionTo str);
-            default = null;
-            description = ''
-              Given a user, a command printing that user's units in the format of
-              {option}`providers.services.ctl.status`.
-            '';
-          };
-
-          options.ctl = lib.mkOption {
-            type = with lib.types; nullOr (functionTo str);
-            default = null;
-            description = ''
-              Given a user, the command that controls that user's tree. It takes a subcommand and
-              a unit name, as `dinitctl` does.
-            '';
-          };
-        }
-      );
-    };
-
-    user.implementationOf = lib.mkOption {
-      type = with lib.types; functionTo (nullOr attrs);
-      readOnly = true;
-      internal = true;
-      default = user: cfg.user.implementations.${cfg.users.${user}.backend or ""} or null;
-      description = ''
-        Given a user, the implementation supervising their tree, from
-        {option}`providers.services.user.implementations`, or null.
       '';
     };
 
@@ -377,6 +275,90 @@ in
               '';
             };
 
+            options.supervisor = {
+              command = lib.mkOption {
+                type = with lib.types; nullOr (listOf str);
+                default = null;
+                internal = true;
+                description = ''
+                  The argv of this user's supervisor. Executed directly, without a shell, by the
+                  user's service manager, as the user. It must stay in the foreground.
+
+                  This and the options beside it are set by the user's backend: each backend's
+                  module extends this submodule, for the users whose `backend` is its own.
+                '';
+              };
+
+              stopSignal = lib.mkOption {
+                type = lib.types.str;
+                default = "TERM";
+                example = "HUP";
+                internal = true;
+                description = ''
+                  Signal the manager sends the supervisor after the last session ends. runit needs
+                  `HUP`: on `TERM`, `runsvdir` exits and leaves its services running.
+
+                  The manager sends SIGKILL if the process is still running five seconds later.
+                '';
+              };
+
+              stop = lib.mkOption {
+                type = with lib.types; nullOr (listOf str);
+                default = null;
+                internal = true;
+                description = ''
+                  A command that stops the supervisor. Run as the user after the last session
+                  ends, instead of sending `stopSignal`.
+
+                  Needed when the manager's child is not the supervisor itself, as with systemd.
+                  The manager still sends SIGKILL to its child after five seconds.
+                '';
+              };
+
+              graphical.open = lib.mkOption {
+                type = with lib.types; listOf str;
+                internal = true;
+                description = ''
+                  A command that starts the user's graphical units, which their supervisor leaves
+                  down. Run as the user once a session has a display. It waits for the supervisor
+                  to be up, and may return before the units are ready. It fails if units could not
+                  be started.
+
+                  The units are `graphical` in {option}`providers.services.user.trees`. Not used
+                  when there are none.
+                '';
+              };
+
+              graphical.close = lib.mkOption {
+                type = with lib.types; listOf str;
+                internal = true;
+                description = ''
+                  A command that stops the user's graphical units and returns once they have
+                  stopped. `open` may be run again after it.
+                '';
+              };
+
+              status = lib.mkOption {
+                type = with lib.types; nullOr str;
+                default = null;
+                internal = true;
+                description = ''
+                  A command printing the user's units in the format of
+                  {option}`providers.services.ctl.status`.
+                '';
+              };
+
+              ctl = lib.mkOption {
+                type = with lib.types; nullOr str;
+                default = null;
+                internal = true;
+                description = ''
+                  The command that controls the user's tree. It takes a subcommand and a unit
+                  name, as `dinitctl` does.
+                '';
+              };
+            };
+
             # Without systemd's user manager, home-manager's environment.d variables are never
             # read. This sets them for the whole login, e.g. so `QT_QPA_PLATFORMTHEME` reaches
             # apps the compositor starts.
@@ -436,10 +418,7 @@ in
 
             options.log.command = lib.mkOption {
               type = with lib.types; nullOr (listOf str);
-              default = userLogger name;
-              defaultText = lib.literalMD ''
-                this user's logger from {option}`providers.logging`, or `null` when it has none
-              '';
+              default = null;
               example = [
                 "s6-log"
                 "T"
@@ -447,7 +426,8 @@ in
               ];
               description = ''
                 The program this user's output is piped to, as an argv, run as this user. It
-                reads stdout and stderr, merged, on its standard input.
+                reads stdout and stderr, merged, on its standard input. The user's
+                {option}`providers.logging` backend sets it.
 
                 Each of the user's units gets its own, with `%n` replaced with the unit's name. A
                 unit opts out with its `log`. The user's service manager gets one as `manager`,

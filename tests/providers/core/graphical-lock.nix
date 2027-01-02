@@ -166,10 +166,9 @@ in
 
       with subtest("the graphical units stop first, and nothing is left"):
           machine.succeed("pkill -u alice -f '[w]ayland-1,'")
-          ${lib.optionalString systemd ''
-            # no cgroup to find what the compositor left
-            machine.succeed("pkill -u alice -f '[w]ayland-7,'")
-          ''}
+          if ${if systemd then "True" else "False"}:
+              # no cgroup to find what the compositor left
+              machine.succeed("pkill -u alice -f '[w]ayland-7,'")
           machine.succeed("pkill -u alice -x -f '.*sleep 3600'")
           machine.wait_until_fails("pgrep -u alice", timeout=timedelta(seconds=90))
           assert marker("stopped").split() == ["panel", "agent"], marker("stopped")

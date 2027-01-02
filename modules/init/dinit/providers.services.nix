@@ -150,6 +150,22 @@ let
       ${latchName} = latch;
     };
 
+  # what this backend does for one user's tree
+  userSupervisorFor = user: {
+    ctl = "${lib.getExe' config.init.dinit.package "dinitctl"} -p ${socketDir user}/dinitctl";
+    graphical.open = [ "${graphicalOpen user}" ];
+    graphical.close = [ "${graphicalClose user}" ];
+    status = statusScript "dinit-status-${user}" "-p ${socketDir user}/dinitctl";
+    command = [
+      "${config.init.dinit.package}/bin/dinit"
+      "--user"
+      "-d"
+      "/etc/${userDir user}"
+      "-p"
+      "${socketDir user}/dinitctl"
+      "boot"
+    ];
+  };
 in
 {
   options.providers.services = {
@@ -157,9 +173,21 @@ in
       type = lib.types.enum [ "dinit" ];
     };
 
-    # it has a per-user mode: `user.implementations.dinit` below
+    # it has a per-user mode, for the users whose backend it is
     user.backend = lib.mkOption {
       type = lib.types.nullOr (lib.types.enum [ "dinit" ]);
+    };
+    users = lib.mkOption {
+      type = lib.types.attrsOf (
+        lib.types.submodule (
+          { name, config, ... }:
+          {
+            config = lib.mkIf (config.backend == "dinit") {
+              supervisor = userSupervisorFor name;
+            };
+          }
+        )
+      );
     };
   };
 
@@ -394,21 +422,6 @@ in
 
     # dinit supervising users' trees, with any PID 1 (including dinit)
     {
-      providers.services.user.implementations.dinit = {
-        ctl = user: "${lib.getExe' config.init.dinit.package "dinitctl"} -p ${socketDir user}/dinitctl";
-        graphical.open = user: [ "${graphicalOpen user}" ];
-        graphical.close = user: [ "${graphicalClose user}" ];
-        status = user: statusScript "dinit-status-${user}" "-p ${socketDir user}/dinitctl";
-        supervisor.command = user: [
-          "${config.init.dinit.package}/bin/dinit"
-          "--user"
-          "-d"
-          "/etc/${userDir user}"
-          "-p"
-          "${socketDir user}/dinitctl"
-          "boot"
-        ];
-      };
 
       environment.etc = lib.concatMapAttrs userFiles dinitUsers;
 

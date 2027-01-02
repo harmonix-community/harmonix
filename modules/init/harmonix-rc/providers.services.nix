@@ -13,6 +13,8 @@ let
   cfg = config.providers.services;
 
   rc = import ./tree.nix { inherit pkgs lib hlib; };
+
+  userSupervisorFor = rc.userSupervisorFor cfg.user.trees;
 in
 {
   options.providers.services = {
@@ -20,17 +22,25 @@ in
       type = lib.types.enum [ "harmonix-rc" ];
     };
 
-    # it has a per-user mode: `user.implementations.harmonix-rc` below
+    # it has a per-user mode, for the users whose backend it is
     user.backend = lib.mkOption {
       type = lib.types.nullOr (lib.types.enum [ "harmonix-rc" ]);
+    };
+    users = lib.mkOption {
+      type = lib.types.attrsOf (
+        lib.types.submodule (
+          { name, config, ... }:
+          {
+            config = lib.mkIf (config.backend == "harmonix-rc") {
+              supervisor = userSupervisorFor name;
+            };
+          }
+        )
+      );
     };
   };
 
   config = lib.mkMerge [
-    {
-      providers.services.user.implementations.harmonix-rc = rc.userImplementationFor cfg.user.trees;
-    }
-
     (lib.mkIf (cfg.backend == "harmonix-rc") {
       providers.services.features = {
         native = rc.nativeFeatures;

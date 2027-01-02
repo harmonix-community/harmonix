@@ -33,9 +33,9 @@
         uid = 3001;
       };
 
-      providers.services.user.implementations.dinit.supervisor.command = lib.mkForce (_user: [
+      providers.services.users.alice.supervisor.command = lib.mkForce [
         "${pkgs.busybox}/bin/false"
-      ]);
+      ];
 
       providers.services.users.alice.units.login.agent = {
         type.service.command = "${pkgs.busybox}/bin/true";

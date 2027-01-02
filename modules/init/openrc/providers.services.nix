@@ -245,6 +245,17 @@ let
         )
       )
     );
+
+  # what this backend does for one user's tree
+  userSupervisorFor = user: {
+    command = [ (userSupervisor user cfg.user.trees.${user}) ];
+    graphical.open = toRunlevel user "graphical" ''
+      until [ -e ${userUp user} ]; do ${lib.getExe' pkgs.busybox "sleep"} 0.1; done
+    '';
+    graphical.close = toRunlevel user "default" "";
+    ctl = userCtl user;
+    status = userStatus user cfg.user.trees.${user};
+  };
 in
 {
   options.providers.services = {
@@ -252,27 +263,25 @@ in
       type = lib.types.enum [ "openrc" ];
     };
 
-    # it has a per-user mode: `user.implementations.openrc` below
+    # it has a per-user mode, for the users whose backend it is
     user.backend = lib.mkOption {
       type = lib.types.nullOr (lib.types.enum [ "openrc" ]);
+    };
+    users = lib.mkOption {
+      type = lib.types.attrsOf (
+        lib.types.submodule (
+          { name, config, ... }:
+          {
+            config = lib.mkIf (config.backend == "openrc") {
+              supervisor = userSupervisorFor name;
+            };
+          }
+        )
+      );
     };
   };
 
   config = lib.mkMerge [
-    {
-      providers.services.user.implementations.openrc = {
-        supervisor.command = user: [ (userSupervisor user cfg.user.trees.${user}) ];
-        graphical.open =
-          user:
-          toRunlevel user "graphical" ''
-            until [ -e ${userUp user} ]; do ${lib.getExe' pkgs.busybox "sleep"} 0.1; done
-          '';
-        graphical.close = user: toRunlevel user "default" "";
-        ctl = userCtl;
-        status = user: userStatus user cfg.user.trees.${user};
-      };
-    }
-
     (lib.mkIf (cfg.backend == "openrc") {
       providers.services.features.native = {
         # supervise-daemon cannot bound a unit's start or stop

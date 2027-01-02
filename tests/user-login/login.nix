@@ -209,7 +209,7 @@ in
               "b",
               "cat /proc/self/cgroup > /tmp/cg-b; "
               "WAYLAND_DISPLAY=wayland-7 ${nodes.machine.config.providers.services.user.sessionLauncher}"
-              " -- sh -c 'setsid sleep 3601 & exec sleep 3600' & sleep 1",
+              " -- sh -c 'setsid sleep 3601 </dev/null >/dev/null 2>&1 & exec sleep 3600' & sleep 1",
           )
           variables = environment("panel")
           assert variables["WAYLAND_DISPLAY"] == "wayland-7", variables
