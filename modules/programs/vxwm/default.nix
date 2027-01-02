@@ -49,6 +49,8 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    environment.graphicalSessions.vxwm.type = "x11";
+
     programs.xorg.enable = true;
 
     environment.systemPackages = [

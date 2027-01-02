@@ -15,12 +15,13 @@ let
   s6rc = hlib.packages.s6.s6-rc;
 
   # a user's units run in their session's cgroup
-  userDatabaseFor =
+  userLib =
     user:
-    (import ./tree.nix {
+    import ./tree.nix {
       inherit pkgs lib hlib;
       cgroups = { inherit user; };
-    }).databaseFor;
+      inherit (cfg.user.trees.${user}) graphical;
+    };
 
   # the system's units switch user and group through setpriv, when that emulation is on, and go
   # in their own cgroups
@@ -66,7 +67,7 @@ let
   userScanDir = user: "${userRoot user}/service";
 
   userUnits = u: lib.filterAttrs (_: unit: unit.enable) u.units;
-  userDatabase = user: u: userDatabaseFor user "user-${user}" (userUnits u) u.log.commands;
+  userDatabase = user: u: (userLib user).databaseFor "user-${user}" (userUnits u) u.log.commands;
 
   # s6-svscan's SIGTERM handler. Stops the services through s6-rc first, so they stop in
   # dependency order, and removes the live directory for the next session.
@@ -78,7 +79,7 @@ let
       exec ${lib.getExe' hlib.packages.s6.s6 "s6-svscanctl"} -t ${userScanDir user}
     '';
 
-  # What a session runs. It execs into s6-svscan, so the launcher signals s6-svscan directly.
+  # What a user's manager runs. It execs into s6-svscan, so the manager signals s6-svscan directly.
   #
   # The database is copied out of the store first: s6-rc-init writes into the service
   # directories it copies, and as a non-root user it cannot write to read-only ones.
@@ -100,14 +101,6 @@ let
         }:$PATH
 
         # A second session for the same user is refused, leaving the first one's tree intact.
-        # A lock, not s6-svscan's control fifo, which outlives it.
-        mkdir -p ${userRoot user}
-        exec 9>${userRoot user}/lock
-        if ! ${lib.getExe' pkgs.busybox "flock"} -n 9; then
-          echo "s6-rc: a supervision tree for ${user} is already running" >&2
-          exit 1
-        fi
-
         # Start clean: s6-rc-init refuses an existing live directory, and a leftover scan
         # directory would start every unit at once. chmod first, as leftovers may be read-only.
         chmod -R u+w ${userRoot user}/db ${userLive user} ${userScanDir user} 2>/dev/null || :
@@ -126,7 +119,8 @@ let
           read -r _ < "$ready"
           rm -f "$ready"
           s6-rc-init -c ${userRoot user}/db -l ${userLive user} ${userScanDir user}
-          s6-rc -l ${userLive user} -up change everything
+          # no `-p`, which would stop graphical units already started
+          s6-rc -l ${userLive user} -b -u change everything
         ) &
 
         # units inherit this PATH: s6 and s6-rc only, which the scanner and oneshot runner exec
@@ -134,6 +128,22 @@ let
         exec s6-svscan -d 3 ${userScanDir user} 3>"$ready"
       ''
     );
+
+  graphicalOpen =
+    user:
+    hlib.shell.write "s6-rc-graphical-open-${user}" ''
+      until ${lib.getExe' s6rc "s6-rc"} -l ${userLive user} -a list >/dev/null 2>&1; do
+        ${lib.getExe' pkgs.busybox "sleep"} 0.1
+      done
+      # -b: the login units may still be starting
+      exec ${lib.getExe' s6rc "s6-rc"} -l ${userLive user} -b -u change ${(userLib user).graphicalBundle}
+    '';
+
+  graphicalClose =
+    user:
+    hlib.shell.write "s6-rc-graphical-close-${user}" ''
+      exec ${lib.getExe' s6rc "s6-rc"} -l ${userLive user} -b -d change ${(userLib user).graphicalBundle}
+    '';
 
   # `<verb> <unit>`, translated to s6-rc's `-u`/`-d change`
   userCtl =
@@ -246,6 +256,15 @@ let
       !attached
     ) "${lib.getExe' hlib.packages.s6.s6 "s6-svscanctl"} -t ${scanDir} || :"}
   '';
+
+  # what this backend does for one user's tree
+  userSupervisorFor = user: {
+    command = [ (userSupervisor user cfg.user.trees.${user}) ];
+    graphical.open = [ "${graphicalOpen user}" ];
+    graphical.close = [ "${graphicalClose user}" ];
+    ctl = userCtl user;
+    status = userStatus user cfg.user.trees.${user};
+  };
 in
 {
   options.providers.services = {
@@ -253,26 +272,25 @@ in
       type = lib.types.enum [ "s6-rc" ];
     };
 
-    # it has a per-user mode: `user.implementations.s6-rc` below
+    # it has a per-user mode, for the users whose backend it is
     user.backend = lib.mkOption {
       type = lib.types.nullOr (lib.types.enum [ "s6-rc" ]);
+    };
+    users = lib.mkOption {
+      type = lib.types.attrsOf (
+        lib.types.submodule (
+          { name, config, ... }:
+          {
+            config = lib.mkIf (config.backend == "s6-rc") {
+              supervisor = userSupervisorFor name;
+            };
+          }
+        )
+      );
     };
   };
 
   config = lib.mkMerge [
-    {
-      # stopped by the default TERM; see userSigterm
-      providers.services.user.implementations.s6-rc = {
-        supervisor.command = user: [ (userSupervisor user cfg.users.${user}) ];
-        ctl = userCtl;
-        status = user: userStatus user cfg.users.${user};
-      };
-
-      providers.services.units = hlib.backends.userRootUnits "supervision directory" (
-        cfg.user.usersOf "s6-rc"
-      );
-    }
-
     (lib.mkIf (cfg.backend == "s6-rc") {
       providers.services.features.native = {
         # `timeout-up` and `timeout-down`, per unit

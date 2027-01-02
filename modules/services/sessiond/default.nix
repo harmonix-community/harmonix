@@ -64,43 +64,55 @@ in
     configFile = hlib.options.configFileOption configFile;
   };
 
-  config = lib.mkIf cfg.enable {
-    providers.session.backend = lib.mkDefault "sessiond";
-    providers.session.implementations.sessiond = {
-      pam = "session optional ${cfg.package}/lib/security/pam_sessiond.so";
-      cgroup = "made";
-    };
+  config = lib.mkMerge [
+    (lib.mkIf cfg.enable {
+      providers.session.backend = lib.mkDefault "sessiond";
 
-    environment.systemPackages = [ cfg.package ];
+      environment.systemPackages = [ cfg.package ];
 
-    services.dbus.enable = true;
-    services.dbus.packages = [ cfg.package ];
+      services.dbus.enable = true;
+      services.dbus.packages = [ cfg.package ];
 
-    services.polkit.enable = true;
+      services.polkit.enable = true;
 
-    # A device's seat from its parent, as elogind's 73-seat-late.rules does. Rules that assign a
-    # seat often match the parent (an input device's `name` is on inputN, not its event node),
-    # and libinput reads the seat from the node it opens; without this, such a device stays on
-    # seat0 and the compositor takes it (the Touch Bar on Apple Silicon, for one).
-    providers.devices.rules.packages = [
-      (pkgs.writeTextDir "lib/udev/rules.d/73-sessiond-seat-late.rules" ''
-        ACTION=="remove", GOTO="sessiond_seat_late_end"
-        ENV{ID_SEAT}=="", IMPORT{parent}="ID_SEAT"
-        LABEL="sessiond_seat_late_end"
-      '')
-    ];
+      # A device's seat from its parent, as elogind's 73-seat-late.rules does. Rules that assign a
+      # seat often match the parent (an input device's `name` is on inputN, not its event node),
+      # and libinput reads the seat from the node it opens; without this, such a device stays on
+      # seat0 and the compositor takes it (the Touch Bar on Apple Silicon, for one).
+      providers.devices.rules.packages = [
+        (pkgs.writeTextDir "lib/udev/rules.d/73-sessiond-seat-late.rules" ''
+          ACTION=="remove", GOTO="sessiond_seat_late_end"
+          ENV{ID_SEAT}=="", IMPORT{parent}="ID_SEAT"
+          LABEL="sessiond_seat_late_end"
+        '')
+      ];
 
-    assertions = [
-      {
-        # The cgroup wrapper in providers.services.nix is for this source only.
-        assertion = srcHash == "sha256-X2ePs10hjZNOcHAJuN4J5KeBQaW24E2jMRq0biNdY3E=" && patches == [ ];
-        message = ''
-          services.sessiond: the package source is now ${srcHash} with ${toString (lib.length patches)}
-          patches, but the cgroup workaround in modules/services/sessiond/providers.services.nix
-          is for sessiond 0.3.0 only. Check that this source makes users' cgroups correctly when
-          started in the root cgroup, then remove the wrapper and this assertion.
-        '';
-      }
-    ];
-  };
+      assertions = [
+        {
+          # The cgroup wrapper in providers.services.nix is for this source only.
+          assertion = srcHash == "sha256-X2ePs10hjZNOcHAJuN4J5KeBQaW24E2jMRq0biNdY3E=" && patches == [ ];
+          message = ''
+            services.sessiond: the package source is now ${srcHash} with ${toString (lib.length patches)}
+            patches, but the cgroup workaround in modules/services/sessiond/providers.services.nix
+            is for sessiond 0.3.0 only. Check that this source makes users' cgroups correctly when
+            started in the root cgroup, then remove the wrapper and this assertion.
+          '';
+        }
+      ];
+    })
+
+    (lib.mkIf (config.providers.session.backend == "sessiond") {
+      providers.session.pamModule = "${cfg.package}/lib/security/pam_sessiond.so";
+      providers.session.cgroup = "made";
+
+      assertions = [
+        {
+          assertion = cfg.enable;
+          message = ''
+            providers.session.backend is "sessiond", which needs services.sessiond.enable.
+          '';
+        }
+      ];
+    })
+  ];
 }

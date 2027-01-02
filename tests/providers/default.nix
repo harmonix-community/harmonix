@@ -101,6 +101,14 @@ let
         "finit"
       ];
     };
+
+    # the lock on a user's graphical units. Only implementations with a user supervisor.
+    graphical-lock = {
+      file = ./core/graphical-lock.nix;
+      without = [
+        "finit"
+      ];
+    };
   };
 
   # one row of the matrix: the same test file, instantiated once per implementation

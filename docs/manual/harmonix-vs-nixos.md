@@ -29,6 +29,26 @@ In harmonix, defining a service is similar to defining a systemd unit under NixO
 
 Finit cannot supervise a user's services. To run them, set `providers.services.user.backend` to an implementation that can: `dinit`, `harmonix-rc`, `openrc`, `perp`, `runit`, `s6-rc` or `systemd`. It may differ from the system's.
 
+A user's units are split in two. `units.login` start when the user logs in, and `units.graphical` once a session has a display, much as NixOS' user units do with `default.target` and `graphical-session.target`:
+
+```nix
+{ lib, pkgs, ... }:
+{
+  providers.services.users.alice.units = {
+    login.mpd.type.service.command = "${lib.getExe pkgs.mpd} --no-daemon";
+    graphical.waybar.type.service.command = lib.getExe pkgs.waybar;
+  };
+}
+```
+
+Any login starts `units.login`: on a TTY, over SSH or from a display manager. Later logins share them and the session bus, and both stop a few seconds after the last logout (`providers.services.user.stopDelay`). `sudo`, `su` and cron jobs do not count as logins.
+
+`providers.services.users.<name>.sessionVariables` is set for the units and in every login, by PAM.
+
+`units.graphical` start only from a graphical session, and only in one session at a time. An SSH login does not start them, even with X11 forwarding.
+
+`units.graphical` needs a graphical session to be installed. Harmonix's compositor and window manager modules declare theirs. For one without a module, set `environment.graphicalSessions.<name>.type` to `"x11"` or `"wayland"`, and start it with the command `providers.services.user.sessionCommand` makes, as the modules do. That works in a session entry and in `.xinitrc`.
+
 ## Modules
 
 By default, NixOS and all of its modules are automatically imported into the global configuration attribute set. A benefit to this approach is that users do not need to maintain a list of module imports, but this comes at a significant cost to evaluation times. Harmonix opts for a minimal set of defaults, requiring the end user to either maintain their own import list or to configure and enable a configuration profile. As a result, harmonix evaluation times are much faster in comparison to similarly configured NixOS systems.

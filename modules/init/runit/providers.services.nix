@@ -113,6 +113,13 @@ let
             cp -fL ${userServiceDir user u}/${name}/run ${userScanDir user}/${name}/run
             chmod u+w ${userScanDir user}/${name}/run
             ${
+              # left down until graphicalOpen
+              if lib.elem name u.graphical then
+                ": > ${userScanDir user}/${name}/down"
+              else
+                "rm -f ${userScanDir user}/${name}/down"
+            }
+            ${
               if (u.log.commands.${name} or null) != null then
                 ''
                   ${mkdir} -p ${userScanDir user}/${name}/log
@@ -133,6 +140,33 @@ let
       ''
     );
 
+  graphicalDirs =
+    user:
+    lib.concatMapStringsSep " " (name: "${userScanDir user}/${name}") cfg.user.trees.${user}.graphical;
+
+  graphicalOpen =
+    user:
+    hlib.shell.write "runit-graphical-open-${user}" ''
+      for dir in ${graphicalDirs user}; do
+        # runsvdir starts each runsv a moment after it starts itself
+        until ${sv} status "$dir" >/dev/null 2>&1; do ${lib.getExe' pkgs.busybox "sleep"} 0.1; done
+        ${sv} up "$dir" || failed=1
+      done
+      exit "''${failed:-0}"
+    '';
+
+  # Clears their latches too, or the next open would not wait for dependencies.
+  graphicalClose =
+    user:
+    hlib.shell.write "runit-graphical-close-${user}" ''
+      ${sv} -w 4 force-stop ${graphicalDirs user} >/dev/null
+      ${lib.getExe' pkgs.busybox "rm"} -f ${
+        lib.concatMapStringsSep " " (
+          name: "${userLatchDir user}/${name}.ready"
+        ) cfg.user.trees.${user}.graphical
+      }
+    '';
+
   # HUP, not TERM: on TERM runsvdir exits and leaves its services running. On HUP it stops each
   # runsv, which stops its service.
   userStopSignal = "HUP";
@@ -146,6 +180,16 @@ let
         exec ${sv} "$@"
       ''
     );
+
+  # what this backend does for one user's tree
+  userSupervisorFor = user: {
+    command = [ (userSupervisor user cfg.user.trees.${user}) ];
+    stopSignal = userStopSignal;
+    graphical.open = [ "${graphicalOpen user}" ];
+    graphical.close = [ "${graphicalClose user}" ];
+    ctl = userCtl user;
+    status = statusScript "user-${user}" (userScanDir user);
+  };
 in
 {
   options.providers.services = {
@@ -153,26 +197,25 @@ in
       type = lib.types.enum [ "runit" ];
     };
 
-    # it has a per-user mode: `user.implementations.runit` below
+    # it has a per-user mode, for the users whose backend it is
     user.backend = lib.mkOption {
       type = lib.types.nullOr (lib.types.enum [ "runit" ]);
+    };
+    users = lib.mkOption {
+      type = lib.types.attrsOf (
+        lib.types.submodule (
+          { name, config, ... }:
+          {
+            config = lib.mkIf (config.backend == "runit") {
+              supervisor = userSupervisorFor name;
+            };
+          }
+        )
+      );
     };
   };
 
   config = lib.mkMerge [
-    {
-      providers.services.user.implementations.runit = {
-        supervisor.command = user: [ (userSupervisor user cfg.users.${user}) ];
-        supervisor.stopSignal = userStopSignal;
-        ctl = userCtl;
-        status = user: statusScript "user-${user}" (userScanDir user);
-      };
-
-      providers.services.units = hlib.backends.userRootUnits "service directory" (
-        cfg.user.usersOf "runit"
-      );
-    }
-
     (lib.mkIf (cfg.backend == "runit") {
       providers.services.features.native = {
         # stopping is TERM then KILL on a fixed schedule

@@ -20,7 +20,6 @@ let
     Exec=${
       config.providers.services.user.sessionCommand {
         payload = [ (lib.getExe cfg.package) ];
-        sessionEnv = config.providers.services.user.waylandSessionEnv;
         inherit desktopNames;
         log = "sway";
       }
@@ -74,6 +73,8 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    environment.graphicalSessions.sway.type = "wayland";
+
     environment.systemPackages = [
       cfg.package
 

@@ -100,19 +100,24 @@ in
     type = lib.types.enum [ "svlogd" ];
   };
 
+  options.providers.services.users = lib.mkOption {
+    type = lib.types.attrsOf (
+      lib.types.submodule (
+        { name, ... }:
+        {
+          config = lib.mkIf (config.providers.logging.lib.userBackend name == "svlogd") {
+            log.command = lib.mkDefault [
+              "${userLogger name}"
+              "%n"
+            ];
+          };
+        }
+      )
+    );
+  };
+
   config = lib.mkMerge [
     {
-      providers.logging.units.implementations.svlogd = {
-        system = [
-          "${systemLogger}"
-          "%n"
-        ];
-        user = name: [
-          "${userLogger name}"
-          "%n"
-        ];
-      };
-
       providers.logging.users = lib.genAttrs cfg.users (_: {
         units.backend = lib.mkDefault "svlogd";
       });
@@ -123,6 +128,11 @@ in
     })
 
     (lib.mkIf (config.providers.logging.units.backend == "svlogd") {
+      providers.services.log.command = lib.mkDefault [
+        "${systemLogger}"
+        "%n"
+      ];
+
       users.users.log = {
         description = "logging";
         group = "log";

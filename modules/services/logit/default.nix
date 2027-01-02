@@ -57,14 +57,21 @@ in
     type = lib.types.enum [ "logit" ];
   };
 
+  options.providers.services.users = lib.mkOption {
+    type = lib.types.attrsOf (
+      lib.types.submodule (
+        { name, ... }:
+        {
+          config = lib.mkIf (config.providers.logging.lib.userBackend name == "logit") {
+            log.command = lib.mkDefault command;
+          };
+        }
+      )
+    );
+  };
+
   config = lib.mkMerge [
     {
-      providers.logging.units.implementations.logit = {
-        system = command;
-        user = _: command;
-        toSyslog = true;
-      };
-
       providers.logging.users = lib.genAttrs cfg.users (_: {
         units.backend = lib.mkDefault "logit";
       });
@@ -82,6 +89,11 @@ in
 
     (lib.mkIf cfg.enable {
       providers.logging.units.backend = lib.mkDefault "logit";
+    })
+
+    (lib.mkIf (logging.units.backend == "logit") {
+      providers.services.log.command = lib.mkDefault command;
+      providers.logging.units.toSyslog = true;
     })
   ];
 }

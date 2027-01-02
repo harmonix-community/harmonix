@@ -107,19 +107,24 @@ in
     type = lib.types.enum [ "multilog" ];
   };
 
+  options.providers.services.users = lib.mkOption {
+    type = lib.types.attrsOf (
+      lib.types.submodule (
+        { name, ... }:
+        {
+          config = lib.mkIf (config.providers.logging.lib.userBackend name == "multilog") {
+            log.command = lib.mkDefault [
+              "${userLogger name}"
+              "%n"
+            ];
+          };
+        }
+      )
+    );
+  };
+
   config = lib.mkMerge [
     {
-      providers.logging.units.implementations.multilog = {
-        system = [
-          "${systemLogger}"
-          "%n"
-        ];
-        user = name: [
-          "${userLogger name}"
-          "%n"
-        ];
-      };
-
       providers.logging.users = lib.genAttrs cfg.users (_: {
         units.backend = lib.mkDefault "multilog";
       });
@@ -130,6 +135,11 @@ in
     })
 
     (lib.mkIf (config.providers.logging.units.backend == "multilog") {
+      providers.services.log.command = lib.mkDefault [
+        "${systemLogger}"
+        "%n"
+      ];
+
       users.users.log = {
         description = "logging";
         group = "log";

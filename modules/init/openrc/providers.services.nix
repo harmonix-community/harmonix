@@ -101,9 +101,27 @@ let
   # `openrc --user` reads its init.d, runlevels and rc.conf from `$XDG_CONFIG_HOME/rc`, and keeps
   # its state in `$XDG_RUNTIME_DIR/openrc`. The session links the first to a generated tree,
   # replacing whatever is there.
+  #
+  # The `default` runlevel has the login units, and `graphical` those and the graphical ones.
 
   # the session's XDG directories, for ctl and status, which may run outside it
   userEnv = user: "${userRoot user}/env";
+
+  # exists once `default` is up: two openrc runs at once would race over the same state
+  userUp = user: "${userRoot user}/up";
+
+  # moves the user's OpenRC to a runlevel, which starts and stops units to match
+  toRunlevel = user: level: before: [
+    "${hlib.shell.write "openrc-user-${level}-${user}" ''
+      ${before}
+      [ -e ${userEnv user} ] || exit 1
+      . ${userEnv user}
+      export HOME=${lib.escapeShellArg config.users.users.${user}.home}
+      # as the supervisor sets it: units inherit it
+      export PATH=${lib.makeBinPath [ openrc ]}''${PATH:+:$PATH}
+      exec openrc --user ${level}
+    ''}"
+  ];
 
   userUnits = u: lib.filterAttrs (_: unit: unit.enable) u.units;
 
@@ -119,9 +137,10 @@ let
     in
     pkgs.runCommand "openrc-user-rc-${user}" { } (
       ''
-        mkdir -p $out/init.d $out/runlevels/boot $out/runlevels/default $out/runlevels/shutdown
+        mkdir -p $out/init.d $out/runlevels/boot $out/runlevels/default \
+          $out/runlevels/graphical $out/runlevels/shutdown
 
-        # Pass the session's environment through. Start services in parallel, as the system does.
+        # Pass the manager's environment through. Start services in parallel, as the system does.
         cat > $out/rc.conf <<'EOF'
         rc_env_allow="*"
         rc_parallel="YES"
@@ -130,7 +149,10 @@ let
       + lib.concatStrings (
         lib.mapAttrsToList (name: unit: ''
           install -m 0755 ${runscriptFor scope name unit} $out/init.d/${name}
-          ln -s $out/init.d/${name} $out/runlevels/default/${name}
+          ln -s $out/init.d/${name} $out/runlevels/graphical/${name}
+          ${lib.optionalString (
+            !(lib.elem name u.graphical)
+          ) "ln -s $out/init.d/${name} $out/runlevels/default/${name}"}
         '') units
       )
     );
@@ -148,15 +170,9 @@ let
           ]
         }:$PATH
 
-        exec 9>${userRoot user}/lock
-        if ! flock -n 9; then
-          echo "openrc: ${user}'s services already run in another session" >&2
-          exit 1
-        fi
-
         # outside a login session there may be no runtime directory
         export XDG_RUNTIME_DIR=''${XDG_RUNTIME_DIR:-${userRoot user}}
-        # the user's own home, not whatever HOME the session was started with
+        # the user's own home, not whatever HOME the manager was started with
         export HOME=${lib.escapeShellArg config.users.users.${user}.home}
         export XDG_CONFIG_HOME=''${XDG_CONFIG_HOME:-$HOME/.config}
         # each value single-quoted, its own quotes escaped
@@ -168,15 +184,16 @@ let
         rm -rf "$XDG_CONFIG_HOME/rc"
         ln -s ${userTree user u} "$XDG_CONFIG_HOME/rc"
 
-        # the last session's state, or openrc would take its units as started
-        rm -rf "$XDG_RUNTIME_DIR/openrc"
+        # the last run's state, or openrc would take its units as started
+        rm -rf "$XDG_RUNTIME_DIR/openrc" ${userUp user}
 
         # units inherit this PATH: openrc only, which its runscripts call
         export PATH=${lib.makeBinPath [ openrc ]}''${inherited:+:$inherited}
 
-        trap 'openrc --user shutdown; ${rm} -f ${userEnv user}; kill $! 2>/dev/null; exit 0' TERM
+        trap 'openrc --user shutdown; ${rm} -f ${userEnv user} ${userUp user}; kill $! 2>/dev/null; exit 0' TERM
 
         openrc --user default || echo "openrc: some of ${user}'s units failed to start" >&2
+        : > ${userUp user}
 
         # openrc exits once the units are up; supervise-daemon keeps them running
         while :; do
@@ -228,6 +245,17 @@ let
         )
       )
     );
+
+  # what this backend does for one user's tree
+  userSupervisorFor = user: {
+    command = [ (userSupervisor user cfg.user.trees.${user}) ];
+    graphical.open = toRunlevel user "graphical" ''
+      until [ -e ${userUp user} ]; do ${lib.getExe' pkgs.busybox "sleep"} 0.1; done
+    '';
+    graphical.close = toRunlevel user "default" "";
+    ctl = userCtl user;
+    status = userStatus user cfg.user.trees.${user};
+  };
 in
 {
   options.providers.services = {
@@ -235,25 +263,25 @@ in
       type = lib.types.enum [ "openrc" ];
     };
 
-    # it has a per-user mode: `user.implementations.openrc` below
+    # it has a per-user mode, for the users whose backend it is
     user.backend = lib.mkOption {
       type = lib.types.nullOr (lib.types.enum [ "openrc" ]);
+    };
+    users = lib.mkOption {
+      type = lib.types.attrsOf (
+        lib.types.submodule (
+          { name, config, ... }:
+          {
+            config = lib.mkIf (config.backend == "openrc") {
+              supervisor = userSupervisorFor name;
+            };
+          }
+        )
+      );
     };
   };
 
   config = lib.mkMerge [
-    {
-      providers.services.user.implementations.openrc = {
-        supervisor.command = user: [ (userSupervisor user cfg.users.${user}) ];
-        ctl = userCtl;
-        status = user: userStatus user cfg.users.${user};
-      };
-
-      providers.services.units = hlib.backends.userRootUnits "service directory" (
-        cfg.user.usersOf "openrc"
-      );
-    }
-
     (lib.mkIf (cfg.backend == "openrc") {
       providers.services.features.native = {
         # supervise-daemon cannot bound a unit's start or stop

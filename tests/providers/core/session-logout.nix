@@ -1,7 +1,6 @@
 # ending a session stops the user's whole tree
 #
-# A logout is the session's payload exiting. The launcher then stops the user's supervisor, and
-# the supervisor has to take every unit with it: runsvdir on TERM, for one, exits and leaves its
+# The user's manager stops their supervisor after the last logout, and the supervisor has to take every unit with it: runsvdir on TERM, for one, exits and leaves its
 # services running. So this asserts on processes, not on the supervisor's answers, which a
 # leftover tree would go on giving.
 {
@@ -36,7 +35,7 @@ in
       };
 
       # two, one requiring the other, so the tree has an edge to take down
-      providers.services.users.alice.units = {
+      providers.services.users.alice.units.login = {
         agent.type.service.command = coreLib.daemon "agent";
 
         helper = {
@@ -56,24 +55,15 @@ in
       machine.start()
       wait_booted()
 
-      # login puts a session in a cgroup of its own (PAM), which the launcher sweeps at logout;
-      # this test starts sessions without PAM, so it does that step itself
-      enter = "${
-        lib.optionalString (
-          nodes.machine.config.providers.services.backend != "systemd"
-        ) "harmonix-session-cgroup alice "
-      }"
-
-      machine.succeed("install -d -o 3001 -g 100 -m 700 /home/alice")
-      machine.wait_until_succeeds("test -d /run/user-services/alice || test -d /run/user/3001", timeout=90)
+      machine.succeed("install -d -o 3001 -g 100 -m 700 /home/alice /run/user/3001")
 
       with subtest("a session starts her units"):
           # `sleep 3600` is the payload: her units' processes are named by coreLib.daemon, so
           # this matches the session and nothing else
           machine.succeed(
-              enter + "setpriv --reuid=3001 --regid=100 --clear-groups "
+              "harmonix-session run alice "
               "${nodes.machine.config.providers.services.user.sessionLauncher} "
-              "--user alice -- sleep 3600 >/run/session-launch.log 2>&1 &"
+              "-- sleep 3600 >/run/session-launch.log 2>&1 &"
           )
           machine.wait_until_succeeds("pgrep -u alice -f '[h]armonix-daemon-agent'", timeout=90)
           machine.wait_until_succeeds("pgrep -u alice -f '[h]armonix-daemon-helper'", timeout=90)
@@ -89,16 +79,16 @@ in
 
       with subtest("and a new session starts them again"):
           machine.succeed(
-              enter + "setpriv --reuid=3001 --regid=100 --clear-groups "
+              "harmonix-session run alice "
               "${nodes.machine.config.providers.services.user.sessionLauncher} "
-              "--user alice -- sleep 3600 >/run/session-launch-2.log 2>&1 &"
+              "-- sleep 3600 >/run/session-launch-2.log 2>&1 &"
           )
           machine.wait_until_succeeds("pgrep -u alice -f '[h]armonix-daemon-helper'", timeout=90)
 
       with subtest("signalling the launcher ends the session the same way"):
-          # what a display manager or a hangup does: the launcher itself is told to stop, and
-          # has to take the payload, the tree and the bus down rather than die alone
-          machine.succeed("pkill -TERM -u alice -f '[s]ession-launch'")
+          # what a display manager or a hangup does: the launcher itself is told to stop, and has
+          # to take the payload with it rather than die alone
+          machine.succeed("pkill -TERM -u alice -f '[h]armonix-graphical-session'")
           machine.wait_until_fails("pgrep -u alice", timeout=timedelta(seconds=60))
 
       machine.shutdown()

@@ -17,7 +17,6 @@ let
     Exec=${
       config.providers.services.user.sessionCommand {
         payload = [ (lib.getExe' cfg.package "start-umbriel") ];
-        sessionEnv = config.providers.services.user.waylandSessionEnv;
         inherit desktopNames;
         log = "umbriel";
       }
@@ -65,6 +64,8 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    environment.graphicalSessions.umbriel.type = "wayland";
+
     environment.systemPackages = [
       cfg.package
 

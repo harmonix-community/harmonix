@@ -50,6 +50,8 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    environment.graphicalSessions.openbox.type = "x11";
+
     programs.xorg.enable = true;
 
     environment.systemPackages = [

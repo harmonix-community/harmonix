@@ -102,7 +102,7 @@
                 print(machine.execute(
                     f"for d in $(find /sys/fs/cgroup{session} -type d); do "
                     "echo \"$d: $(cat $d/cgroup.procs | tr '\\n' ' ')\"; done; "
-                    "ls -la /run/harmonix-session-cgroup"
+                    "ls -la /run/harmonix-sessions/*/sessions"
                 )[1])
                 raise
 

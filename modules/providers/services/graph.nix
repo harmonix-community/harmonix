@@ -109,7 +109,14 @@ let
 
       # the tree's entry point. `g_` keeps it apart from a unit named `session`.
       sessionId = "${prefix}g_session";
-      treeRoots = lib.attrNames (lib.filterAttrs (_: isRoot) units);
+      treeRoots = lib.filter (name: !(isGraphical name)) (
+        lib.attrNames (lib.filterAttrs (_: isRoot) units)
+      );
+
+      # the lock on the graphical units: what opens it is the session having a display
+      displayId = "${prefix}g_display";
+      isGraphical = name: lib.elem name u.graphical;
+      behindLock = lib.filter (name: !(lib.any isGraphical units.${name}.requires)) u.graphical;
     in
     [
       "  subgraph ${prefix}tree[\"${user} · ${toString (lib.length (lib.attrNames units))} units\"]"
@@ -119,7 +126,12 @@ let
     ++ lib.mapAttrsToList (
       name: unit: "    ${shapeFor (kindOf unit) (nid name) ''"${name}<br/>${kindOf unit}"''}"
     ) units
+    ++ lib.optionals (u.graphical != [ ]) [
+      "    ${displayId}((display)):::entry"
+      "    ${sessionId} -.-> ${displayId}"
+    ]
     ++ map (r: "    ${sessionId} -.-> ${nid r}") treeRoots
+    ++ map (r: "    ${displayId} -.-> ${nid r}") behindLock
     ++ map (e: "    ${nid e.from} --> ${nid e.to}") (reducedEdges units)
     ++ [ "  end" ];
 
@@ -152,7 +164,7 @@ let
     ++ map (e: "  ${unitId e.from} --> ${unitId e.to}") (reducedEdges enabled)
     ++ [ "" ]
 
-    ++ lib.concatLists (lib.mapAttrsToList userTree cfg.users)
+    ++ lib.concatLists (lib.mapAttrsToList userTree cfg.user.trees)
     ++ [ "" ]
 
     # Invisible links, a layout hint only. Without them user trees overlap the system graph.

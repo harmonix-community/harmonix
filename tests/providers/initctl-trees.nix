@@ -56,7 +56,7 @@
 
       # `agent` is in both user trees and in neither the system's, which is the case nothing can
       # decide: there is no preference to apply and two candidates remain.
-      providers.services.users.alice.units = {
+      providers.services.users.alice.units.login = {
         agent = {
           type.service.command = daemon "alice-agent";
           requires = [ ];
@@ -67,7 +67,7 @@
         };
       };
 
-      providers.services.users.bob.units.agent = {
+      providers.services.users.bob.units.login.agent = {
         type.service.command = daemon "bob-agent";
         requires = [ ];
       };

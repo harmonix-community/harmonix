@@ -14,7 +14,7 @@ let
 
   userLatchDir = user: "${userRoot user}/latch";
 
-  # `tree` is providers.services, its `initrd`, or one of its `users`. Its state goes in
+  # `tree` is providers.services, its `initrd`, or one of its `user.trees`. Its state goes in
   # `latchDir`, whose layout switch and `status` read: see pkgs/harmonix/crates/rc/src/latch.rs.
   # The defaults suit a booted system.
   manifestWith =
@@ -45,6 +45,8 @@ let
         {
           fingerprint = fingerprintOf name;
           inherit kind;
+          # `init` leaves it to `activate`
+          held = lib.elem name (tree.graphical or [ ]);
           inherit (unit)
             requires
             user
@@ -137,69 +139,76 @@ in
 
   statusFor = cfg: "${harmonixRc} status ${manifestFor cfg}";
 
-  # The providers.services.user.implementations entry. Each user's harmonix-rc runs in their
+  # A user's `supervisor`, for providers.services.users. Each user's harmonix-rc runs in their
   # session, as them, with its state in userRoot.
-  userImplementationFor =
-    users:
+  userSupervisorFor =
+    trees: user:
     let
-      manifest = user: userManifestFor user users.${user};
+      manifest = user: userManifestFor user trees.${user};
+
+      # a harmonix-rc subcommand on the user's graphical units
+      onGraphical = user: name: before: verb: [
+        "${hlib.shell.write "harmonix-rc-graphical-${name}-${user}" ''
+          ${before}
+          printf '%s\n' ${lib.concatStringsSep " " trees.${user}.graphical} |
+            ${harmonixRc} ${verb} ${manifest user}
+        ''}"
+      ];
     in
     {
-      # A lock, so a second session for the user starts nothing. The last session's latches are
-      # cleared: a stale `.stop` would keep a unit from restarting, a stale `.ready` would release
-      # its dependants early.
-      supervisor.command = user: [
+      # The last session's latches are cleared: a stale `.stop` would keep a unit from restarting,
+      # a stale `.ready` would release its dependants early.
+      command = [
         (toString (
           hlib.shell.write "harmonix-rc-user-${user}" ''
             set -e
             ${lib.getExe' pkgs.busybox "mkdir"} -p ${userLatchDir user}
-            exec 9>${userRoot user}/lock
-            if ! ${lib.getExe' pkgs.busybox "flock"} -n 9; then
-              echo "harmonix-rc: a tree for ${user} is already running" >&2
-              exit 1
-            fi
-            ${lib.getExe' pkgs.busybox "rm"} -f ${userLatchDir user}/*.ready ${userLatchDir user}/*.stop ${userLatchDir user}/*.pid
+            ${lib.getExe' pkgs.busybox "rm"} -f ${userLatchDir user}/*.ready ${userLatchDir user}/*.stop ${userLatchDir user}/*.pid ${userLatchDir user}/init
             exec ${harmonixRc} init ${manifest user}
           ''
         ))
       ];
 
-      # stops the units in order; the launcher then kills `init`
-      supervisor.stop = user: [
+      # stops the units in order; the manager then kills `init`
+      stop = [
         harmonixRc
         "stop"
         "${manifest user}"
       ];
 
-      status = user: "${harmonixRc} status ${manifest user}";
+      # `init` writes the file once it has started the login units
+      graphical.open = onGraphical user "open" ''
+        until [ -e ${userLatchDir user}/init ]; do ${lib.getExe' pkgs.busybox "sleep"} 0.1; done
+      '' "activate";
+      graphical.close = onGraphical user "close" "" "deactivate";
+
+      status = "${harmonixRc} status ${manifest user}";
 
       # `<verb> <unit>...`, as harmonix-rc's activate and deactivate
-      ctl =
-        user:
-        toString (
-          hlib.shell.write "harmonix-rc-user-ctl-${user}" ''
-            rc() {
-              cmd="$1"
-              shift
-              printf '%s\n' "$@" | ${harmonixRc} "$cmd" ${manifest user}
-            }
-            verb="$1"
+      ctl = toString (
+        hlib.shell.write "harmonix-rc-user-ctl-${user}" ''
+          rc() {
+            cmd="$1"
             shift
-            case "$verb" in
-              start) rc activate "$@" ;;
-              stop) rc deactivate "$@" ;;
-              restart)
-                rc deactivate "$@"
-                rc activate "$@"
-                ;;
-              status) exec ${harmonixRc} status ${manifest user} ;;
-              *)
-                echo "harmonix-rc: unknown verb $verb" >&2
-                exit 2
-                ;;
-            esac
-          ''
-        );
+            printf '%s\n' "$@" | ${harmonixRc} "$cmd" ${manifest user}
+          }
+          verb="$1"
+          shift
+          case "$verb" in
+            start) rc activate "$@" ;;
+            stop) rc deactivate "$@" ;;
+            restart)
+              rc deactivate "$@"
+              rc activate "$@"
+              ;;
+            status) exec ${harmonixRc} status ${manifest user} ;;
+            *)
+              echo "harmonix-rc: unknown verb $verb" >&2
+              exit 2
+              ;;
+          esac
+        ''
+      );
     };
 
   nativeFeatures = {

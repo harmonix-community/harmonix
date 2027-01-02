@@ -1,0 +1,18 @@
+[package]
+name = "harmonix-session"
+description = "a user's login session and services, and the graphical session in it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "harmonix_session"
+path = "src/lib.rs"
+
+[[bin]]
+name = "harmonix-session"
+path = "src/main.rs"
+
+[[bin]]
+name = "harmonix-graphical-session"
+path = "src/graphical.rs"

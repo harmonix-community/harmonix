@@ -70,7 +70,7 @@
         requires = [ "tmpfiles-setup" ];
       };
 
-      providers.services.users.alice.units = {
+      providers.services.users.alice.units.login = {
         agent = {
           type.service.command = daemon "alice-agent" "123456";
         };
@@ -92,19 +92,15 @@
       machine.start()
       machine.wait_for_console_text("entering runlevel 2")
 
-      with subtest("her directory is hers before any session starts"):
-          machine.wait_until_succeeds("test -d /run/user-services/alice", timeout=90)
-          assert machine.succeed("stat -c %U /run/user-services/alice").strip() == "alice"
-
       with subtest("nothing of hers is running yet"):
           machine.fail("test -f /run/svc-test/alice-agent.user")
           machine.fail("pgrep -u alice -x s6-svscan")
 
       with subtest("a session starts her supervisor"):
           machine.succeed(
-              "setpriv --reuid=3001 --regid=100 --clear-groups "
+              "harmonix-session run alice "
               "${nodes.machine.config.providers.services.user.sessionLauncher} "
-              "--user alice -- sleep infinity >/run/session-launch.log 2>&1 &"
+              "-- sleep infinity >/run/session-launch.log 2>&1 &"
           )
           machine.wait_until_succeeds("pgrep -u alice -x s6-svscan", timeout=90)
 
@@ -114,6 +110,7 @@
           machine.wait_until_succeeds("test -d /run/user-services/alice/live", timeout=90)
 
       with subtest("her units are running, owned by her"):
+          assert machine.succeed("stat -c %U /run/user-services/alice").strip() == "alice"
           machine.wait_until_succeeds("test -f /run/svc-test/alice-agent.user", timeout=90)
           machine.wait_until_succeeds("test -f /run/svc-test/alice-helper.user", timeout=90)
           assert machine.succeed("cat /run/svc-test/alice-agent.user").strip() == "alice"

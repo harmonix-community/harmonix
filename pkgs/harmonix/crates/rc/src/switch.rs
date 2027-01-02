@@ -43,7 +43,7 @@ pub fn activate(manifest: &Manifest, manifest_path: &str) -> ExitCode {
         return ExitCode::from(1);
     };
 
-    let environment = boot_environment();
+    let environment = boot_environment(&latches);
 
     for name in names_on_stdin() {
         if !manifest.units.contains_key(&name) {
@@ -126,10 +126,13 @@ fn names_on_stdin() -> Vec<String> {
         .collect()
 }
 
-/// PID 1's environment, which is what `harmonix-rc init` and every job it starts inherit: no PID 1
-/// that hosts harmonix-rc changes it. Empty if it cannot be read.
-fn boot_environment() -> Vec<(OsString, OsString)> {
-    let Ok(raw) = std::fs::read("/proc/1/environ") else {
+/// The environment of `harmonix-rc init`, which every job it starts inherits. For a user's tree
+/// that is their session's. Otherwise PID 1's: no PID 1 that hosts harmonix-rc changes it. Empty if
+/// neither can be read.
+fn boot_environment(latches: &Latches) -> Vec<(OsString, OsString)> {
+    let init = std::fs::read_to_string(latches.init())
+        .and_then(|pid| std::fs::read(format!("/proc/{}/environ", pid.trim())));
+    let Ok(raw) = init.or_else(|_| std::fs::read("/proc/1/environ")) else {
         return Vec::new();
     };
 

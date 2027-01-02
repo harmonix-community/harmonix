@@ -7,6 +7,7 @@ in
 {
   imports = [
     ./etc
+    ./graphical-sessions
     ./path
     ./shells
   ];

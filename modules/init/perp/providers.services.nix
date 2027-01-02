@@ -6,7 +6,7 @@
 # units it requires, runs the command, and writes a latch in /run/perp-latch once ready.
 # Oneshots use perp's flag.once. Output goes to the unit's logger through rc.log.
 #
-# A user's tree is the same, under /run/user-services/<user>, with perpd started by the session.
+# A user's tree is the same, under /run/user-services/<user>, with perpd started by the user's manager.
 #
 # No notify/s6 or pidfile readiness, no start/stop timeouts.
 {
@@ -22,6 +22,7 @@ let
   inherit (import ./tree.nix { inherit pkgs lib hlib; })
     perp
     bin
+    isDown
     toolsPath
     keepPath
     treeFor
@@ -65,7 +66,7 @@ let
   userTree =
     user:
     let
-      u = cfg.users.${user};
+      u = cfg.user.trees.${user};
     in
     treeFor {
       label = "user-${user}";
@@ -74,13 +75,14 @@ let
       latchDir = "${userRoot user}/latch";
       inherit (u) units;
       logCommands = u.log.commands;
+      held = u.graphical;
       cgroups = { inherit user; };
       # users' units are not switched
       fingerprintOf = name: name;
     };
 
-  # What a session runs. A lock, so a second session for the user starts nothing; then a fresh
-  # copy of the tree and no latches from the last session. perpd stops every service on TERM.
+  # What a user's manager runs. A lock, so a second one starts nothing; then a fresh
+  # copy of the tree and no latches from the last run. perpd stops every service on TERM.
   userSupervisor =
     user:
     let
@@ -93,11 +95,6 @@ let
         ${keepPath}
         ${toolsPath}
         mkdir -p ${root}
-        exec 9>${root}/lock
-        if ! ${lib.getExe' pkgs.busybox "flock"} -n 9; then
-          echo "perp: a tree for ${user} is already running" >&2
-          exit 1
-        fi
         chmod -R u+w ${root}/perp 2>/dev/null || :
         rm -rf ${root}/perp ${root}/latch
         cp -rL ${t.tree} ${root}/perp
@@ -105,6 +102,50 @@ let
         ${t.startPerpd}
       ''
     );
+
+  # the user's graphical units of one kind
+  graphicalOf =
+    user: kind:
+    let
+      u = cfg.user.trees.${user};
+    in
+    lib.concatStringsSep " " (lib.filter (name: hlib.units.kindOf u.units.${name} == kind) u.graphical);
+
+  graphicalOpen =
+    user:
+    hlib.shell.write "perp-graphical-open-${user}" ''
+      # perpctl fails until perpd runs and has taken the unit up
+      ctl() {
+        until ${bin "perpctl"} -b ${userRoot user}/perp "$@" >/dev/null 2>&1; do
+          ${lib.getExe' pkgs.busybox "sleep"} 0.1
+        done
+      }
+      for unit in ${graphicalOf user "service"}; do ctl u "$unit"; done
+      # once, or perpd would run a finished oneshot again
+      for unit in ${graphicalOf user "oneshot"}; do ctl o "$unit"; done
+    '';
+
+  # Clears their latches too, or the next open would not wait for dependencies.
+  graphicalClose =
+    user:
+    let
+      units = lib.concatStringsSep " " cfg.user.trees.${user}.graphical;
+    in
+    hlib.shell.write "perp-graphical-close-${user}" ''
+      ${toolsPath}
+      base=${userRoot user}/perp
+      ${bin "perpctl"} -b "$base" d ${units} >/dev/null
+      for unit in ${units}; do
+        tries=0
+        until ${isDown "\"$base\"" "\"$unit\""}; do
+          tries=$((tries + 1))
+          [ "$tries" != 40 ] || ${bin "perpctl"} -b "$base" k "$unit" >/dev/null
+          [ "$tries" -lt 50 ] || break
+          sleep 0.1
+        done
+        rm -f "${userRoot user}/latch/$unit.ready"
+      done
+    '';
 
   # `<verb> <unit>`, translated to perpctl's up and down
   userCtl =
@@ -129,6 +170,15 @@ let
         esac
       ''
     );
+
+  # what this backend does for one user's tree
+  userSupervisorFor = user: {
+    command = [ (userSupervisor user) ];
+    graphical.open = [ "${graphicalOpen user}" ];
+    graphical.close = [ "${graphicalClose user}" ];
+    ctl = userCtl user;
+    inherit (userTree user) status;
+  };
 in
 {
   options.providers.services = {
@@ -136,25 +186,25 @@ in
       type = lib.types.enum [ "perp" ];
     };
 
-    # it has a per-user mode: `user.implementations.perp` below
+    # it has a per-user mode, for the users whose backend it is
     user.backend = lib.mkOption {
       type = lib.types.nullOr (lib.types.enum [ "perp" ]);
+    };
+    users = lib.mkOption {
+      type = lib.types.attrsOf (
+        lib.types.submodule (
+          { name, config, ... }:
+          {
+            config = lib.mkIf (config.backend == "perp") {
+              supervisor = userSupervisorFor name;
+            };
+          }
+        )
+      );
     };
   };
 
   config = lib.mkMerge [
-    {
-      providers.services.user.implementations.perp = {
-        supervisor.command = user: [ (userSupervisor user) ];
-        ctl = userCtl;
-        status = user: (userTree user).status;
-      };
-
-      providers.services.units = hlib.backends.userRootUnits "service directory" (
-        cfg.user.usersOf "perp"
-      );
-    }
-
     (lib.mkIf (cfg.backend == "perp") {
       providers.services.features.native = {
         startTimeout = false;

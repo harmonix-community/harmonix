@@ -90,26 +90,44 @@ in
     };
   };
 
-  config = lib.mkIf cfg.enable {
-    providers.session.backend = lib.mkDefault "elogind";
-    providers.session.implementations.elogind = {
-      pam = "session optional ${cfg.package}/lib/security/pam_elogind.so";
-      cgroup = "laid-out";
-    };
+  config = lib.mkMerge [
+    (lib.mkIf cfg.enable {
+      providers.session.backend = lib.mkDefault "elogind";
 
-    # each session as <id>/session and a user-owned <id>/delegated, where the user's units make
-    # their cgroups
-    services.elogind.settings.Login.DelegateSessionCgroups = lib.mkIf (
-      hlib.emulation.sessionCgroups && config.providers.session.backend == "elogind"
-    ) (lib.mkDefault "yes");
+      services.dbus.enable = true;
+      services.dbus.packages = [ cfg.package ];
+      providers.devices.rules.packages = [ cfg.package ];
 
-    services.dbus.enable = true;
-    services.dbus.packages = [ cfg.package ];
-    providers.devices.rules.packages = [ cfg.package ];
+      environment.systemPackages = [ cfg.package ];
 
-    environment.systemPackages = [ cfg.package ];
+      environment.etc."elogind/logind.conf.d/00-nixos.conf".source = loginConf;
+      environment.etc."elogind/sleep.conf.d/00-nixos.conf".source = sleepConf;
+    })
 
-    environment.etc."elogind/logind.conf.d/00-nixos.conf".source = loginConf;
-    environment.etc."elogind/sleep.conf.d/00-nixos.conf".source = sleepConf;
-  };
+    (lib.mkIf (config.providers.session.backend == "elogind") {
+      providers.session.pamModule = "${cfg.package}/lib/security/pam_elogind.so";
+      providers.session.cgroup = "laid-out";
+
+      assertions = [
+        {
+          assertion = cfg.enable;
+          message = ''
+            providers.session.backend is "elogind", which needs services.elogind.enable.
+          '';
+        }
+      ];
+
+      # each session as <id>/session and a user-owned <id>/delegated, where the user's units make
+      # their cgroups
+      services.elogind.settings.Login.DelegateSessionCgroups = lib.mkIf hlib.emulation.sessionCgroups (
+        lib.mkDefault "yes"
+      );
+
+      # The runtime directory goes with the user's last session, or this long after. Their service
+      # manager needs it while it waits for another session, and then to stop their units.
+      services.elogind.settings.Login.UserStopDelaySec = lib.mkIf (
+        config.providers.services.user.pam != ""
+      ) (lib.mkDefault "${toString (config.providers.services.user.stopDelay + 10)}s");
+    })
+  ];
 }

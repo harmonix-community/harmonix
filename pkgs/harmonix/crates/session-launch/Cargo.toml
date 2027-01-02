@@ -1,6 +1,0 @@
-[package]
-name = "harmonix-session-launch"
-description = "start a session's payload and the service tree beside it"
-version.workspace = true
-edition.workspace = true
-license.workspace = true

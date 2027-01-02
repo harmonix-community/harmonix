@@ -7,6 +7,7 @@
 //!   `<unit>.stop`         "do not respawn" - written before the signal, removed before a
 //!                         fresh start. See `job::supervise`.
 //!   `<unit>.fingerprint`  which generation's definition this job was launched from.
+//!   `init`                the pid of `harmonix-rc init`, written once it has started every job.
 
 use std::fs;
 use std::io;
@@ -22,7 +23,6 @@ impl Latches {
             dir: PathBuf::from(dir),
         }
     }
-
 
     /// called first by every subcommand that writes; a job may start long after boot
     pub fn ensure(&self) -> io::Result<()> {
@@ -43,6 +43,10 @@ impl Latches {
 
     pub fn fingerprint(&self, unit: &str) -> PathBuf {
         self.dir.join(format!("{unit}.fingerprint"))
+    }
+
+    pub fn init(&self) -> PathBuf {
+        self.dir.join("init")
     }
 
     /// The latch holds /proc/uptime at creation: monotonic and 10ms-precise. Mtimes are whole

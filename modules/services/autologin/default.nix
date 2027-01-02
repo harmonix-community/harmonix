@@ -38,11 +38,12 @@ in
         Command to execute once {option}`user` is logged in on `tty1`.
       '';
       example = lib.literalExpression ''
-        hlib.shell.wrap "autologin.sh" [
-          "''${pkgs.dbus}/bin/dbus-run-session"
-          "--"
-          (lib.getExe pkgs.labwc)
-        ]
+        hlib.shell.write "autologin" "exec ''${
+          config.providers.services.user.sessionCommand {
+            payload = [ (lib.getExe pkgs.labwc) ];
+            desktopNames = [ "labwc" ];
+          }
+        }"
       '';
     };
   };
@@ -78,8 +79,8 @@ in
         session required pam_loginuid.so # loginuid (order 10300)
         session required ${pkgs.util-linux.lastlog}/lib/security/pam_lastlog2.so silent # lastlog (order 10700)
 
-        ${config.providers.session.pam}
         session required pam_limits.so conf=/etc/security/limits.conf
+        ${config.providers.session.pam}
       '';
     };
 

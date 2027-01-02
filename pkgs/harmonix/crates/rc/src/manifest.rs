@@ -35,6 +35,10 @@ pub struct Unit {
 
     pub kind: Kind,
 
+    /// not started by `init`, only by `activate`: a user's graphical units
+    #[serde(default)]
+    pub held: bool,
+
     /// what the job runs
     pub command: String,
 

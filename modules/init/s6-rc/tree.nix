@@ -10,12 +10,16 @@
   # the scope hlib.emulation places units in (`{ }` for the system, `{ user = name; }` for a
   # user's tree), or null for none
   cgroups ? null,
+  # a user's graphical units, by name
+  graphical ? [ ],
 }:
 let
   inherit (hlib.units) kindOf variantOf readinessOf;
   commandOf = unit: (variantOf unit).command or null;
 
   s6rc = hlib.packages.s6.s6-rc;
+
+  graphicalBundle = "providers-services-graphical";
 
   # s6-rc dependencies bind lifetimes: stopping or restarting a unit restarts what depends on it.
   # A switch brings everything back up afterwards, so dependants restart rather than stay down.
@@ -123,22 +127,29 @@ let
       printf '%d\n' ${toString ((variantOf unit).stopTimeout * 1000)} > $out/source/${name}/timeout-down
     '';
 
-  # Compiles a unit set into a database, so configuration errors fail the build.
+  # A bundle of `names`, started and stopped as one.
+  bundle = name: names: ''
+    mkdir -p $out/source/${name}
+    printf 'bundle\n' > $out/source/${name}/type
+    printf '%s' ${
+      lib.escapeShellArg (lib.concatMapStrings (n: "${n}\n") names)
+    } > $out/source/${name}/contents
+  '';
+
+  # Compiles a unit set into a database, so configuration errors fail the build. `everything` is
+  # what starts with it: all but the units in `graphical`, which are a bundle of their own.
   databaseFor =
     label: units: logs:
     pkgs.runCommand "s6-rc-database-${label}" { nativeBuildInputs = [ s6rc ]; } ''
       mkdir -p $out
       ${lib.concatStrings (lib.mapAttrsToList (unitDir logs) units)}
 
-      mkdir -p $out/source/everything
-      printf 'bundle\n' > $out/source/everything/type
-      printf '%s' ${
-        lib.escapeShellArg (lib.concatMapStrings (n: "${n}\n") (lib.attrNames units))
-      } > $out/source/everything/contents
+      ${bundle "everything" (lib.attrNames (builtins.removeAttrs units graphical))}
+      ${lib.optionalString (graphical != [ ]) (bundle graphicalBundle graphical)}
 
       s6-rc-compile $out/db $out/source
     '';
 in
 {
-  inherit databaseFor;
+  inherit databaseFor graphicalBundle;
 }

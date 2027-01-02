@@ -37,7 +37,6 @@ let
     Exec=${
       config.providers.services.user.sessionCommand {
         payload = [ "${pkgs.lxqt.lxqt-wayland-session}/bin/startlxqtwayland" ];
-        sessionEnv = config.providers.services.user.waylandSessionEnv;
         inherit desktopNames;
         log = "lxqt";
       }
@@ -195,6 +194,11 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    environment.graphicalSessions = {
+      lxqt = lib.mkIf cfg.xsession.enable { type = "x11"; };
+      lxqt-wayland = lib.mkIf cfg.wayland.enable { type = "wayland"; };
+    };
+
     assertions = [
       {
         assertion = cfg.xsession.enable -> config.programs.xorg.enable or false;

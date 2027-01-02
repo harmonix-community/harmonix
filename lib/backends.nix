@@ -112,24 +112,8 @@
       )
     );
 
-  # where a user's service tree keeps its state
+  # where a user's service tree keeps its state; made at their login
   userRoot = user: "/run/user-services/${user}";
-
-  # A oneshot per user in `users` that creates their userRoot as root at boot and gives it to
-  # them. `what` names the directory in the unit's description.
-  userRootUnits =
-    what: users:
-    lib.mapAttrs' (
-      user: _:
-      lib.nameValuePair "user-services-dir--${user}" {
-        description = "${what} for ${user}";
-        requires = [ "tmpfiles-setup" ];
-        type.oneshot.command = hlib.shell.write "user-services-dir-${user}" ''
-          ${lib.getExe' pkgs.busybox "mkdir"} -p ${hlib.backends.userRoot user}
-          ${lib.getExe' pkgs.busybox "chown"} ${user} ${hlib.backends.userRoot user}
-        '';
-      }
-    ) users;
 
   # The store paths that `strings` name, and those that the text files among them name, as
   # initrd contents. make-initrd-ng copies only what it is given and the libraries of ELF
