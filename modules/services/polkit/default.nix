@@ -93,7 +93,7 @@ in
       type = lib.types.bool;
       default = false;
       description = ''
-        Whether to run a polkit authentication agent in each user's graphical tree (users with
+        Whether to run a polkit authentication agent among each user's graphical units (users with
         {option}`providers.services.users`). Without one, actions that need a password fail.
 
         The agent shows a dialog, so it runs only while the session has a display.

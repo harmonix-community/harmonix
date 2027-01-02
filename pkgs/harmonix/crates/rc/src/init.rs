@@ -23,8 +23,13 @@ pub fn run(manifest: &Manifest, manifest_path: &str) -> ExitCode {
         return ExitCode::from(1);
     };
 
-    // every unit in the manifest gets a job; shutdown units are not in it
-    for name in manifest.units.keys() {
+    // every unit in the manifest gets a job, but those held for `activate`; shutdown units are
+    // not in it
+    for (name, unit) in &manifest.units {
+        if unit.held {
+            continue;
+        }
+
         let spawned = Command::new(&exe)
             .arg("job")
             .arg(manifest_path)
@@ -34,6 +39,11 @@ pub fn run(manifest: &Manifest, manifest_path: &str) -> ExitCode {
         if let Err(e) = spawned {
             eprintln!("harmonix-rc init: {name}: {e}");
         }
+    }
+
+    // whose environment `activate` gives the units it starts
+    if let Err(e) = std::fs::write(latches.init(), std::process::id().to_string()) {
+        eprintln!("harmonix-rc init: {}: {e}", latches.init().display());
     }
 
     // Reap children as they exit. With none left (all oneshots done), sleep: this must not

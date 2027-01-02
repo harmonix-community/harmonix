@@ -551,7 +551,7 @@ let
                 description = ''
                   The group from {option}`providers.services.cgroups` this unit's cgroup is
                   made in, as `<parent>/<unit>`. A user's units go in their session's cgroup
-                  instead, as `<session>/delegated/<tree>/<unit>`, except under systemd, whose user
+                  instead, as `<session>/delegated/<login or graphical>/<unit>`, except under systemd, whose user
                   manager places them.
                 '';
               };

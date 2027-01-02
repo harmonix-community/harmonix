@@ -70,7 +70,9 @@ pub fn run(manifest: &Manifest, name: &str) -> ExitCode {
         return ExitCode::from(1);
     }
 
-    wait_for_requires(&latches, unit);
+    if !wait_for_requires(&latches, name, unit) {
+        return ExitCode::SUCCESS;
+    }
 
     // only now: a logger opens its directory when it starts, and a required unit may be what
     // mounts it (preservation, on a machine without an initrd)
@@ -83,16 +85,22 @@ pub fn run(manifest: &Manifest, name: &str) -> ExitCode {
     }
 }
 
-/// Block until every dependency has latched, polling as `harmonix-wait` does.
-fn wait_for_requires(latches: &Latches, unit: &Unit) {
+/// Block until every dependency has latched, polling as `harmonix-wait` does. False if the unit
+/// is stopped first.
+fn wait_for_requires(latches: &Latches, name: &str, unit: &Unit) -> bool {
+    let stop = latches.stop(name);
     for dep in &unit.requires {
         let path = latches.ready(dep);
         let mut delay = FIRST_DELAY;
         while !Latches::exists(&path) {
+            if Latches::exists(&stop) {
+                return false;
+            }
             proc::sleep(delay);
             delay = (delay * 2).min(MAX_DELAY);
         }
     }
+    true
 }
 
 /// Apply `PATH` and the unit's environment to this process, so everything it spawns inherits

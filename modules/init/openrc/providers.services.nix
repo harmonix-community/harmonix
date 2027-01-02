@@ -102,21 +102,43 @@ let
   # its state in `$XDG_RUNTIME_DIR/openrc`. The session links the first to a generated tree,
   # replacing whatever is there.
   #
-  # That is one OpenRC per user, so a user's trees are runlevels of it: `default` has the login
-  # units, and `graphical` has those and the graphical ones.
+  # The `default` runlevel has the login units, and `graphical` those and the graphical ones.
 
   # the session's XDG directories, for ctl and status, which may run outside it
   userEnv = user: "${userRoot user}/env";
 
-  # exists once the `default` runlevel is up, which `graphical` must wait for
+  # exists once `default` is up: two openrc runs at once would race over the same state
   userUp = user: "${userRoot user}/up";
 
-  userRc =
-    user:
+  # moves the user's OpenRC to a runlevel, which starts and stops units to match
+  toRunlevel = user: level: before: [
+    "${hlib.shell.write "openrc-user-${level}-${user}" ''
+      ${before}
+      [ -e ${userEnv user} ] || exit 1
+      . ${userEnv user}
+      export HOME=${lib.escapeShellArg config.users.users.${user}.home}
+      # as the supervisor sets it: units inherit it
+      export PATH=${lib.makeBinPath [ openrc ]}''${PATH:+:$PATH}
+      exec openrc --user ${level}
+    ''}"
+  ];
+
+  userUnits = u: lib.filterAttrs (_: unit: unit.enable) u.units;
+
+  userTree =
+    user: u:
+    let
+      units = userUnits u;
+      scope = {
+        inherit units;
+        logCommands = u.log.commands;
+        cgroups = { inherit user; };
+      };
+    in
     pkgs.runCommand "openrc-user-rc-${user}" { } (
       ''
-        mkdir -p $out/init.d $out/runlevels/boot $out/runlevels/default $out/runlevels/graphical \
-          $out/runlevels/shutdown
+        mkdir -p $out/init.d $out/runlevels/boot $out/runlevels/default \
+          $out/runlevels/graphical $out/runlevels/shutdown
 
         # Pass the session's environment through. Start services in parallel, as the system does.
         cat > $out/rc.conf <<'EOF'
@@ -124,80 +146,20 @@ let
         rc_parallel="YES"
         EOF
       ''
-      + lib.concatMapStrings (
-        tree:
-        let
-          scope = {
-            inherit (tree) units;
-            logCommands = tree.log.commands;
-            cgroups = { inherit (tree) user scope; };
-          };
-        in
-        lib.concatStrings (
-          lib.mapAttrsToList (
-            name: unit:
-            ''
-              install -m 0755 ${runscriptFor scope name unit} $out/init.d/${name}
-              ln -s $out/init.d/${name} $out/runlevels/graphical/${name}
-            ''
-            + lib.optionalString (tree.scope == "login") ''
-              ln -s $out/init.d/${name} $out/runlevels/default/${name}
-            ''
-          ) tree.units
-        )
-      ) (cfg.user.treesOf user)
+      + lib.concatStrings (
+        lib.mapAttrsToList (name: unit: ''
+          install -m 0755 ${runscriptFor scope name unit} $out/init.d/${name}
+          ln -s $out/init.d/${name} $out/runlevels/graphical/${name}
+          ${lib.optionalString (
+            !(lib.elem name u.graphical)
+          ) "ln -s $out/init.d/${name} $out/runlevels/default/${name}"}
+        '') units
+      )
     );
 
   # One session per user runs the tree: OpenRC's state is per user, not per session.
   userSupervisor =
-    tree: (if tree.scope == "graphical" then graphicalSupervisor else loginSupervisor) tree.user;
-
-  # Keeps the calling script running until TERM: openrc exits once the units are up, and
-  # supervise-daemon keeps them running.
-  hold = ''
-    while :; do
-      ${lib.getExe' pkgs.busybox "sleep"} infinity &
-      wait $!
-    done
-  '';
-
-  # Moves the user's OpenRC to the `graphical` runlevel, and back on TERM. The units get this
-  # process's environment, which has the display.
-  graphicalSupervisor =
-    user:
-    toString (
-      hlib.shell.write "openrc-user-graphical-${user}" ''
-        inherited=''${PATH-}
-        export PATH=${
-          lib.makeBinPath [
-            openrc
-            pkgs.busybox
-          ]
-        }:$PATH
-
-        exec 9>${userRoot user}/graphical/lock
-        if ! flock -n 9; then
-          echo "openrc: ${user}'s graphical services already run in another session" >&2
-          exit 1
-        fi
-
-        # its `default` runlevel first: two openrc runs at once would race over the same state
-        until [ -e ${userUp user} ]; do sleep 0.1; done
-        . ${userEnv user}
-        export HOME=${lib.escapeShellArg config.users.users.${user}.home}
-
-        export PATH=${lib.makeBinPath [ openrc ]}''${inherited:+:$inherited}
-
-        trap 'openrc --user default; kill $! 2>/dev/null; exit 0' TERM
-
-        openrc --user graphical || echo "openrc: some of ${user}'s graphical units failed to start" >&2
-
-        ${hold}
-      ''
-    );
-
-  loginSupervisor =
-    user:
+    user: u:
     toString (
       hlib.shell.write "openrc-user-supervisor-${user}" ''
         inherited=''${PATH-}
@@ -226,7 +188,7 @@ let
 
         mkdir -p "$XDG_CONFIG_HOME"
         rm -rf "$XDG_CONFIG_HOME/rc"
-        ln -s ${userRc user} "$XDG_CONFIG_HOME/rc"
+        ln -s ${userTree user u} "$XDG_CONFIG_HOME/rc"
 
         # the last session's state, or openrc would take its units as started
         rm -rf "$XDG_RUNTIME_DIR/openrc" ${userUp user}
@@ -239,7 +201,11 @@ let
         openrc --user default || echo "openrc: some of ${user}'s units failed to start" >&2
         : > ${userUp user}
 
-        ${hold}
+        # openrc exits once the units are up; supervise-daemon keeps them running
+        while :; do
+          ${lib.getExe' pkgs.busybox "sleep"} infinity &
+          wait $!
+        done
       ''
     );
 
@@ -262,12 +228,9 @@ let
 
   # as the system's status, from the user's state directory
   userStatus =
-    tree:
-    let
-      inherit (tree) user;
-    in
+    user: u:
     toString (
-      hlib.shell.write "openrc-user-status-${tree.id}" (
+      hlib.shell.write "openrc-user-status-${user}" (
         ''
           started=/nonexistent
           if [ -e ${userEnv user} ]; then
@@ -284,7 +247,7 @@ let
             else
               printf '%s\tstopped\n' ${lib.escapeShellArg name}
             fi
-          '') tree.units
+          '') (userUnits u)
         )
       )
     );
@@ -304,9 +267,15 @@ in
   config = lib.mkMerge [
     {
       providers.services.user.implementations.openrc = {
-        supervisor.command = tree: [ (userSupervisor tree) ];
-        ctl = tree: userCtl tree.user;
-        status = userStatus;
+        supervisor.command = user: [ (userSupervisor user cfg.user.trees.${user}) ];
+        graphical.open =
+          user:
+          toRunlevel user "graphical" ''
+            until [ -e ${userUp user} ]; do ${lib.getExe' pkgs.busybox "sleep"} 0.1; done
+          '';
+        graphical.close = user: toRunlevel user "default" "";
+        ctl = userCtl;
+        status = user: userStatus user cfg.user.trees.${user};
       };
 
       providers.services.units = hlib.backends.userRootUnits "service directory" (

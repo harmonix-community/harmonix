@@ -195,6 +195,11 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    providers.graphical.sessions = {
+      lxqt = lib.mkIf cfg.xsession.enable { type = "x11"; };
+      lxqt-wayland = lib.mkIf cfg.wayland.enable { type = "wayland"; };
+    };
+
     assertions = [
       {
         assertion = cfg.xsession.enable -> config.programs.xorg.enable or false;

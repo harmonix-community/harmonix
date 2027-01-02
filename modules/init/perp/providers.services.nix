@@ -6,8 +6,7 @@
 # units it requires, runs the command, and writes a latch in /run/perp-latch once ready.
 # Oneshots use perp's flag.once. Output goes to the unit's logger through rc.log.
 #
-# A user's trees are the same, under /run/user-services/<user>/<scope>, each with a perpd started
-# by the session.
+# A user's tree is the same, under /run/user-services/<user>, with perpd started by the session.
 #
 # No notify/s6 or pidfile readiness, no start/stop timeouts.
 {
@@ -23,6 +22,7 @@ let
   inherit (import ./tree.nix { inherit pkgs lib hlib; })
     perp
     bin
+    isDown
     toolsPath
     keepPath
     treeFor
@@ -61,16 +61,22 @@ let
 
   # ---- a user's tree ----
 
+  inherit (hlib.backends) userRoot;
+
   userTree =
-    tree:
+    user:
+    let
+      u = cfg.user.trees.${user};
+    in
     treeFor {
-      label = "user-${tree.id}";
-      base = "${tree.root}/perp";
-      control = "${tree.root}/perp-control";
-      latchDir = "${tree.root}/latch";
-      inherit (tree) units;
-      logCommands = tree.log.commands;
-      cgroups = { inherit (tree) user scope; };
+      label = "user-${user}";
+      base = "${userRoot user}/perp";
+      control = "${userRoot user}/perp-control";
+      latchDir = "${userRoot user}/latch";
+      inherit (u) units;
+      logCommands = u.log.commands;
+      held = u.graphical;
+      cgroups = { inherit user; };
       # users' units are not switched
       fingerprintOf = name: name;
     };
@@ -78,20 +84,20 @@ let
   # What a session runs. A lock, so a second session for the user starts nothing; then a fresh
   # copy of the tree and no latches from the last session. perpd stops every service on TERM.
   userSupervisor =
-    tree:
+    user:
     let
-      t = userTree tree;
-      inherit (tree) root;
+      t = userTree user;
+      root = userRoot user;
     in
     toString (
-      hlib.shell.write "perp-user-${tree.id}" ''
+      hlib.shell.write "perp-user-${user}" ''
         set -e
         ${keepPath}
         ${toolsPath}
         mkdir -p ${root}
         exec 9>${root}/lock
         if ! ${lib.getExe' pkgs.busybox "flock"} -n 9; then
-          echo "perp: a tree for ${tree.id} is already running" >&2
+          echo "perp: a tree for ${user} is already running" >&2
           exit 1
         fi
         chmod -R u+w ${root}/perp 2>/dev/null || :
@@ -102,14 +108,58 @@ let
       ''
     );
 
+  # the user's graphical units of one kind
+  graphicalOf =
+    user: kind:
+    let
+      u = cfg.user.trees.${user};
+    in
+    lib.concatStringsSep " " (lib.filter (name: hlib.units.kindOf u.units.${name} == kind) u.graphical);
+
+  graphicalOpen =
+    user:
+    hlib.shell.write "perp-graphical-open-${user}" ''
+      # perpctl fails until perpd runs and has taken the unit up
+      ctl() {
+        until ${bin "perpctl"} -b ${userRoot user}/perp "$@" >/dev/null 2>&1; do
+          ${lib.getExe' pkgs.busybox "sleep"} 0.1
+        done
+      }
+      for unit in ${graphicalOf user "service"}; do ctl u "$unit"; done
+      # once, or perpd would run a finished oneshot again
+      for unit in ${graphicalOf user "oneshot"}; do ctl o "$unit"; done
+    '';
+
+  # Clears their latches too, or the next open would not wait for dependencies.
+  graphicalClose =
+    user:
+    let
+      units = lib.concatStringsSep " " cfg.user.trees.${user}.graphical;
+    in
+    hlib.shell.write "perp-graphical-close-${user}" ''
+      ${toolsPath}
+      base=${userRoot user}/perp
+      ${bin "perpctl"} -b "$base" d ${units} >/dev/null
+      for unit in ${units}; do
+        tries=0
+        until ${isDown "\"$base\"" "\"$unit\""}; do
+          tries=$((tries + 1))
+          [ "$tries" != 40 ] || ${bin "perpctl"} -b "$base" k "$unit" >/dev/null
+          [ "$tries" -lt 50 ] || break
+          sleep 0.1
+        done
+        rm -f "${userRoot user}/latch/$unit.ready"
+      done
+    '';
+
   # `<verb> <unit>`, translated to perpctl's up and down
   userCtl =
-    tree:
+    user:
     toString (
-      hlib.shell.write "perp-user-ctl-${tree.id}" ''
+      hlib.shell.write "perp-user-ctl-${user}" ''
         verb="$1"
         shift
-        ctl() { ${bin "perpctl"} -b ${tree.root}/perp "$@" > /dev/null; }
+        ctl() { ${bin "perpctl"} -b ${userRoot user}/perp "$@" > /dev/null; }
         case "$verb" in
           start) ctl u "$@" ;;
           stop) ctl d "$@" ;;
@@ -117,7 +167,7 @@ let
             ctl d "$@"
             ctl u "$@"
             ;;
-          status) exec ${(userTree tree).status} ;;
+          status) exec ${(userTree user).status} ;;
           *)
             echo "perp: unknown verb $verb" >&2
             exit 2
@@ -141,9 +191,11 @@ in
   config = lib.mkMerge [
     {
       providers.services.user.implementations.perp = {
-        supervisor.command = tree: [ (userSupervisor tree) ];
+        supervisor.command = user: [ (userSupervisor user) ];
+        graphical.open = user: [ "${graphicalOpen user}" ];
+        graphical.close = user: [ "${graphicalClose user}" ];
         ctl = userCtl;
-        status = tree: (userTree tree).status;
+        status = user: (userTree user).status;
       };
 
       providers.services.units = hlib.backends.userRootUnits "service directory" (

@@ -80,6 +80,8 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    providers.graphical.sessions.labwc.type = "wayland";
+
     environment.systemPackages = [
       cfg.package
 

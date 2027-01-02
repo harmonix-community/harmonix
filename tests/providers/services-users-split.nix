@@ -81,7 +81,7 @@
 
       with subtest("her tree was written out for her own supervisor"):
           for unit in ["agent", "helper", "boot"]:
-              machine.succeed(f"test -e /etc/dinit-user/alice/login/{unit}")
+              machine.succeed(f"test -e /etc/dinit-user/alice/{unit}")
 
           # and not into the system supervisor's own configuration
           machine.fail("test -e /etc/finit.d/agent--alice.conf")
@@ -94,7 +94,7 @@
 
       with subtest("nothing of hers is running yet"):
           # which is the point of the rule: her units belong to a session, and there is not one
-          machine.fail("dinitctl -p /run/user-services/alice/login/dinitctl status agent")
+          machine.fail("dinitctl -p /run/user-services/alice/dinitctl status agent")
           machine.fail("test -f /run/svc-test/alice-agent.user")
 
       with subtest("a session starts her supervisor"):
@@ -105,7 +105,7 @@
               "${nodes.machine.config.providers.services.user.sessionLauncher} --user alice -- sleep infinity >/dev/null 2>&1 &"
           )
           machine.wait_until_succeeds(
-              "dinitctl -p /run/user-services/alice/login/dinitctl status agent | grep -q STARTED",
+              "dinitctl -p /run/user-services/alice/dinitctl status agent | grep -q STARTED",
               timeout=90,
           )
 
@@ -121,7 +121,7 @@
           # session had ended.
           machine.succeed("pkill -u alice -x sleep")
           machine.wait_until_fails(
-              "dinitctl -p /run/user-services/alice/login/dinitctl status agent",
+              "dinitctl -p /run/user-services/alice/dinitctl status agent",
             timeout=timedelta(seconds=30),
           )
 

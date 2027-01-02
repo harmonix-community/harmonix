@@ -80,7 +80,7 @@ rec {
   #   switchUser u    the prefix that runs a unit as its user and group (hlib.emulation.group),
   #                   or null to use `run-as`, which takes a user only
   #   cgroups         the scope hlib.emulation places units in (`{ }` for the system,
-  #                   `{ user, scope }` for a user's tree), or null for none
+  #                   `{ user = name; }` for a user's tree), or null for none
   servicesFor =
     {
       units,

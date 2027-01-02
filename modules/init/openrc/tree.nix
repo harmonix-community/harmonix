@@ -45,7 +45,7 @@ let
     '';
 
   # `scope`: the units edges may point at, their log commands, and the scope hlib.emulation
-  # places units in (`cgroups`: `{ }` for the system, `{ user, scope }` for a user's tree), if any
+  # places units in (`cgroups`: `{ }` for the system, `{ user = name; }` for a user's tree), if any
   runscriptFor =
     scope: name: unit:
     let

@@ -122,11 +122,11 @@
 
           # a service left by an earlier generation, which her next session must not run
           machine.succeed(
-              "mkdir -p /run/user-services/alice/login/service/stale && "
+              "mkdir -p /run/user-services/alice/service/stale && "
               "printf '#!/bin/sh\\n/run/current-system/sw/bin/touch /run/user-services/alice/stale.ran\\nexec /run/current-system/sw/bin/sleep infinity\\n' "
-              "> /run/user-services/alice/login/service/stale/run && "
-              "chmod +x /run/user-services/alice/login/service/stale/run && "
-              "chown -R alice /run/user-services/alice/login/service"
+              "> /run/user-services/alice/service/stale/run && "
+              "chmod +x /run/user-services/alice/service/stale/run && "
+              "chown -R alice /run/user-services/alice/service"
           )
 
       with subtest("a session starts her supervisor"):
@@ -141,7 +141,7 @@
 
           # the tree is a copy, not the store path: runsv creates supervise/ inside each service
           # directory, which is the whole reason this backend cannot be scanned out of /nix/store
-          machine.wait_until_succeeds("test -d /run/user-services/alice/login/service/agent/supervise", timeout=90)
+          machine.wait_until_succeeds("test -d /run/user-services/alice/service/agent/supervise", timeout=90)
 
       with subtest("her units are running, owned by her"):
           machine.wait_until_succeeds("test -f /run/svc-test/alice-agent.user", timeout=90)
@@ -150,7 +150,7 @@
           assert machine.succeed("cat /run/svc-test/alice-helper.user").strip() == "alice"
 
       with subtest("a service she no longer has was removed, not run"):
-          machine.fail("test -e /run/user-services/alice/login/service/stale")
+          machine.fail("test -e /run/user-services/alice/service/stale")
           machine.fail("test -e /run/user-services/alice/stale.ran")
 
       with subtest("her session variables reached the tree, substituted"):

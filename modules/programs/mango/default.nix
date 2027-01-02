@@ -76,6 +76,8 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    providers.graphical.sessions.mango.type = "wayland";
+
     environment.systemPackages = [
       cfg.package
 

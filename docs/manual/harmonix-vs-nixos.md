@@ -29,7 +29,7 @@ In harmonix, defining a service is similar to defining a systemd unit under NixO
 
 Finit cannot supervise a user's services. To run them, set `providers.services.user.backend` to an implementation that can: `dinit`, `harmonix-rc`, `openrc`, `perp`, `runit`, `s6-rc` or `systemd`. It may differ from the system's.
 
-A user's units are split in two. `units.login` start with the session, and `units.graphical` once the compositor is ready, much as NixOS' user units do with `default.target` and `graphical-session.target`:
+A user's units are split in two. `units.login` start with the session, and `units.graphical` once it has a display, much as NixOS' user units do with `default.target` and `graphical-session.target`:
 
 ```nix
 { lib, pkgs, ... }:
@@ -42,6 +42,8 @@ A user's units are split in two. `units.login` start with the session, and `unit
 ```
 
 Sessions are started by the login manager's session entry, so a login on a TTY or over SSH starts neither.
+
+`units.graphical` needs a graphical session to be installed. Harmonix's compositor and window manager modules declare theirs. For one without a module, set `providers.graphical.sessions.<name>.type` to `"x11"` or `"wayland"`, and start it with the command `providers.services.user.sessionCommand` makes, as the modules do. That works in a session entry and in `.xinitrc`.
 
 ## Modules
 

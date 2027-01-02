@@ -64,6 +64,8 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    providers.graphical.sessions.cosmic.type = "wayland";
+
     environment.systemPackages = [
       cfg.package
       # cosmic-comp doesn't install a session file by itself so `lib.hiPrio` is unnecessary

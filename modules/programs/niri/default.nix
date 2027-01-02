@@ -64,6 +64,8 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    providers.graphical.sessions.niri.type = "wayland";
+
     environment.systemPackages = [
       cfg.package
 

@@ -42,7 +42,7 @@
         uid = 3001;
       };
 
-      providers.services.user.implementations.dinit.supervisor.command = lib.mkForce (_tree: [
+      providers.services.user.implementations.dinit.supervisor.command = lib.mkForce (_user: [
         "${pkgs.busybox}/bin/false"
       ]);
 
@@ -79,7 +79,7 @@
           )
 
           machine.wait_until_succeeds(
-              "grep -q 'the login supervisor for alice exited 1' /run/session-launch.log",
+              "grep -q 'the supervisor for alice exited 1' /run/session-launch.log",
               timeout=90,
           )
 
@@ -96,7 +96,7 @@
 
           # said once, not once per poll: `await_payload` latches the report.
           count = machine.succeed(
-              "grep -c 'the login supervisor for alice exited' /run/session-launch.log"
+              "grep -c 'the supervisor for alice exited' /run/session-launch.log"
           ).strip()
           assert count == "1", count
 
@@ -152,7 +152,7 @@
           )
           # the launcher's own report goes there too
           machine.wait_until_succeeds(
-              "grep -q 'the login supervisor for alice exited 1' /home/alice/log/greeting", timeout=30
+              "grep -q 'the supervisor for alice exited 1' /home/alice/log/greeting", timeout=30
           )
           machine.succeed("test \"$(stat -c %U /home/alice/log/greeting)\" = alice")
           machine.fail("grep -q hello-from-the-payload /run/session-launch-log.log")

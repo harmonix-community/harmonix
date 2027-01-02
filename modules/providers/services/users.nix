@@ -1,8 +1,11 @@
 # Per-user service trees, and how a login session starts one.
 #
-# Each user has two trees: `login`, up for the whole session, and `graphical`, up while the
-# session has a display. The session starts and stops each tree's supervisor, so the units
-# inherit the session's environment, which for `graphical` includes the display.
+# Each user's units run under that user's own supervisor. The session starts it and stops it,
+# so the units inherit the session's environment.
+#
+# A user's graphical units are behind a lock: their supervisor knows them but leaves them down.
+# The session opens it once it has a display, and closes it before the supervisor stops. Only a
+# user with graphical units, on a machine with a graphical session, has one.
 {
   config,
   options,
@@ -17,32 +20,33 @@ let
   # a user's logger from providers.logging, or null
   userLogger = config.providers.logging.lib.userCommand;
 
-  inherit (hlib.backends) userScopes userRoot;
-
-  # `f user scope units` for every user's scopes, as one list
-  concatScopes =
+  # `f user group units` for each user's `login` and `graphical` units, as one list
+  concatGroups =
     f:
     lib.concatLists (
       lib.mapAttrsToList (
-        user: u: lib.concatMap (scope: f user scope u.units.${scope}) userScopes
+        user: u: f user "login" u.units.login ++ f user "graphical" u.units.graphical
       ) cfg.users
     );
 
-  # Requires that leave a unit's tree. A tree's supervisor cannot see system units, or the
-  # user's other tree.
-  crossTree = concatScopes (
-    user: scope: units:
+  # Requires a unit cannot have: one outside the user's tree, as the user's supervisor cannot see
+  # system units, or a login unit's on a graphical one, which may never start.
+  badRequires = concatGroups (
+    user: group: units:
+    let
+      visible = cfg.users.${user}.units.login // units;
+    in
     lib.concatLists (
       lib.mapAttrsToList (
         name: unit:
-        map (dep: "providers.services.users.${user}.units.${scope}.${name} -> ${dep}") (
-          lib.filter (dep: !(units ? ${dep})) unit.requires
+        map (dep: "providers.services.users.${user}.units.${group}.${name} -> ${dep}") (
+          lib.filter (dep: !(visible ? ${dep})) unit.requires
         )
       ) units
     )
   );
 
-  # names in both of a user's trees
+  # names that are both a login and a graphical unit
   inBoth = lib.concatLists (
     lib.mapAttrsToList (
       user: u:
@@ -52,29 +56,74 @@ let
     ) cfg.users
   );
 
-  # What an implementation is given for one tree; see `user.treesOf`.
-  treeOf = user: scope: {
-    inherit user scope;
-    id = "${user}-${scope}";
-    root = "${userRoot user}/${scope}";
-    units = lib.filterAttrs (_: unit: unit.enable) cfg.users.${user}.units.${scope};
-    inherit (cfg.users.${user}) log;
-  };
+  graphical = config.providers.graphical.enable;
+
+  # where the launcher writes the display's variables, for the graphical units
+  displayEnv = user: "${hlib.backends.userRoot user}/graphical.env";
+
+  # A graphical unit that reads the display's variables when it starts: its supervisor was
+  # running before there was one.
+  withDisplay =
+    user: name: unit:
+    let
+      kind = hlib.units.kindOf unit;
+      v = hlib.units.variantOf unit;
+
+      wrap =
+        what: command:
+        toString (
+          hlib.shell.write what ''
+            if [ -r ${displayEnv user} ]; then . ${displayEnv user}; fi
+            ${lib.optionalString (kind == "service") "exec "}${command} "$@"
+          ''
+        );
+
+      check = v.readiness.waitFor.check.command or null;
+    in
+    # refused by an assertion, which needs to be reached
+    if kind == "shutdown" then
+      unit
+    else
+      unit
+      // {
+        type.${kind} =
+          v
+          // {
+            command = wrap "${name}-with-display" v.command;
+          }
+          // lib.optionalAttrs (check != null) {
+            readiness.waitFor.check = v.readiness.waitFor.check // {
+              command = wrap "${name}-ready-with-display" check;
+            };
+          };
+      };
+
+  # One user's units as their supervisor sees them; see `user.trees`.
+  treeOf =
+    user: u:
+    let
+      behindLock = lib.optionalAttrs graphical u.units.graphical;
+    in
+    {
+      inherit (u) backend log;
+      units = u.units.login // lib.mapAttrs (withDisplay user) behindLock;
+      graphical = lib.attrNames (lib.filterAttrs (_: unit: unit.enable) behindLock);
+    };
 
   # The launcher (pkgs/harmonix/crates/session-launch) reads its configuration from
   # /etc/harmonix/session-launch, one value per file:
   #
   #   kill                      coreutils' kill, used to send a stop signal
   #   bus                       the session bus daemon, when dbus is enabled
-  #   unit-groups               top-level cgroups that hold units, not sessions, one per line
+  #   users/<name>/supervisor   `supervisor.command` for that user
+  #   users/<name>/root         the user's directory, for the locks and the display's variables
+  #   users/<name>/stop-signal  signal that stops it; see `supervisor.stopSignal`
+  #   users/<name>/stop         `supervisor.stop`, if the implementation has one
+  #   users/<name>/graphical/   the lock on the user's graphical units, if they have any:
+  #     open, close             `graphical.open` and `graphical.close` for that user
   #   users/<name>/variables    the user's `sessionVariables`, one NAME=VALUE per line
   #   users/<name>/log          the user's `log.command`, if any
-  #
-  # and for each of the user's trees, `login` and `graphical`:
-  #
-  #   users/<name>/<scope>/supervisor   `supervisor.command` for that tree
-  #   users/<name>/<scope>/stop-signal  signal that stops it; see `supervisor.stopSignal`
-  #   users/<name>/<scope>/stop         `supervisor.stop`, if the implementation has one
+  #   unit-groups               top-level cgroups that hold units, not sessions, one per line
   launcherPackage = hlib.packages.harmonix.harmonix-session-launch;
 
   implementationOf = cfg.user.implementationOf;
@@ -118,23 +167,19 @@ let
       ''
         mkdir -p $out/users/${user}
       ''
-      + lib.optionalString (impl != null) (
-        lib.concatMapStrings (
-          tree:
-          let
-            dir = "$out/users/${user}/${tree.scope}";
-            stop = if impl.supervisor.stop == null then null else impl.supervisor.stop tree;
-          in
-          ''
-            mkdir -p ${dir}
-            cp ${argvFile "supervisor-${tree.id}" (impl.supervisor.command tree)} ${dir}/supervisor
-            printf '%s' ${lib.escapeShellArg impl.supervisor.stopSignal} > ${dir}/stop-signal
-          ''
-          + lib.optionalString (stop != null) ''
-            cp ${argvFile "supervisor-stop-${tree.id}" stop} ${dir}/stop
-          ''
-        ) (cfg.user.treesOf user)
-      )
+      + lib.optionalString (impl != null) ''
+        cp ${argvFile "supervisor-${user}" (impl.supervisor.command user)} $out/users/${user}/supervisor
+        printf '%s' ${hlib.backends.userRoot user} > $out/users/${user}/root
+        printf '%s' ${lib.escapeShellArg impl.supervisor.stopSignal} > $out/users/${user}/stop-signal
+      ''
+      + lib.optionalString (impl != null && impl.supervisor.stop != null) ''
+        cp ${argvFile "supervisor-stop-${user}" (impl.supervisor.stop user)} $out/users/${user}/stop
+      ''
+      + lib.optionalString (impl != null && cfg.user.trees.${user}.graphical != [ ]) ''
+        mkdir $out/users/${user}/graphical
+        cp ${argvFile "graphical-open-${user}" (impl.graphical.open user)} $out/users/${user}/graphical/open
+        cp ${argvFile "graphical-close-${user}" (impl.graphical.close user)} $out/users/${user}/graphical/close
+      ''
       + lib.optionalString (u.sessionVariables != { }) ''
         cp ${variablesFile u.sessionVariables} $out/users/${user}/variables
       ''
@@ -235,20 +280,17 @@ in
       internal = true;
       default = { };
       description = ''
-        What each implementation with a per-user mode does for a user's trees, by implementation
+        What each implementation with a per-user mode does for a user's tree, by implementation
         name. Set by the implementation when imported, not by a machine. An implementation not
-        listed cannot supervise a user's trees.
-
-        Each function takes a tree, as in {option}`providers.services.user.treesOf`. An
-        implementation that runs one manager per user starts it for the `login` tree, and adds
-        the `graphical` tree's units to it.
+        listed cannot supervise a user's tree.
       '';
       type = lib.types.attrsOf (
         lib.types.submodule {
           options.supervisor.command = lib.mkOption {
             type = lib.types.functionTo (lib.types.listOf lib.types.str);
             description = ''
-              Given a tree, the argv of its supervisor. Executed directly, without a shell.
+              Given a username, the argv of that user's supervisor. Executed directly, without a
+              shell.
 
               Run by {option}`providers.services.user.sessionLauncher` as the user, inside the
               session. It must stay in the foreground.
@@ -268,15 +310,35 @@ in
           };
 
           options.supervisor.stop = lib.mkOption {
-            type = with lib.types; nullOr (functionTo (nullOr (listOf str)));
+            type = with lib.types; nullOr (functionTo (listOf str));
             default = null;
             description = ''
-              Given a tree, a command that stops its supervisor. Run as the user when the session
-              ends, instead of sending {option}`supervisor.stopSignal`. Null for a tree that the
-              signal stops.
+              Given a username, a command that stops that user's supervisor. Run as the user when
+              the session ends, instead of sending {option}`supervisor.stopSignal`.
 
               Needed when the launcher's child is not the supervisor itself, as with systemd. The
               launcher still sends SIGKILL to its child after five seconds.
+            '';
+          };
+
+          options.graphical.open = lib.mkOption {
+            type = with lib.types; functionTo (listOf str);
+            description = ''
+              Given a username, a command that starts that user's graphical units, which their
+              supervisor leaves down. Run as the user once the session has a display. It waits for
+              the supervisor to be up, and may return before the units are ready. It fails if
+              units could not be started.
+
+              The units are `graphical` in {option}`providers.services.user.trees`. Not used when
+              there are none.
+            '';
+          };
+
+          options.graphical.close = lib.mkOption {
+            type = with lib.types; functionTo (listOf str);
+            description = ''
+              Given a username, a command that stops that user's graphical units and returns once
+              they have stopped. {option}`graphical.open` may be run again after it.
             '';
           };
 
@@ -284,7 +346,7 @@ in
             type = with lib.types; nullOr (functionTo str);
             default = null;
             description = ''
-              Given a tree, a command printing its units in the format of
+              Given a user, a command printing that user's units in the format of
               {option}`providers.services.ctl.status`.
             '';
           };
@@ -293,8 +355,8 @@ in
             type = with lib.types; nullOr (functionTo str);
             default = null;
             description = ''
-              Given a tree, the command that controls it. It takes a subcommand and a unit name,
-              as `dinitctl` does.
+              Given a user, the command that controls that user's tree. It takes a subcommand and
+              a unit name, as `dinitctl` does.
             '';
           };
         }
@@ -316,35 +378,22 @@ in
       type = with lib.types; functionTo attrs;
       readOnly = true;
       internal = true;
-      default = backend: lib.filterAttrs (_: u: u.backend == backend) cfg.users;
+      default = backend: lib.filterAttrs (_: u: u.backend == backend) cfg.user.trees;
       description = ''
         Given an implementation's name, the users whose trees it supervises, as in
-        {option}`providers.services.users`. For implementations.
+        {option}`providers.services.user.trees`. For implementations.
       '';
     };
 
-    user.treesOf = lib.mkOption {
-      type = with lib.types; functionTo (listOf attrs);
+    user.trees = lib.mkOption {
+      type = lib.types.attrsOf lib.types.attrs;
       readOnly = true;
       internal = true;
-      default =
-        user: lib.filter (tree: tree.scope == "login" || tree.units != { }) (map (treeOf user) userScopes);
+      default = lib.mapAttrs treeOf cfg.users;
       description = ''
-        Given a user, their trees: `login`, and `graphical` if it has units. Each has
-
-        - `user` and `scope`, and `id`, `<user>-<scope>`, unique to the tree;
-        - `root`, the directory for its state, which belongs to the user;
-        - `units`, the enabled ones, and `log`, the user's.
-      '';
-    };
-
-    user.treesBy = lib.mkOption {
-      type = with lib.types; functionTo (listOf attrs);
-      readOnly = true;
-      internal = true;
-      default = backend: lib.concatMap cfg.user.treesOf (lib.attrNames (cfg.user.usersOf backend));
-      description = ''
-        Given an implementation's name, every tree it supervises. For implementations.
+        Each user's tree, as their supervisor is given it. `units` has the login and the graphical
+        units, and `graphical` the names of those to leave down until `graphical.open`. Without a
+        graphical session ({option}`providers.graphical.enable`) it has no graphical units.
       '';
     };
 
@@ -363,17 +412,20 @@ in
         In order, it:
 
         1. starts a session bus, if {option}`services.dbus.enable` is set and there is none;
-        2. starts the supervisor of the user's `login` tree;
+        2. starts the user's supervisor, and with it their login units;
         3. starts the payload;
         4. runs `--session-env` until it succeeds, and exports the `NAME=VALUE` lines it prints;
-        5. starts the supervisor of the user's `graphical` tree, if it has units and
-           `WAYLAND_DISPLAY` or `DISPLAY` is set;
-        6. when the payload exits, stops the `graphical` tree, the `login` tree, then the bus.
+        5. if `WAYLAND_DISPLAY` or `DISPLAY` is now set, starts the user's graphical units;
+        6. when the payload exits, stops the graphical units, the supervisor, then the bus.
+
+        A user has one supervisor, which the session that started it also stops. Other sessions
+        of theirs share its login units. The graphical units belong to one session at a time, the
+        first with a display.
 
         The exit status is the payload's.
 
         - `--user` defaults to the user the launcher runs as.
-        - `--log` pipes the payload's, supervisors' and bus's output to the user's
+        - `--log` pipes the payload's, supervisor's and bus's output to the user's
           {option}`providers.services.users.<name>.log.command`, with `%n` set to that name.
           Without one, output is left where it was.
         - `--session-env` is a program run with no arguments, e.g.
@@ -431,8 +483,9 @@ in
       description = ''
         Per-user service trees. They start and stop with the user's session.
 
-        Each user has two: `units.login` and `units.graphical`. A user's units may only require
-        units in the same tree. A tree's supervisor cannot see system units, or the other tree.
+        A user's units are `units.login` or `units.graphical`, under one supervisor. They may
+        only require each other: the user's supervisor cannot see system units. A login unit
+        cannot require a graphical one.
 
         For a system unit that runs as a user, use {option}`providers.services.units` with
         `user` set.
@@ -466,8 +519,8 @@ in
                 QT_QPA_PLATFORMTHEME = "qt5ct";
               };
               description = ''
-                Environment variables for this user's whole session: the payload, the
-                supervisors, and everything they start. Set before any of them starts.
+                Environment variables for this user's whole session: the payload, the supervisor,
+                and everything they start. Set before any of them starts.
 
                 Values may reference other variables, as in `environment.d(5)`: `$NAME`,
                 `''${NAME}`, `''${NAME:+text}` and `''${NAME:-text}`. Nothing else is expanded.
@@ -490,11 +543,12 @@ in
               default = { };
               description = ''
                 This user's units that need a display, such as a bar or a notification daemon.
-                They start once the compositor is ready, with `WAYLAND_DISPLAY` or `DISPLAY` set,
-                and stop when it exits. A session without a display does not start them. See
+                They start once the session has one, with `WAYLAND_DISPLAY` or `DISPLAY` set, and
+                stop when it ends. They may require login units. See
                 {option}`providers.services.units`.
 
-                A name may be in only one of `units.login` and `units.graphical`.
+                Left out on a machine without a graphical session; see
+                {option}`providers.graphical.sessions`. A name may not also be in `units.login`.
               '';
             };
 
@@ -548,23 +602,33 @@ in
     };
 
     # command substitutions in session variables are kept as literal text
-    warnings = lib.concatLists (
-      lib.mapAttrsToList (
-        user: u:
-        lib.mapAttrsToList
-          (
-            name: _:
-            "providers.services.users.${user}.sessionVariables.${name} contains a command"
-            + " substitution, which the session launcher does not evaluate - there is no shell in"
-            + " it. The value is used as written. Compute it in Nix instead."
-          )
-          (
-            lib.filterAttrs (
-              _: value: lib.hasInfix "$(" (toString value) || lib.hasInfix "`" (toString value)
-            ) u.sessionVariables
-          )
-      ) cfg.users
-    );
+    warnings =
+      lib.optionals (!graphical) (
+        lib.mapAttrsToList (
+          user: u:
+          "providers.services.users.${user}.units.graphical has units"
+          + " (${lib.concatStringsSep ", " (lib.attrNames u.units.graphical)}), but no graphical"
+          + " session is enabled, so they are left out. Enable a compositor or window manager, or"
+          + " add the session to providers.graphical.sessions if it has no module."
+        ) (lib.filterAttrs (_: u: u.units.graphical != { }) cfg.users)
+      )
+      ++ lib.concatLists (
+        lib.mapAttrsToList (
+          user: u:
+          lib.mapAttrsToList
+            (
+              name: _:
+              "providers.services.users.${user}.sessionVariables.${name} contains a command"
+              + " substitution, which the session launcher does not evaluate - there is no shell in"
+              + " it. The value is used as written. Compute it in Nix instead."
+            )
+            (
+              lib.filterAttrs (
+                _: value: lib.hasInfix "$(" (toString value) || lib.hasInfix "`" (toString value)
+              ) u.sessionVariables
+            )
+        ) cfg.users
+      );
 
     assertions = [
       {
@@ -580,21 +644,22 @@ in
       }
 
       {
-        assertion = crossTree == [ ];
+        assertion = badRequires == [ ];
         message = ''
-          These requires name units outside their tree, which its supervisor cannot see:
-          ${lib.concatStringsSep "\n" crossTree}
+          These requires name units the unit cannot wait for:
+          ${lib.concatStringsSep "\n" badRequires}
 
-          Require units in the same tree only. `units.login` and `units.graphical` are separate
-          trees. Anything a tree needs from the system must be running before the session starts.
+          A user's login units may require only each other, and their graphical units both kinds.
+          The user's supervisor cannot see system units: anything needed from the system must be
+          running before the session starts.
         '';
       }
 
-      # initctl, loggers and the managers shared by both trees name a unit by user and name
+      # they are one tree, so a name is one unit
       {
         assertion = inBoth == [ ];
         message = ''
-          These units are in both `units.login` and `units.graphical`:
+          These are in both `units.login` and `units.graphical`:
           ${lib.concatStringsSep "\n" inBoth}
 
           Keep each in one of them.
@@ -604,9 +669,9 @@ in
       # nothing would run a shutdown unit in a user's tree
       (
         let
-          steps = concatScopes (
-            user: scope: units:
-            map (name: "providers.services.users.${user}.units.${scope}.${name}") (
+          steps = concatGroups (
+            user: group: units:
+            map (name: "providers.services.users.${user}.units.${group}.${name}") (
               lib.attrNames (lib.filterAttrs (_: unit: unit.type ? shutdown) units)
             )
           );

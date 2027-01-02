@@ -7,20 +7,22 @@
 //
 //   1. set the user's session variables, so the payload passes them on
 //   2. start the session bus, unless there is one, before the payload registers on it
-//   3. start the supervisor of the user's login tree, whose units need no display
+//   3. start the supervisor, which passes all of that on to the user's login units
 //   4. start the payload: a compositor, a shell, whatever the session is
 //   5. run `--session-env` until it succeeds, which is readiness, and export what it prints
 //      (e.g. the wayland socket)
-//   6. if the session has a display, start the supervisor of the user's graphical tree, which
-//      inherits all of that and passes it to its units
-//   7. wait for the payload, then stop the graphical tree, the login tree, and the bus, then
-//      kill what is left in the session's cgroup
+//   6. if the session has a display, open the lock on the user's graphical units, which their
+//      supervisor has left down; see `Lock`
+//   7. wait for the payload, then close the lock, stop the tree, then the bus, then kill what is
+//      left in the session's cgroup
 
 use std::collections::BTreeMap;
 use std::env;
 use std::ffi::OsString;
-use std::fs;
+use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, PipeWriter, Write};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -40,6 +42,19 @@ const READY_REPORT_AFTER: u32 = 300;
 
 /// how long a supervisor has to stop before SIGKILL
 const STOP_GRACE: u32 = 50;
+
+/// What graphical units are told of the session, besides the user's session variables and what
+/// `--session-env` printed. Their supervisor may have been running before any of it was known.
+const DISPLAY_VARIABLES: [&str; 8] = [
+    "WAYLAND_DISPLAY",
+    "DISPLAY",
+    "XAUTHORITY",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "XDG_CURRENT_DESKTOP",
+    "XDG_SESSION_DESKTOP",
+    "XDG_SESSION_TYPE",
+    "XDG_SESSION_ID",
+];
 
 /// how long teardown waits for the logger to drain; a payload's last lines say why it died
 const DRAIN_GRACE: u32 = 10;
@@ -95,37 +110,39 @@ macro_rules! warn {
     ($($arg:tt)*) => { warn(format_args!($($arg)*)) };
 }
 
-/// what the system knows about one of a user's trees.
-struct TreeConfig {
-    /// the argv that supervises the tree's units, run as the user in the session
+/// what the system knows about one user's tree.
+struct UserConfig {
+    /// the argv that supervises the user's units, run as the user in the session
     supervisor: Vec<String>,
+    /// the user's directory, for the locks and the display's variables
+    root: PathBuf,
     /// the signal that asks the supervisor to stop (`supervisor.stopSignal`)
     stop_signal: String,
     /// what stops it, if not a signal; see `supervisor.stop`
     stop: Option<Vec<String>>,
-}
-
-impl TreeConfig {
-    /// None for a tree that is not declared
-    fn load(dir: &Path) -> Option<TreeConfig> {
-        Some(TreeConfig {
-            supervisor: read_argv(&dir.join("supervisor"))?,
-            stop_signal: read_field(&dir.join("stop-signal")).unwrap_or_else(|| "TERM".into()),
-            stop: read_argv(&dir.join("stop")),
-        })
-    }
-}
-
-/// what the system knows about one user.
-struct UserConfig {
-    /// units that need no display
-    login: Option<TreeConfig>,
-    /// units that need one; None when the user has none
-    graphical: Option<TreeConfig>,
     /// the user's logger argv (`users.<name>.log.command`), `%n` not yet substituted
     log: Option<Vec<String>>,
     /// the user's session environment, set before the payload, in a stable order
     variables: BTreeMap<String, String>,
+    /// the lock on the user's graphical units, or None when they have none
+    graphical: Option<GraphicalConfig>,
+}
+
+/// how to start and stop a user's graphical units
+struct GraphicalConfig {
+    /// the argv that starts them, once the supervisor is up
+    open: Vec<String>,
+    /// the argv that stops them
+    close: Vec<String>,
+}
+
+impl GraphicalConfig {
+    fn load(dir: &Path) -> Option<GraphicalConfig> {
+        Some(GraphicalConfig {
+            open: read_argv(&dir.join("open"))?,
+            close: read_argv(&dir.join("close"))?,
+        })
+    }
 }
 
 struct Config {
@@ -170,6 +187,11 @@ impl Config {
                 let name = entry.file_name().to_string_lossy().into_owned();
                 let path = entry.path();
 
+                // not an error here; the contract refuses that at evaluation
+                let Some(supervisor) = read_argv(&path.join("supervisor")) else {
+                    continue;
+                };
+
                 let mut variables = BTreeMap::new();
                 if let Some(text) = read_field(&path.join("variables")) {
                     for line in text.lines() {
@@ -183,10 +205,14 @@ impl Config {
                 users.insert(
                     name,
                     UserConfig {
-                        login: TreeConfig::load(&path.join("login")),
-                        graphical: TreeConfig::load(&path.join("graphical")),
+                        supervisor,
+                        root: PathBuf::from(read_field(&path.join("root")).unwrap_or_default()),
+                        stop_signal: read_field(&path.join("stop-signal"))
+                            .unwrap_or_else(|| "TERM".into()),
+                        stop: read_argv(&path.join("stop")),
                         log: read_argv(&path.join("log")),
                         variables,
+                        graphical: GraphicalConfig::load(&path.join("graphical")),
                     },
                 );
             }
@@ -401,13 +427,13 @@ fn status_code(status: ExitStatus) -> i32 {
 
 /// Run `--session-env` until it succeeds, exporting what it printed.
 ///
-/// Err with the payload's status if the payload exits first.
+/// Returns the names it exported, or Err with the payload's status if the payload exits first.
 fn await_session(
     config: &Config,
     probe: &Path,
     payload: &mut Child,
     payload_argv0: &str,
-) -> Result<(), i32> {
+) -> Result<Vec<String>, i32> {
     let mut asked = None;
     let mut waited = 0u32;
 
@@ -416,13 +442,15 @@ fn await_session(
 
         if let Ok(output) = output {
             if output.status.success() {
+                let mut names = Vec::new();
                 // one NAME=VALUE per line
                 for line in String::from_utf8_lossy(&output.stdout).lines() {
                     if let Some((name, value)) = line.split_once('=') {
                         env::set_var(name, value);
+                        names.push(name.to_string());
                     }
                 }
-                return Ok(());
+                return Ok(names);
             }
         }
 
@@ -463,60 +491,190 @@ fn forward_signals(config: &Config, payload: &mut Child, asked: &mut Option<u32>
     }
 }
 
-/// One of the user's trees, while the session runs.
-struct Tree<'a> {
-    config: &'a TreeConfig,
-    /// what it is called in warnings
-    name: String,
-    supervisor: Child,
-    /// the supervisor has exited, and that has been reported
-    gone: bool,
-}
-
-/// Start a tree's supervisor, which inherits this process's environment as it is now.
-fn start_tree<'a>(config: Option<&'a TreeConfig>, scope: &str, user: &str) -> Option<Tree<'a>> {
-    let config = config?;
-    let name = format!("{scope} supervisor for {user}");
-    let (out, err) = output();
-    match command(&config.supervisor).stdout(out).stderr(err).spawn() {
-        Ok(supervisor) => Some(Tree {
-            config,
-            name,
-            supervisor,
-            gone: false,
-        }),
-        Err(error) => {
-            warn!("could not start the {name}: {error}");
-            None
-        }
-    }
-}
-
-/// Whether the session has a display for graphical units. An empty variable is an unset one.
+/// Whether the session has a display. An empty variable is an unset one.
 fn has_display() -> bool {
     ["WAYLAND_DISPLAY", "DISPLAY"]
         .iter()
         .any(|name| env::var_os(name).is_some_and(|value| !value.is_empty()))
 }
 
-/// Wait for the payload, polling so a failed supervisor is reported when it fails. The session
-/// continues without that tree.
-fn await_payload(config: &Config, payload: &mut Child, trees: &mut [Tree]) -> i32 {
+/// Whether the user's supervisor is another session's: a user has one, which the session that
+/// started it also stops. Otherwise it is this session's for as long as the file is open.
+fn supervise(root: &Path) -> (Option<File>, bool) {
+    // without the directory there is nowhere to ask, and the supervisor is this session's
+    match File::create(root.join("supervisor.lock")) {
+        Ok(file) => match file.try_lock() {
+            Ok(()) => (Some(file), false),
+            Err(_) => (None, true),
+        },
+        Err(_) => (None, false),
+    }
+}
+
+/// The lock on a user's graphical units, held by the session they belong to. A user has one
+/// supervisor, so only one of their sessions can have them, and only that one may stop them.
+struct Lock<'a> {
+    config: &'a GraphicalConfig,
+    root: &'a Path,
+    user: &'a str,
+    /// locked while this is open, and so released if this process dies
+    _file: File,
+    /// the command starting the units, until it is done
+    opening: Option<Child>,
+}
+
+impl<'a> Lock<'a> {
+    /// Write the display's variables where the units read them, and start the units. Does not
+    /// wait for them: the supervisor may still be coming up.
+    fn open(
+        config: &'a GraphicalConfig,
+        root: &'a Path,
+        user: &'a str,
+        names: &[String],
+    ) -> Option<Lock<'a>> {
+        let path = root.join("graphical.lock");
+        let file = match File::create(&path) {
+            Ok(file) => file,
+            Err(error) => {
+                warn!(
+                    "could not start {user}'s graphical units: {}: {error}",
+                    path.display()
+                );
+                return None;
+            }
+        };
+        if file.try_lock().is_err() {
+            warn!("{user}'s graphical units already belong to another session");
+            return None;
+        }
+
+        if let Err(error) = write_display(&root.join("graphical.env"), names) {
+            warn!("could not write the display's variables for {user}: {error}");
+            return None;
+        }
+
+        let (out, err) = output();
+        let opening = match command(&config.open).stdout(out).stderr(err).spawn() {
+            Ok(child) => Some(child),
+            Err(error) => {
+                warn!("could not start {user}'s graphical units: {error}");
+                None
+            }
+        };
+        Some(Lock {
+            config,
+            root,
+            user,
+            _file: file,
+            opening,
+        })
+    }
+
+    /// Report a failure to start the units, once. The session goes on without them.
+    fn poll(&mut self) {
+        let Some(child) = self.opening.as_mut() else {
+            return;
+        };
+        if let Ok(Some(status)) = child.try_wait() {
+            self.opening = None;
+            if !status.success() {
+                let code = status_code(status);
+                warn!("starting {}'s graphical units exited {code}", self.user);
+            }
+        }
+    }
+
+    /// Stop the units, and wait for that.
+    fn close(mut self, config: &Config) {
+        if let Some(mut child) = self.opening.take() {
+            if !matches!(child.try_wait(), Ok(Some(_))) {
+                // TERM, so that it can leave the supervisor's state in order
+                let _ = Command::new(&config.kill)
+                    .arg("-TERM")
+                    .arg(child.id().to_string())
+                    .status();
+                reap_within_grace(&mut child, "the start of the graphical units");
+            }
+        }
+
+        let (out, err) = output();
+        match command(&self.config.close).stdout(out).stderr(err).spawn() {
+            Ok(mut child) => reap_within_grace(&mut child, "the stop of the graphical units"),
+            Err(error) => warn!("could not stop {}'s graphical units: {error}", self.user),
+        }
+        let _ = fs::remove_file(self.root.join("graphical.env"));
+    }
+}
+
+/// Write the variables in `names` that are set, as a file a shell can source. Only the user may
+/// read it, as with a process's environment.
+fn write_display(path: &Path, names: &[String]) -> io::Result<()> {
+    // removed first, so that the mode is that of a new file
+    let _ = fs::remove_file(path);
+    let mut file = File::options()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)?;
+
+    let mut text = Vec::new();
+    for name in names.iter().filter(|name| is_name(name)) {
+        if let Some(value) = env::var_os(name) {
+            text.extend_from_slice(format!("export {name}=").as_bytes());
+            text.extend_from_slice(&quoted(value.as_bytes()));
+            text.push(b'\n');
+        }
+    }
+    file.write_all(&text)
+}
+
+/// A value as one single-quoted shell word.
+fn quoted(value: &[u8]) -> Vec<u8> {
+    let mut out = vec![b'\''];
+    for &byte in value {
+        if byte == b'\'' {
+            out.extend_from_slice(b"'\\''");
+        } else {
+            out.push(byte);
+        }
+    }
+    out.push(b'\'');
+    out
+}
+
+/// Wait for the payload, polling so a failed supervisor is reported when it fails.
+fn await_payload(
+    config: &Config,
+    payload: &mut Child,
+    supervisor: Option<&mut Child>,
+    mut lock: Option<&mut Lock>,
+    user: &str,
+) -> i32 {
     let mut asked = None;
+    let mut supervisor = supervisor;
+    let mut reported = false;
 
     loop {
         if let Ok(Some(status)) = payload.try_wait() {
             return status_code(status);
         }
 
-        for tree in trees.iter_mut().filter(|tree| !tree.gone) {
-            if let Ok(Some(status)) = tree.supervisor.try_wait() {
-                tree.gone = true;
-                let code = status_code(status);
-                if code != 0 {
-                    warn!("the {} exited {code}", tree.name);
+        if let Some(child) = supervisor.as_deref_mut() {
+            if let Ok(Some(status)) = child.try_wait() {
+                if !reported {
+                    reported = true;
+                    let code = status_code(status);
+                    if code != 0 {
+                        warn!("the supervisor for {user} exited {code}");
+                    }
                 }
+                // reaped; the session continues without a tree
+                supervisor = None;
             }
+        }
+
+        if let Some(lock) = lock.as_deref_mut() {
+            lock.poll();
         }
 
         forward_signals(config, payload, &mut asked);
@@ -541,25 +699,25 @@ fn reap_within_grace(child: &mut Child, what: &str) {
 }
 
 /// stop the supervisor, by whichever means the implementation named, and make sure it is gone.
-fn stop_tree(config: &Config, tree: &mut Tree) {
-    if let Ok(Some(_)) = tree.supervisor.try_wait() {
+fn stop_supervisor(config: &Config, user: &UserConfig, name: &str, child: &mut Child) {
+    if let Ok(Some(_)) = child.try_wait() {
         // already gone, and already reported by `await_payload` if it mattered
         return;
     }
 
-    match &tree.config.stop {
+    match &user.stop {
         Some(argv) => {
             let _ = command(argv).status();
         }
         None => {
             let _ = Command::new(&config.kill)
-                .arg(format!("-{}", tree.config.stop_signal))
-                .arg(tree.supervisor.id().to_string())
+                .arg(format!("-{}", user.stop_signal))
+                .arg(child.id().to_string())
                 .status();
         }
     }
 
-    reap_within_grace(&mut tree.supervisor, &format!("the {}", tree.name));
+    reap_within_grace(child, &format!("the supervisor for {name}"));
 }
 
 /// This session's cgroup: whichever the login put it in, from elogind, sessiond or harmonix's
@@ -693,16 +851,17 @@ fn stop_bus(config: &Config, child: &mut Child) {
     reap_within_grace(child, "the session bus");
 }
 
-/// The end of every session: stop the trees, last started first, then the bus, let the logger drain, exit with the payload's status.
+/// The end of every session: stop the tree, then the bus, let the logger drain, exit with the
+/// payload's status.
 fn finish(
     config: &Config,
-    trees: &mut [Tree],
+    tree: Option<(&UserConfig, &str, &mut Child)>,
     bus: Option<&mut Child>,
     logger: Option<&mut Child>,
     status: i32,
 ) -> ! {
-    for tree in trees.iter_mut().rev() {
-        stop_tree(config, tree);
+    if let Some((user, name, child)) = tree {
+        stop_supervisor(config, user, name, child);
     }
 
     if let Some(child) = bus {
@@ -780,11 +939,28 @@ fn main() {
 
     let mut bus = config.bus.as_deref().and_then(start_bus);
 
-    // before the payload: nothing in it needs the display, and the payload may use its units
-    let mut trees: Vec<Tree> = user
-        .and_then(|user| start_tree(user.login.as_ref(), "login", &args.user))
-        .into_iter()
-        .collect();
+    // held until this process ends
+    let (_supervising, shared) = user.map_or((None, false), |user| supervise(&user.root));
+
+    // before the payload, which may use what the login units provide
+    let mut supervisor = user.filter(|_| !shared).and_then(|user| {
+        let (out, err) = output();
+        match command(&user.supervisor).stdout(out).stderr(err).spawn() {
+            Ok(child) => Some(child),
+            Err(error) => {
+                warn!("could not start the supervisor for {}: {error}", args.user);
+                None
+            }
+        }
+    });
+
+    // ends the session, whatever of it has started
+    let mut end = |supervisor: &mut Option<Child>, bus: &mut Option<Child>, status: i32| -> ! {
+        let tree = user
+            .zip(supervisor.as_mut())
+            .map(|(user, child)| (user, args.user.as_str(), child));
+        finish(&config, tree, bus.as_mut(), logger.as_mut(), status)
+    };
 
     let payload_argv0 = args.payload[0].to_string_lossy().into_owned();
     let (out, err) = output();
@@ -797,24 +973,41 @@ fn main() {
         Ok(child) => child,
         Err(error) => {
             warn!("could not run {payload_argv0}: {error}");
-            finish(&config, &mut trees, bus.as_mut(), logger.as_mut(), 1);
+            end(&mut supervisor, &mut bus, 1);
         }
     };
 
+    let mut names: Vec<String> = DISPLAY_VARIABLES
+        .iter()
+        .map(|name| name.to_string())
+        .collect();
+    if let Some(user) = user {
+        names.extend(user.variables.keys().cloned());
+    }
+
     if let Some(probe) = &args.session_env {
-        if let Err(status) = await_session(&config, probe, &mut payload, &payload_argv0) {
-            finish(&config, &mut trees, bus.as_mut(), logger.as_mut(), status);
+        match await_session(&config, probe, &mut payload, &payload_argv0) {
+            Ok(exported) => names.extend(exported),
+            Err(status) => end(&mut supervisor, &mut bus, status),
         }
     }
 
-    // after readiness, so the supervisor passes on what `--session-env` printed
-    if has_display() {
-        trees.extend(
-            user.and_then(|user| start_tree(user.graphical.as_ref(), "graphical", &args.user)),
-        );
+    // after readiness, so the units get what `--session-env` printed
+    let mut lock = user
+        .filter(|_| (supervisor.is_some() || shared) && has_display())
+        .and_then(|user| Lock::open(user.graphical.as_ref()?, &user.root, &args.user, &names));
+
+    let status = await_payload(
+        &config,
+        &mut payload,
+        supervisor.as_mut(),
+        lock.as_mut(),
+        &args.user,
+    );
+
+    // the session is over
+    if let Some(lock) = lock {
+        lock.close(&config);
     }
-
-    let status = await_payload(&config, &mut payload, &mut trees);
-
-    finish(&config, &mut trees, bus.as_mut(), logger.as_mut(), status);
+    end(&mut supervisor, &mut bus, status);
 }

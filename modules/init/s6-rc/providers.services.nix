@@ -15,12 +15,13 @@ let
   s6rc = hlib.packages.s6.s6-rc;
 
   # a user's units run in their session's cgroup
-  userDatabaseFor =
-    tree:
-    (import ./tree.nix {
+  userLib =
+    user:
+    import ./tree.nix {
       inherit pkgs lib hlib;
-      cgroups = { inherit (tree) user scope; };
-    }).databaseFor;
+      cgroups = { inherit user; };
+      inherit (cfg.user.trees.${user}) graphical;
+    };
 
   # the system's units switch user and group through setpriv, when that emulation is on, and go
   # in their own cgroups
@@ -60,21 +61,22 @@ let
 
   # ---- the user scope ----
   #
-  # Each of a user's trees runs under its own s6-svscan and s6-rc, in
-  # /run/user-services/<user>/<scope>.
-  userLive = tree: "${tree.root}/live";
-  userScanDir = tree: "${tree.root}/service";
+  # A user's tree runs under its own s6-svscan and s6-rc, in /run/user-services/<user>.
+  inherit (hlib.backends) userRoot;
+  userLive = user: "${userRoot user}/live";
+  userScanDir = user: "${userRoot user}/service";
 
-  userDatabase = tree: userDatabaseFor tree "user-${tree.id}" tree.units tree.log.commands;
+  userUnits = u: lib.filterAttrs (_: unit: unit.enable) u.units;
+  userDatabase = user: u: (userLib user).databaseFor "user-${user}" (userUnits u) u.log.commands;
 
   # s6-svscan's SIGTERM handler. Stops the services through s6-rc first, so they stop in
   # dependency order, and removes the live directory for the next session.
   userSigterm =
-    tree:
-    hlib.shell.write "s6-rc-user-sigterm-${tree.id}" ''
-      ${lib.getExe' s6rc "s6-rc"} -l ${userLive tree} -bDa change || :
-      ${lib.getExe' pkgs.busybox "rm"} -rf ${userLive tree}
-      exec ${lib.getExe' hlib.packages.s6.s6 "s6-svscanctl"} -t ${userScanDir tree}
+    user:
+    hlib.shell.write "s6-rc-user-sigterm-${user}" ''
+      ${lib.getExe' s6rc "s6-rc"} -l ${userLive user} -bDa change || :
+      ${lib.getExe' pkgs.busybox "rm"} -rf ${userLive user}
+      exec ${lib.getExe' hlib.packages.s6.s6 "s6-svscanctl"} -t ${userScanDir user}
     '';
 
   # What a session runs. It execs into s6-svscan, so the launcher signals s6-svscan directly.
@@ -85,9 +87,9 @@ let
   # s6-rc-init needs a running s6-svscan, so it runs in the background until the scanner
   # reports readiness through a fifo.
   userSupervisor =
-    tree:
+    user: u:
     toString (
-      hlib.shell.write "s6-rc-user-supervisor-${tree.id}" ''
+      hlib.shell.write "s6-rc-user-supervisor-${user}" ''
         set -e
         inherited=''${PATH-}
         export PATH=${
@@ -100,58 +102,75 @@ let
 
         # A second session for the same user is refused, leaving the first one's tree intact.
         # A lock, not s6-svscan's control fifo, which outlives it.
-        mkdir -p ${tree.root}
-        exec 9>${tree.root}/lock
+        mkdir -p ${userRoot user}
+        exec 9>${userRoot user}/lock
         if ! ${lib.getExe' pkgs.busybox "flock"} -n 9; then
-          echo "s6-rc: a supervision tree for ${tree.id} is already running" >&2
+          echo "s6-rc: a supervision tree for ${user} is already running" >&2
           exit 1
         fi
 
         # Start clean: s6-rc-init refuses an existing live directory, and a leftover scan
         # directory would start every unit at once. chmod first, as leftovers may be read-only.
-        chmod -R u+w ${tree.root}/db ${userLive tree} ${userScanDir tree} 2>/dev/null || :
-        rm -rf ${tree.root}/db ${userLive tree} ${userScanDir tree}
+        chmod -R u+w ${userRoot user}/db ${userLive user} ${userScanDir user} 2>/dev/null || :
+        rm -rf ${userRoot user}/db ${userLive user} ${userScanDir user}
 
-        cp -rL ${userDatabase tree}/db ${tree.root}/db
-        chmod -R u+rwX ${tree.root}/db
+        cp -rL ${userDatabase user u}/db ${userRoot user}/db
+        chmod -R u+rwX ${userRoot user}/db
 
-        mkdir -p ${userScanDir tree}/.s6-svscan
-        ln -sf ${userSigterm tree} ${userScanDir tree}/.s6-svscan/SIGTERM
+        mkdir -p ${userScanDir user}/.s6-svscan
+        ln -sf ${userSigterm user} ${userScanDir user}/.s6-svscan/SIGTERM
 
-        ready=${tree.root}/s6-svscan.ready
+        ready=${userRoot user}/s6-svscan.ready
         rm -f "$ready"
         mkfifo "$ready"
         (
           read -r _ < "$ready"
           rm -f "$ready"
-          s6-rc-init -c ${tree.root}/db -l ${userLive tree} ${userScanDir tree}
-          s6-rc -l ${userLive tree} -up change everything
+          s6-rc-init -c ${userRoot user}/db -l ${userLive user} ${userScanDir user}
+          # no `-p`, which would stop graphical units already started
+          s6-rc -l ${userLive user} -b -u change everything
         ) &
 
         # units inherit this PATH: s6 and s6-rc only, which the scanner and oneshot runner exec
         export PATH=${supervisorPath}''${inherited:+:$inherited}
-        exec s6-svscan -d 3 ${userScanDir tree} 3>"$ready"
+        exec s6-svscan -d 3 ${userScanDir user} 3>"$ready"
       ''
     );
 
+  graphicalOpen =
+    user:
+    hlib.shell.write "s6-rc-graphical-open-${user}" ''
+      until ${lib.getExe' s6rc "s6-rc"} -l ${userLive user} -a list >/dev/null 2>&1; do
+        ${lib.getExe' pkgs.busybox "sleep"} 0.1
+      done
+      # -b: the login units may still be starting
+      exec ${lib.getExe' s6rc "s6-rc"} -l ${userLive user} -b -u change ${(userLib user).graphicalBundle}
+    '';
+
+  graphicalClose =
+    user:
+    hlib.shell.write "s6-rc-graphical-close-${user}" ''
+      exec ${lib.getExe' s6rc "s6-rc"} -l ${userLive user} -b -d change ${(userLib user).graphicalBundle}
+    '';
+
   # `<verb> <unit>`, translated to s6-rc's `-u`/`-d change`
   userCtl =
-    tree:
+    user:
     toString (
-      hlib.shell.write "s6-rc-user-ctl-${tree.id}" ''
+      hlib.shell.write "s6-rc-user-ctl-${user}" ''
         verb="$1"
         shift
 
-        s6rc() { exec ${lib.getExe' s6rc "s6-rc"} -l ${userLive tree} "$@"; }
+        s6rc() { exec ${lib.getExe' s6rc "s6-rc"} -l ${userLive user} "$@"; }
 
         case "$verb" in
           start) s6rc -u change "$@" ;;
           stop) s6rc -d change "$@" ;;
           restart)
-            ${lib.getExe' s6rc "s6-rc"} -l ${userLive tree} -d change "$@"
+            ${lib.getExe' s6rc "s6-rc"} -l ${userLive user} -d change "$@"
             s6rc -u change "$@"
             ;;
-          status) exec ${lib.getExe' hlib.packages.s6.s6 "s6-svstat"} ${userScanDir tree}/"$1" ;;
+          status) exec ${lib.getExe' hlib.packages.s6.s6 "s6-svstat"} ${userScanDir user}/"$1" ;;
           *)
             echo "s6-rc: unknown verb $verb" >&2
             exit 2
@@ -162,12 +181,12 @@ let
 
   # a unit is running if it is in the up set
   userStatus =
-    tree:
+    user: u:
     toString (
-      hlib.shell.write "s6-rc-user-status-${tree.id}" ''
-        up=$(${lib.getExe' s6rc "s6-rc"} -l ${userLive tree} -a list 2>/dev/null || :)
+      hlib.shell.write "s6-rc-user-status-${user}" ''
+        up=$(${lib.getExe' s6rc "s6-rc"} -l ${userLive user} -a list 2>/dev/null || :)
 
-        for unit in ${lib.concatStringsSep " " (lib.attrNames tree.units)}; do
+        for unit in ${lib.concatStringsSep " " (lib.attrNames (userUnits u))}; do
           if printf '%s\n' "$up" | ${lib.getExe' pkgs.busybox "grep"} -qx -- "$unit"; then
             state=running
           else
@@ -262,9 +281,11 @@ in
     {
       # stopped by the default TERM; see userSigterm
       providers.services.user.implementations.s6-rc = {
-        supervisor.command = tree: [ (userSupervisor tree) ];
+        supervisor.command = user: [ (userSupervisor user cfg.user.trees.${user}) ];
+        graphical.open = user: [ "${graphicalOpen user}" ];
+        graphical.close = user: [ "${graphicalClose user}" ];
         ctl = userCtl;
-        status = userStatus;
+        status = user: userStatus user cfg.user.trees.${user};
       };
 
       providers.services.units = hlib.backends.userRootUnits "supervision directory" (

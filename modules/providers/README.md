@@ -41,9 +41,9 @@
   use, `devices-settled` whichever device manager - and `providers.services.lib.present` keeps the names this machine
   has, so a unit can name one without failing where there is none.
 
-  A user's units are in two trees, each a graph of its own. `login` starts with the session, before its payload, and
-  `graphical` once the compositor is ready, with its `WAYLAND_DISPLAY`. They stop with the session and the compositor.
-  A unit cannot require one in the other tree:
+  A user's units are `login` or `graphical`, in one tree under one supervisor. Login units start with the session. The
+  graphical ones are the one exception to units starting on their own: they are behind a lock, which the session opens
+  once it has a display and closes when it ends. They may require login units, and not the other way round:
 
 ```
   providers.services.users.alice.units = {
@@ -70,6 +70,14 @@
   services.s6-socklog.enable = true;   # syslog.backend = "s6-socklog"
   services.s6-log.enable = true;       # units.backend = "s6-log", which alice follows
   services.sissylog.users = [ "bob" ]; # bob's units and sessions go to syslog instead
+```
+
+- `providers.graphical` - which graphical sessions the machine has. Compositors and window managers register theirs. With
+  none, users' graphical units are left out and there is no lock:
+
+```
+  providers.graphical.sessions.niri.type = "wayland";  # by modules.niri
+  providers.graphical.sessions.dwm.type = "x11";       # one of your own
 ```
 
 - `providers.session` - the session manager (`elogind`, `sessiond`, or `none`, harmonix's own), chosen by enabling its

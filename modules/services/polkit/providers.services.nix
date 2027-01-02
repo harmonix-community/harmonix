@@ -10,7 +10,8 @@ let
   cfg = config.services.polkit;
 in
 {
-  # the agent, in every user's graphical tree, as a submodule extension: listing the users would recurse
+  # the agent, among every user's graphical units, as a submodule extension: listing the users
+  # would recurse
   options.providers.services.users = lib.mkOption {
     type = lib.types.attrsOf (
       lib.types.submodule {

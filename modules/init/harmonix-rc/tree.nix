@@ -10,10 +10,11 @@ let
   harmonixRc = lib.getExe hlib.packages.harmonix.harmonix-rc;
 
   inherit (hlib.units) kindOf variantOf;
+  inherit (hlib.backends) userRoot;
 
-  userLatchDir = tree: "${tree.root}/latch";
+  userLatchDir = user: "${userRoot user}/latch";
 
-  # `tree` is providers.services, its `initrd`, or one of a user's trees. Its state goes in
+  # `tree` is providers.services, its `initrd`, or one of its `user.trees`. Its state goes in
   # `latchDir`, whose layout switch and `status` read: see pkgs/harmonix/crates/rc/src/latch.rs.
   # The defaults suit a booted system.
   manifestWith =
@@ -26,7 +27,7 @@ let
       # drops privileges for `user`/`group`, including supplementary groups
       chpst ? lib.getExe' pkgs.runit "chpst",
       pathOf ? unit: map (p: "${lib.getBin p}/bin") unit.path,
-      # the scope hlib.emulation places units in (`{ }` for the system, `{ user, scope }` for a
+      # the scope hlib.emulation places units in (`{ }` for the system, `{ user = name; }` for a
       # user's tree), or null for none
       cgroups ? null,
       commandOf ?
@@ -44,6 +45,8 @@ let
         {
           fingerprint = fingerprintOf name;
           inherit kind;
+          # `init` leaves it to `activate`
+          held = lib.elem name (tree.graphical or [ ]);
           inherit (unit)
             requires
             user
@@ -108,9 +111,9 @@ let
 
   # Users have no shutdown units, and their units are not switched.
   userManifestFor =
-    tree:
-    manifestWith (userLatchDir tree) tree {
-      cgroups = { inherit (tree) user scope; };
+    user: u:
+    manifestWith (userLatchDir user) u {
+      cgroups = { inherit user; };
     };
 
   # `child` never returns; `stop` stops every unit and returns.
@@ -136,50 +139,68 @@ in
 
   statusFor = cfg: "${harmonixRc} status ${manifestFor cfg}";
 
-  # The providers.services.user.implementations entry. Each tree's harmonix-rc runs in the
-  # user's session, as them, with its state in the tree's root.
-  userImplementation =
+  # The providers.services.user.implementations entry. Each user's harmonix-rc runs in their
+  # session, as them, with its state in userRoot.
+  userImplementationFor =
+    trees:
     let
-      manifest = userManifestFor;
+      manifest = user: userManifestFor user trees.${user};
+
+      # a harmonix-rc subcommand on the user's graphical units
+      onGraphical = user: name: before: verb: [
+        "${hlib.shell.write "harmonix-rc-graphical-${name}-${user}" ''
+          ${before}
+          printf '%s\n' ${lib.concatStringsSep " " trees.${user}.graphical} |
+            ${harmonixRc} ${verb} ${manifest user}
+        ''}"
+      ];
     in
     {
       # A lock, so a second session for the user starts nothing. The last session's latches are
       # cleared: a stale `.stop` would keep a unit from restarting, a stale `.ready` would release
       # its dependants early.
-      supervisor.command = tree: [
+      supervisor.command = user: [
         (toString (
-          hlib.shell.write "harmonix-rc-user-${tree.id}" ''
+          hlib.shell.write "harmonix-rc-user-${user}" ''
             set -e
-            ${lib.getExe' pkgs.busybox "mkdir"} -p ${userLatchDir tree}
-            exec 9>${tree.root}/lock
+            ${lib.getExe' pkgs.busybox "mkdir"} -p ${userLatchDir user}
+            exec 9>${userRoot user}/lock
             if ! ${lib.getExe' pkgs.busybox "flock"} -n 9; then
-              echo "harmonix-rc: a tree for ${tree.id} is already running" >&2
+              echo "harmonix-rc: a tree for ${user} is already running" >&2
               exit 1
             fi
-            ${lib.getExe' pkgs.busybox "rm"} -f ${userLatchDir tree}/*.ready ${userLatchDir tree}/*.stop ${userLatchDir tree}/*.pid
-            exec ${harmonixRc} init ${manifest tree}
+            ${lib.getExe' pkgs.busybox "rm"} -f ${userLatchDir user}/*.ready ${userLatchDir user}/*.stop ${userLatchDir user}/*.pid ${userLatchDir user}/init
+            exec ${harmonixRc} init ${manifest user}
           ''
         ))
       ];
 
       # stops the units in order; the launcher then kills `init`
-      supervisor.stop = tree: [
+      supervisor.stop = user: [
         harmonixRc
         "stop"
-        "${manifest tree}"
+        "${manifest user}"
       ];
 
-      status = tree: "${harmonixRc} status ${manifest tree}";
+      # `init` writes the file once it has started the login units
+      graphical.open =
+        user:
+        onGraphical user "open" ''
+          until [ -e ${userLatchDir user}/init ]; do ${lib.getExe' pkgs.busybox "sleep"} 0.1; done
+        '' "activate";
+      graphical.close = user: onGraphical user "close" "" "deactivate";
+
+      status = user: "${harmonixRc} status ${manifest user}";
 
       # `<verb> <unit>...`, as harmonix-rc's activate and deactivate
       ctl =
-        tree:
+        user:
         toString (
-          hlib.shell.write "harmonix-rc-user-ctl-${tree.id}" ''
+          hlib.shell.write "harmonix-rc-user-ctl-${user}" ''
             rc() {
               cmd="$1"
               shift
-              printf '%s\n' "$@" | ${harmonixRc} "$cmd" ${manifest tree}
+              printf '%s\n' "$@" | ${harmonixRc} "$cmd" ${manifest user}
             }
             verb="$1"
             shift
@@ -190,7 +211,7 @@ in
                 rc deactivate "$@"
                 rc activate "$@"
                 ;;
-              status) exec ${harmonixRc} status ${manifest tree} ;;
+              status) exec ${harmonixRc} status ${manifest user} ;;
               *)
                 echo "harmonix-rc: unknown verb $verb" >&2
                 exit 2

@@ -102,9 +102,9 @@ let
       ];
     };
 
-    # the login and graphical trees. Only implementations with a user supervisor.
-    user-scopes = {
-      file = ./core/user-scopes.nix;
+    # the lock on a user's graphical units. Only implementations with a user supervisor.
+    graphical-lock = {
+      file = ./core/graphical-lock.nix;
       without = [
         "finit"
       ];

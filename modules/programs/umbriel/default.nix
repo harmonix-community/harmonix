@@ -65,6 +65,8 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    providers.graphical.sessions.umbriel.type = "wayland";
+
     environment.systemPackages = [
       cfg.package
 

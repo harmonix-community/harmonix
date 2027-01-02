@@ -56,8 +56,8 @@ let
     esac
   '';
 
-  # sets $cg to the cgroup $1 names: a path relative to /sys/fs/cgroup, or
-  # `session:<scope>/<unit>` for a user's unit. Exits outside a session.
+  # sets $cg to the cgroup $1 names: a path relative to /sys/fs/cgroup, or `session:<group>/<unit>`
+  # for a user's unit. Exits outside a session.
   resolve = ''
     case $1 in
       session:*)
@@ -106,13 +106,13 @@ let
     exec ${kill} "$1"
   '';
 
-  # A unit's cgroup: relative to /sys/fs/cgroup for a system unit, `session:<scope>/<unit>` for a
-  # user's (<session>/delegated/<scope>/<unit>, found when it starts), or null when it has none
-  # here. `user` and `scope` name the user's tree the unit is in, null for the system's.
+  # A unit's cgroup: relative to /sys/fs/cgroup for a system unit, `session:<group>/<unit>` for a
+  # user's (<session>/delegated/<group>/<unit>, found when it starts), or null when it has none
+  # here. `user` names the user whose tree the unit is in, null for the system's. The group is
+  # `login` or `graphical`, whichever of the user's units it is in.
   cgroupOf =
     {
       user ? null,
-      scope ? null,
     }:
     name: unit:
     if !cfg.emulate.cgroups || !unit.cgroup.enable then
@@ -120,7 +120,7 @@ let
     else if user == null then
       "${unit.cgroup.parent}/${name}"
     else
-      "session:${scope}/${name}";
+      "session:${if cfg.users.${user}.units.graphical ? ${name} then "graphical" else "login"}/${name}";
 
   # moves this shell into the cgroup at `path`, made with the unit's settings
   #
@@ -145,7 +145,7 @@ let
         # moving from <session>/session takes write access to <session>'s cgroup.procs
         if [ -n "$s" ] && [ -w ${root}"$s"/cgroup.procs ]; then
           cg=${root}$s/delegated/${lib.removePrefix "session:" path}
-          # the tree's own group, which passes the session's controllers on to its units
+          # the group's own cgroup, which passes the session's controllers on to its units
           ${busybox "mkdir"} -p "''${cg%/*}"
           for c in $(${busybox "cat"} "''${cg%/*}/cgroup.controllers"); do
             echo "+$c" > "''${cg%/*}/cgroup.subtree_control" 2>/dev/null

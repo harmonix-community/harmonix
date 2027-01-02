@@ -16,42 +16,15 @@ let
 
   # shutdown units have no process to control
   enabled = hlib.shutdown.bootSideOf cfg.units;
-  unitsOf = u: u.units.login // u.units.graphical;
-  userTrees = lib.filterAttrs (_: u: unitsOf u != { }) cfg.users;
+  userTrees = lib.filterAttrs (_: t: t.units != { }) cfg.user.trees;
 
-  # A user's command from their implementation's `ctl` or `status`, or null. With one tree it is
-  # that tree's; with two, `combine` makes one command of both.
+  # a user's command from their implementation's `ctl` or `status`, or null
   implField =
-    user: field: combine:
+    user: field:
     let
       f = (cfg.user.implementationOf user).${field} or null;
-      trees = cfg.user.treesOf user;
     in
-    if f == null then
-      null
-    else if lib.length trees == 1 then
-      f (lib.head trees)
-    else
-      toString (hlib.shell.write "user-${field}-${user}" (combine f trees));
-
-  # every tree's units
-  statusOfAll = f: lib.concatMapStrings (tree: "${f tree}\n");
-
-  # the tree that has the unit, or the first
-  ctlOfOwner =
-    f: trees:
-    ''
-      case "''${2:-}" in
-    ''
-    + lib.concatMapStrings (tree: ''
-      ${
-        lib.concatMapStringsSep " | " lib.escapeShellArg (lib.attrNames tree.units)
-      }) exec ${f tree} "$@" ;;
-    '') (lib.filter (tree: tree.units != { }) trees)
-    + ''
-      esac
-      exec ${f (lib.head trees)} "$@"
-    '';
+    if f == null then null else f user;
 
   # the system tree needs the switch operations and a status command; user trees need ctl/status
   supported =
@@ -74,7 +47,7 @@ let
         map (n: {
           tree = user;
           unit = n;
-        }) (lib.attrNames (unitsOf tree))
+        }) (lib.attrNames tree.units)
       ) userTrees
     );
 
@@ -144,7 +117,7 @@ in
       type = with lib.types; functionTo (nullOr str);
       readOnly = true;
       internal = true;
-      default = user: implField user "status" statusOfAll;
+      default = user: implField user "status";
       description = ''
         Given a user, a command printing that user's units in the format of
         {option}`providers.services.ctl.status`, or null. From the user's implementation.
@@ -155,9 +128,9 @@ in
       type = with lib.types; functionTo (nullOr str);
       readOnly = true;
       internal = true;
-      default = user: implField user "ctl" ctlOfOwner;
+      default = user: implField user "ctl";
       description = ''
-        Given a user, the command that controls that user's trees, or null. It takes a subcommand
+        Given a user, the command that controls that user's tree, or null. It takes a subcommand
         and a unit name, as `dinitctl` does. From the user's implementation.
       '';
     };

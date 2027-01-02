@@ -74,6 +74,8 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    providers.graphical.sessions.sway.type = "wayland";
+
     environment.systemPackages = [
       cfg.package
 

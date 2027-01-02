@@ -49,9 +49,9 @@ let
 
   # ---- the user role ----
   #
-  # Each user's session starts a dinit instance per tree, with any PID 1.
-  userDir = tree: "dinit-user/${tree.user}/${tree.scope}";
-  socketOf = tree: "${tree.root}/dinitctl";
+  # Each user's session starts its own dinit instance, with any PID 1.
+  userDir = user: "dinit-user/${user}";
+  socketDir = user: "/run/user-services/${user}";
 
   # Each unit's state via `dinitctl status`, not list's undocumented glyphs. `sockArgs` picks
   # the system or a user's instance.
@@ -62,7 +62,7 @@ let
         ${lib.getExe' config.init.dinit.package "dinitctl"} ${sockArgs} list 2>/dev/null |
           ${lib.getExe' pkgs.busybox "sed"} -n 's/.*][[:space:]]*//; s/[[:space:]].*//; /./p' |
           while read -r unit; do
-            case "$unit" in boot|default|${latchName}) continue ;; esac
+            case "$unit" in boot|default|${latchName}|${graphicalName}) continue ;; esac
             state=$(
               ${lib.getExe' config.init.dinit.package "dinitctl"} ${sockArgs} status "$unit" 2>/dev/null |
                 ${lib.getExe' pkgs.busybox "sed"} -n 's/^[[:space:]]*State:[[:space:]]*//p'
@@ -79,22 +79,45 @@ let
       ''
     );
 
-  # A tree's unit files, plus a `boot` root that only waits-for them, so one failing unit does
-  # not fail the tree.
+  # The lock on a user's graphical units: a root like `boot`, which nothing starts at login.
+  graphicalName = "providers-services-graphical";
+
+  graphicalOpen =
+    user:
+    hlib.shell.write "dinit-graphical-open-${user}" ''
+      ctl() { ${lib.getExe' config.init.dinit.package "dinitctl"} -p ${socketDir user}/dinitctl "$@"; }
+      until ctl list >/dev/null 2>&1; do ${lib.getExe' pkgs.busybox "sleep"} 0.1; done
+      ctl start ${graphicalName}
+    '';
+
+  # Stopping the root stops what it alone holds up. The rest is what was started by hand.
+  graphicalClose =
+    user:
+    hlib.shell.write "dinit-graphical-close-${user}" ''
+      ctl() { ${lib.getExe' config.init.dinit.package "dinitctl"} -p ${socketDir user}/dinitctl "$@"; }
+      ctl stop --ignore-unstarted ${graphicalName}
+      for unit in ${lib.concatStringsSep " " cfg.user.trees.${user}.graphical}; do
+        ctl stop --ignore-unstarted "$unit" >/dev/null 2>&1
+      done
+      exit 0
+    '';
+
+  # A user's unit files, plus a `boot` root that only waits-for the login units, so one failing
+  # unit does not fail the session.
   userFiles =
-    tree:
+    user: u:
     lib.mapAttrs'
       (
         name: service:
-        lib.nameValuePair "${userDir tree}/${name}" {
-          source = unitFile "${tree.user}-${name}.env" name service;
+        lib.nameValuePair "${userDir user}/${name}" {
+          source = unitFile "${user}-${name}.env" name service;
         }
       )
       (
         dinitLib.servicesFor {
-          inherit (tree) units;
-          logCommands = tree.log.commands;
-          cgroups = { inherit (tree) user scope; };
+          inherit (u) units;
+          logCommands = u.log.commands;
+          cgroups = { inherit user; };
 
           # Keep output in memory (dinit's default discards it). Read with `dinitctl catlog
           # <unit>`. Lasts as long as the session.
@@ -106,7 +129,10 @@ let
         }
       )
     // {
-      "${userDir tree}/boot".source = dinitLib.bootFor tree.units;
+      "${userDir user}/boot".source = dinitLib.bootFor (builtins.removeAttrs u.units u.graphical);
+    }
+    // lib.optionalAttrs (u.graphical != [ ]) {
+      "${userDir user}/${graphicalName}".source = dinitLib.bootFor (lib.getAttrs u.graphical u.units);
     };
 
   # every file in /etc/dinit.d, but `boot` and `default`
@@ -284,7 +310,7 @@ in
             while read -r unit; do
               # skip this backend's internal services, and each unit's logger (`<unit>-log`) and
               # readiness companion (`<unit>-ready`)
-              case "$unit" in boot|default|${latchName}) continue ;; esac
+              case "$unit" in boot|default|${latchName}|${graphicalName}) continue ;; esac
               case "$unit" in
                 *-log) ${lib.getExe' config.init.dinit.package "dinitctl"} status "''${unit%-log}" >/dev/null 2>&1 && continue ;;
                 *-ready) ${lib.getExe' config.init.dinit.package "dinitctl"} status "''${unit%-ready}" >/dev/null 2>&1 && continue ;;
@@ -369,22 +395,24 @@ in
     # dinit supervising users' trees, with any PID 1 (including dinit)
     {
       providers.services.user.implementations.dinit = {
-        ctl = tree: "${lib.getExe' config.init.dinit.package "dinitctl"} -p ${socketOf tree}";
-        status = tree: statusScript "dinit-status-${tree.id}" "-p ${socketOf tree}";
-        supervisor.command = tree: [
+        ctl = user: "${lib.getExe' config.init.dinit.package "dinitctl"} -p ${socketDir user}/dinitctl";
+        graphical.open = user: [ "${graphicalOpen user}" ];
+        graphical.close = user: [ "${graphicalClose user}" ];
+        status = user: statusScript "dinit-status-${user}" "-p ${socketDir user}/dinitctl";
+        supervisor.command = user: [
           "${config.init.dinit.package}/bin/dinit"
           "--user"
           "-d"
-          "/etc/${userDir tree}"
+          "/etc/${userDir user}"
           "-p"
-          (socketOf tree)
+          "${socketDir user}/dinitctl"
           "boot"
         ];
       };
 
-      environment.etc = lib.mergeAttrsList (map userFiles (cfg.user.treesBy "dinit"));
+      environment.etc = lib.concatMapAttrs userFiles dinitUsers;
 
-      # `-d` above gives each tree its own directory; dinit's default search path is shared,
+      # `-d` above gives each user their own directory; dinit's default search path is shared,
       # and also includes the home directory.
       providers.services.units = hlib.backends.userRootUnits "control socket directory" dinitUsers;
     }

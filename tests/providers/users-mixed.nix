@@ -74,7 +74,7 @@
       machine.wait_for_console_text("entering runlevel 2")
 
       with subtest("each user's tree is written for their own supervisor"):
-          machine.succeed("test -e /etc/dinit-user/alice/login/alice-agent")
+          machine.succeed("test -e /etc/dinit-user/alice/alice-agent")
           machine.fail("test -e /etc/dinit-user/bob")
 
       machine.succeed("install -d -o 3001 -g 100 -m 700 /home/alice")

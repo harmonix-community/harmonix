@@ -1,8 +1,8 @@
-# a user's login units run for the whole session, and the graphical ones while it has a display
+# a user's graphical units are locked until the session has a display
 #
 # The compositor here is a script that takes a while to create its socket, as a real one does. So
 # there is a stretch of every session where the login units must be up and the graphical ones must
-# not, which is what tells two trees from one.
+# not.
 {
   pkgs,
   lib,
@@ -21,7 +21,7 @@ let
     shell.write "harmonix-daemon-${name}" ''
       ${coreLib.preamble}
       trap 'echo ${name} >> ${markerDir}/stopped; exit 0' TERM
-      echo "''${WAYLAND_DISPLAY:-none}" > ${markerDir}/${name}.display
+      echo "''${WAYLAND_DISPLAY:-none} ''${DISPLAY:-none}" > ${markerDir}/${name}.display
       ${busybox "sleep"} infinity &
       wait
     '';
@@ -33,12 +33,15 @@ let
   '';
 in
 {
-  name = "providers.user-scopes-${backend}";
+  name = "providers.graphical-lock-${backend}";
 
   nodes.machine =
     { config, ... }:
     {
       imports = [ (import ./base.nix { inherit backend coreLib; }) ];
+
+      # no module provides this test's session
+      providers.graphical.sessions.test.type = "wayland";
 
       providers.services.user.backend = config.providers.services.backend;
 
@@ -57,10 +60,23 @@ in
         login.agent.type.service.command = daemon "agent";
 
         graphical = {
-          panel.type.service.command = daemon "panel";
+          # finishes, and must run again each time the lock opens
+          prepare.type.oneshot.command = shell.write "prepare" ''
+            ${coreLib.preamble}
+            echo "''${WAYLAND_DISPLAY:-none}" >> ${markerDir}/prepared
+          '';
+
+          panel = {
+            type.service.command = daemon "panel";
+            requires = [ "prepare" ];
+          };
           applet = {
             type.service.command = daemon "applet";
-            requires = [ "panel" ];
+            # one of each, as graphical units may require login ones
+            requires = [
+              "panel"
+              "agent"
+            ];
           };
         };
       };
@@ -79,13 +95,13 @@ in
       ${coreLib.prelude}
 
 
-      def session(arguments):
+      def session(arguments, variables=""):
           # login without PAM: what its session line does, done by hand
           machine.succeed(
               "${lib.optionalString (!systemd) "harmonix-session-cgroup alice "}"
               "setpriv --reuid=3001 --regid=100 --clear-groups "
               "env -u DISPLAY -u WAYLAND_DISPLAY HOME=/home/alice XDG_RUNTIME_DIR=/run/user/3001 "
-              f"${user.sessionLauncher} --user alice {arguments} >>/run/session-launch.log 2>&1 &"
+              f"{variables} ${user.sessionLauncher} --user alice {arguments} >>/run/session-launch.log 2>&1 &"
           )
 
 
@@ -99,26 +115,27 @@ in
           machine.wait_until_succeeds("test -e ${markerDir}/agent.display", timeout=120)
           machine.sleep(5)
           assert pid_of("panel") is None, "a graphical unit started without a display"
-          assert marker("agent.display") == "none", marker("agent.display")
+          assert marker("agent.display") == "none none", marker("agent.display")
 
       with subtest("the graphical units start once it is, with its display"):
           agent = pid_of("agent")
           machine.succeed("touch ${markerDir}/compositor-go")
           for unit in ["panel", "applet"]:
               machine.wait_until_succeeds(f"test -e ${markerDir}/{unit}.display", timeout=120)
-              assert marker(f"{unit}.display") == "wayland-7", marker(f"{unit}.display")
+              assert marker(f"{unit}.display") == "wayland-7 none", marker(f"{unit}.display")
+          assert marker("prepared") == "wayland-7", marker("prepared")
           assert pid_of("agent") == agent, "starting the graphical units restarted a login unit"
 
       ${lib.optionalString (!systemd) ''
-        with subtest("each tree's units are in its own subgroup of the session"):
-            for scope, unit in [("login", "agent"), ("graphical", "panel")]:
+        with subtest("login and graphical units are in their own subgroups of the session"):
+            for group, unit in [("login", "agent"), ("graphical", "panel")]:
                 pid = pid_of(unit).split()[0]
                 cgroup = machine.succeed(f"cat /proc/{pid}/cgroup").strip()
                 assert re.fullmatch(
-                    rf"0::/user/session-\d+/delegated/{scope}/{unit}", cgroup
+                    rf"0::/user/session-\d+/delegated/{group}/{unit}", cgroup
                 ), cgroup
       ''}
-      with subtest("initctl finds a unit in either tree"):
+      with subtest("initctl reports and stops both kinds"):
           # as alice: systemd lets nobody else, root included, talk to her manager
           as_alice = (
               "setpriv --reuid=3001 --regid=100 --clear-groups "
@@ -129,9 +146,11 @@ in
                   as_alice + f"initctl list | grep -E '^alice +{unit} +running$'", timeout=60
               )
 
-          # `stop` has to reach the tree which has the unit
           machine.succeed(as_alice + "initctl stop applet")
           machine.wait_until_fails("pgrep -f '[h]armonix-daemon-applet'", timeout=timedelta(seconds=60))
+          machine.wait_until_fails(
+              as_alice + "initctl list | grep -E '^alice +applet +running$'", timeout=timedelta(seconds=60)
+          )
           assert pid_of("agent") == agent
           machine.succeed("rm -f ${markerDir}/stopped")
 
@@ -149,6 +168,43 @@ in
 
           machine.succeed("pkill -u alice -x -f '.*sleep 3600'")
           machine.wait_until_fails("pgrep -u alice", timeout=timedelta(seconds=90))
+
+      with subtest("an x11 session has its display from the start"):
+          machine.succeed("rm -f ${markerDir}/*.display ${markerDir}/prepared")
+          session("-- sleep 3600", "DISPLAY=:7")
+          machine.wait_until_succeeds("test -e ${markerDir}/applet.display", timeout=120)
+          assert marker("applet.display") == "none :7", marker("applet.display")
+          machine.succeed("pkill -u alice -x -f '.*sleep 3600'")
+          machine.wait_until_fails("pgrep -u alice", timeout=timedelta(seconds=90))
+
+      with subtest("only one session has the graphical units, and leaves the login units alone"):
+          machine.succeed("rm -f ${markerDir}/*.display")
+          # the supervisor belongs to this session, the lock to the two after it in turn
+          session("-- sleep 3600")
+          machine.wait_until_succeeds("test -e ${markerDir}/agent.display", timeout=120)
+          agent = pid_of("agent")
+
+          session("-- sleep 3601", "DISPLAY=:8")
+          machine.wait_until_succeeds("test -e ${markerDir}/applet.display", timeout=120)
+          panel = pid_of("panel")
+          session("-- sleep 3602", "DISPLAY=:9")
+          machine.wait_until_succeeds(
+              "grep -q 'already belong to another session' /run/session-launch.log", timeout=60
+          )
+          machine.succeed("pkill -u alice -x -f '.*sleep 3602'")
+          machine.wait_until_fails("pgrep -u alice -f '[s]leep 3602'", timeout=timedelta(seconds=60))
+          assert pid_of("panel") == panel, "a session without the lock closed it"
+
+          machine.succeed("pkill -u alice -x -f '.*sleep 3601'")
+          machine.wait_until_fails("pgrep -f '[h]armonix-daemon-(panel|applet)'", timeout=timedelta(seconds=60))
+          assert pid_of("agent") == agent, "closing the lock stopped a login unit"
+          machine.wait_until_fails("pgrep -u alice -f '[s]leep 3601'", timeout=timedelta(seconds=60))
+
+          machine.succeed("rm -f ${markerDir}/*.display")
+          session("-- sleep 3603", "DISPLAY=:10")
+          machine.wait_until_succeeds("test -e ${markerDir}/applet.display", timeout=120)
+          assert marker("applet.display") == "none :10", "the lock reopened with the old display"
+          assert pid_of("agent") == agent, "reopening the lock restarted a login unit"
 
       machine.shutdown()
     '';

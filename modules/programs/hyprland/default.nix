@@ -69,6 +69,8 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    providers.graphical.sessions.hyprland.type = "wayland";
+
     environment.systemPackages = [
       cfg.package
 

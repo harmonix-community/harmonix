@@ -27,6 +27,12 @@ let
       + " ${lib.escapeShellArg (if unit.user != null then unit.user else "root")} "
     );
 
+  # Succeeds unless the service has a process or is about to get one. From the first three
+  # characters perpls has for it: perpok does not tell a stopped service from a running one.
+  isDown =
+    base: name:
+    "{ case \"$(${bin "perpls"} -b ${base} ${name} 2>/dev/null)\" in \"[+ +\"* | \"[+ !\"*) false ;; esac; }";
+
   commandOf = unit: "${runAs unit}${hlib.shell.sh} -c ${lib.escapeShellArg (variantOf unit).command}";
 
   # One tree: its service directories, how perpd runs over them, and its unit states.
@@ -41,7 +47,9 @@ let
       units,
       logCommands,
       fingerprintOf,
-      # the scope hlib.emulation places units in (`{ }` for the system, `{ user, scope }` for a
+      # units perpd leaves down until told otherwise
+      held ? [ ],
+      # the scope hlib.emulation places units in (`{ }` for the system, `{ user = name; }` for a
       # user's tree), or null for none
       cgroups ? null,
     }:
@@ -130,6 +138,7 @@ let
             }
             echo ${fingerprintOf name} > $out/${name}/fingerprint
             ${lib.optionalString (kindOf unit == "oneshot") "touch $out/${name}/flag.once"}
+            ${lib.optionalString (lib.elem name held) "touch $out/${name}/flag.down"}
           '') bootSide
         )
       );
@@ -147,14 +156,14 @@ let
       status = toString (
         hlib.shell.write "perp-status" (
           lib.concatStrings (
-            lib.mapAttrsToList (name: _: ''
-              if ${bin "perpok"} -b ${base} -u 0 ${name} 2>/dev/null; then
-                printf '%s\trunning\n' ${name}
-              elif [ -e ${latchDir}/${name}.ready ]; then
-                printf '%s\tdone\n' ${name}
-              else
-                printf '%s\tstopped\n' ${name}
-              fi
+            lib.mapAttrsToList (name: unit: ''
+              state=running
+              ${
+                # a oneshot keeps its latch, a service does not
+                lib.optionalString (kindOf unit == "oneshot") "[ ! -e ${latchDir}/${name}.ready ] || state='done'"
+              }
+              if [ "$state" = running ] && ${isDown base name}; then state=stopped; fi
+              printf '%s\t%s\n' ${name} "$state"
             '') bootSide
           )
         )
@@ -165,6 +174,7 @@ in
   inherit
     perp
     bin
+    isDown
     toolsPath
     keepPath
     treeFor
